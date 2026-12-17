@@ -211,3 +211,29 @@ d("realtime + REST end to end", () => {
     c.ws.close();
   }, 60000);
 });
+
+describe("built-in auth", () => {
+  let server: ReturnType<typeof startServer>;
+  beforeAll(() => {
+    setApp({ store: new MemoryStore(), media: new LocalMedia(mkdtempSync(join(tmpdir(), "svaad-auth-")), "http://localhost") });
+    server = startServer(0);
+  });
+  afterAll(() => server?.stop(true));
+  test("signup, login, use token, reject bad password", async () => {
+    const base = `http://localhost:${server.port}/v1`;
+    const j = { "Content-Type": "application/json" };
+    const cfg = await (await fetch(`${base}/auth/config`)).json();
+    expect(cfg.mode).toBe("dev");
+    const su = await fetch(`${base}/auth/signup`, { method: "POST", headers: j, body: JSON.stringify({ email: "Dadi@Example.com", password: "kheer-1234", displayName: "Sharda" }) });
+    expect(su.status).toBe(201);
+    const dup = await fetch(`${base}/auth/signup`, { method: "POST", headers: j, body: JSON.stringify({ email: "dadi@example.com", password: "kheer-1234", displayName: "X" }) });
+    expect(dup.status).toBe(409);
+    const bad = await fetch(`${base}/auth/login`, { method: "POST", headers: j, body: JSON.stringify({ email: "dadi@example.com", password: "nope-nope" }) });
+    expect(bad.status).toBe(401);
+    const li = await (await fetch(`${base}/auth/login`, { method: "POST", headers: j, body: JSON.stringify({ email: "dadi@example.com", password: "kheer-1234" }) })).json();
+    const me = await (await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${li.idToken}` } })).json();
+    expect(me.displayName).toBe("Sharda");
+    const tampered = li.idToken.slice(0, -2) + "xx";
+    expect((await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${tampered}` } })).status).toBe(401);
+  });
+});

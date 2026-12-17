@@ -29,7 +29,18 @@ export interface SessionRecord {
 /** A listing as stored (Listing minus derived fields resolved at read time). */
 export type ListingRecord = Omit<Listing, "coverPhotoUrl" | "cookName"> & { coverPhotoKey: string | null; cookName: string };
 
+/** Built-in email/password login (fallback when Cognito is unavailable). */
+export interface Credential {
+  email: string;
+  userId: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
 export interface Store {
+  getCredential(email: string): Promise<Credential | null>;
+  putCredential(c: Credential): Promise<void>;
+
   getUser(userId: string): Promise<UserProfile | null>;
   putUser(u: UserProfile): Promise<void>;
 

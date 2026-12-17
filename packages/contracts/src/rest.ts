@@ -269,3 +269,39 @@ export const Health = z.object({
   version: z.string(),
   providers: z.object({ llm: z.string(), stt: z.string(), tts: z.string() }),
 });
+
+// ---------------------------------------------------------------- auth (additive, v1.1)
+
+/**
+ * GET /v1/auth/config (public): tells the web app which sign-in to use.
+ * - "cognito": use Amazon Cognito (Amplify Auth) with the given pool/client.
+ * - "local":   use POST /v1/auth/signup and /v1/auth/login below (built-in
+ *              email + password; used when Cognito is unavailable).
+ * - "dev":     local development; any `dev:<id>` token works, signup/login also work.
+ */
+export const AuthConfig = z.object({
+  mode: z.enum(["cognito", "local", "dev"]),
+  cognito: z.object({ userPoolId: z.string(), clientId: z.string(), region: z.string() }).nullable(),
+});
+export type AuthConfig = z.infer<typeof AuthConfig>;
+
+/** POST /v1/auth/signup -> AuthResponse (201). 409 if the email exists. */
+export const SignupRequest = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+  displayName: z.string().min(1).max(80),
+  language: Lang.optional(),
+});
+export type SignupRequest = z.infer<typeof SignupRequest>;
+
+/** POST /v1/auth/login -> AuthResponse. 401 on wrong email/password. */
+export const LoginRequest = z.object({ email: z.string().email(), password: z.string().min(1) });
+export type LoginRequest = z.infer<typeof LoginRequest>;
+
+/** Use `idToken` exactly like a Cognito ID token (Bearer header / ?token=). */
+export const AuthResponse = z.object({
+  idToken: z.string(),
+  expiresAt: z.string(),
+  user: UserProfile,
+});
+export type AuthResponse = z.infer<typeof AuthResponse>;

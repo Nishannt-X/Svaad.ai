@@ -10,7 +10,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { Purchase, UserProfile } from "@svaad/contracts";
-import type { ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 export class DynamoStore implements Store {
   private readonly db: DynamoDBDocumentClient;
@@ -57,6 +57,13 @@ export class DynamoStore implements Store {
     return out;
   }
 
+  async getCredential(email: string) {
+    const item = await this.get<Credential & { userId: string }>(this.t.users, { userId: `cred#${email}` });
+    return item ? { ...item, userId: (item as unknown as { ownerId: string }).ownerId } : null;
+  }
+  putCredential(c: Credential) {
+    return this.put(this.t.users, { ...c, userId: `cred#${c.email}`, ownerId: c.userId });
+  }
   getUser(userId: string) {
     return this.get<UserProfile>(this.t.users, { userId });
   }

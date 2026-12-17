@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Purchase, UserProfile } from "@svaad/contracts";
-import type { ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 interface Data {
   users: Record<string, UserProfile>;
@@ -10,10 +10,11 @@ interface Data {
   sessions: Record<string, SessionRecord>;
   listings: Record<string, ListingRecord>;
   purchases: Record<string, Purchase>;
+  credentials: Record<string, Credential>;
 }
 
 export class MemoryStore implements Store {
-  private d: Data = { users: {}, recipes: {}, sessions: {}, listings: {}, purchases: {} };
+  private d: Data = { users: {}, recipes: {}, sessions: {}, listings: {}, purchases: {}, credentials: {} };
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly file?: string) {
@@ -33,6 +34,13 @@ export class MemoryStore implements Store {
     }, 200);
   }
 
+  async getCredential(email: string) {
+    return structuredClone(this.d.credentials[email] ?? null);
+  }
+  async putCredential(c: Credential) {
+    this.d.credentials[c.email] = structuredClone(c);
+    this.touch();
+  }
   async getUser(id: string) {
     return structuredClone(this.d.users[id] ?? null);
   }

@@ -5,6 +5,7 @@ import { config } from "../config";
 import { DynamoStore } from "../store/dynamo";
 import { makeMedia, type MediaStore } from "../store/media";
 import { MemoryStore } from "../store/memory";
+import { S3Store } from "../store/s3";
 import type { RecipeRecord, Store } from "../store/types";
 
 export interface App {
@@ -18,7 +19,9 @@ export function getApp(): App {
     store:
       config.store === "dynamo"
         ? new DynamoStore(config.tablePrefix!, config.awsRegion)
-        : new MemoryStore(process.env.MEMORY_STORE_FILE ?? join(import.meta.dir, "../../.data/store.json")),
+        : config.store === "s3"
+          ? new S3Store(config.dataBucket!, config.awsRegion, `data/${config.stage}`)
+          : new MemoryStore(process.env.MEMORY_STORE_FILE ?? join(import.meta.dir, "../../.data/store.json")),
     media: makeMedia(),
   };
   return app;

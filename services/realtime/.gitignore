@@ -1,4 +1,5 @@
 node_modules/
 eval/reports/
+.data/
 .env*
 !.env.example

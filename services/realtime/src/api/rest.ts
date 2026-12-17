@@ -1,6 +1,10 @@
 /** REST API (see docs/API.md). Hono router mounted at /v1. */
 import {
   BookRequest,
+  LoginRequest,
+  SignupRequest,
+  type AuthConfig,
+  type AuthResponse,
   CreateRecipeRequest,
   ListingQuery,
   PhotoUploadRequest,
@@ -20,7 +24,7 @@ import {
 } from "@svaad/contracts";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { authenticate, bearer, type AuthUser } from "../auth";
+import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
 import { config } from "../config";
@@ -147,6 +151,41 @@ export function restApi() {
       providers: { llm: config.turnModel, stt: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none", tts: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none" },
     }),
   );
+
+  // ---------------------------------------------------------------- auth (built-in fallback)
+  api.get("/auth/config", (c) => {
+    const cog = config.cognitoUserPoolId && config.cognitoClientId;
+    const out: AuthConfig = {
+      mode: config.authMode === "dev" ? "dev" : cog && config.authMode === "cognito" ? "cognito" : "local",
+      cognito: cog ? { userPoolId: config.cognitoUserPoolId!, clientId: config.cognitoClientId!, region: config.awsRegion } : null,
+    };
+    return c.json(out);
+  });
+  api.post("/auth/signup", async (c) => {
+    if (!config.authSecret) throw new HttpError(404, "not_found", "built-in auth is disabled");
+    const req = await body(c, SignupRequest);
+    const { store } = getApp();
+    const email = req.email.trim().toLowerCase();
+    if (await store.getCredential(email)) throw new HttpError(409, "conflict", "an account with this email exists");
+    const userId = newId("usr");
+    await store.putCredential({ email, userId, passwordHash: await Bun.password.hash(req.password), createdAt: new Date().toISOString() });
+    const user = await ensureUser(store, userId, { name: req.displayName });
+    if (req.language) await store.putUser({ ...user, language: req.language });
+    const t = signLocalToken({ userId, name: req.displayName, email });
+    const out: AuthResponse = { idToken: t.token, expiresAt: t.expiresAt, user: (await store.getUser(userId))! };
+    return c.json(out, 201);
+  });
+  api.post("/auth/login", async (c) => {
+    if (!config.authSecret) throw new HttpError(404, "not_found", "built-in auth is disabled");
+    const req = await body(c, LoginRequest);
+    const { store } = getApp();
+    const cred = await store.getCredential(req.email.trim().toLowerCase());
+    if (!cred || !(await Bun.password.verify(req.password, cred.passwordHash))) throw new HttpError(401, "unauthorized", "wrong email or password");
+    const user = await ensureUser(store, cred.userId);
+    const t = signLocalToken({ userId: cred.userId, name: user.displayName, email: cred.email });
+    const out: AuthResponse = { idToken: t.token, expiresAt: t.expiresAt, user };
+    return c.json(out);
+  });
 
   // ---------------------------------------------------------------- me
   api.get("/me", async (c) => {
