@@ -61,7 +61,7 @@ describe("Gnani TTS WebSocket client", () => {
       port: 0,
       fetch(req, srv) {
         if (req.headers.get("x-api-key-id") !== "test-key") return new Response("no", { status: 401 });
-        return srv.upgrade(req) ? undefined : new Response("upgrade", { status: 426 });
+        return srv.upgrade(req, { data: undefined }) ? undefined : new Response("upgrade", { status: 426 });
       },
       websocket: {
         open() {
@@ -70,7 +70,10 @@ describe("Gnani TTS WebSocket client", () => {
         async message(ws, raw) {
           const req = JSON.parse(String(raw));
           seen.push(req);
-          if (req.text === "fail") return ws.send(JSON.stringify({ type: "error", message: "bad voice" }));
+          if (req.text === "fail") {
+            ws.send(JSON.stringify({ type: "error", message: "bad voice" }));
+            return;
+          }
           ws.send(JSON.stringify({ type: "start", request_id: "r1" }));
           // 3 bytes then 3 bytes: the client must re-align to whole samples.
           for (const b of [[1, 2, 3], [4, 5, 6]]) {
