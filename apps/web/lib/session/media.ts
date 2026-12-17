@@ -65,12 +65,15 @@ export function nextStart(tail: number, now: number, rate: number, lead = PLAYBA
   return Math.round(t * rate) / rate;
 }
 
-function playbackContext() {
-  try {
-    return new AudioContext({ sampleRate: VOICE_RATE, latencyHint: "playback" });
-  } catch {
-    return new AudioContext();
+function playbackContext(native = false) {
+  if (!native) {
+    try {
+      return new AudioContext({ sampleRate: VOICE_RATE, latencyHint: "playback" });
+    } catch {
+      /* fall through to the device's own rate */
+    }
   }
+  return new AudioContext({ latencyHint: "playback" });
 }
 
 /**
@@ -87,12 +90,54 @@ export class Speaker {
   private generation = 0;
   private ended = new Set<string>();
   private chain: Promise<void> = Promise.resolve();
-  constructor(private report: (utteranceId: string, state: PlaybackState) => void) {}
+  /** The audio output changed (e.g. opening the mic switched Bluetooth headphones to headset mode). */
+  private stale = false;
+  /** A context at 24 kHz failed once on this device: use the device's own rate from then on. */
+  private native = false;
+  private readonly onDeviceChange = () => {
+    this.stale = true;
+  };
+  constructor(private report: (utteranceId: string, state: PlaybackState) => void) {
+    navigator.mediaDevices?.addEventListener?.("devicechange", this.onDeviceChange);
+  }
 
   /** Call from a user gesture so mobile browsers allow audio. */
   unlock() {
-    this.ctx ||= playbackContext();
+    const broken = !this.ctx || this.ctx.state === "closed";
+    // Rebuild after a device change only between utterances, so a reply is not cut off.
+    if (broken || (this.stale && !this.live.size)) this.fresh();
+    else void this.ctx!.resume();
+  }
+
+  /** A new playback context. The old one may have lost its output device ("AudioDestinationNode is not initialized"). */
+  private fresh() {
+    const old = this.ctx;
+    if (old && old.state !== "closed") void old.close().catch(() => undefined);
+    this.stale = false;
+    this.ctx = playbackContext(this.native);
+    this.tail = 0;
     void this.ctx.resume();
+  }
+
+  /** Schedule one buffer; on a dead output, rebuild the context once and retry. */
+  private play(buf: AudioBuffer): AudioBufferSourceNode {
+    const go = () => {
+      const ctx = this.ctx!;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      this.tail = nextStart(this.tail, ctx.currentTime, ctx.sampleRate);
+      src.start(this.tail);
+      return src;
+    };
+    try {
+      return go();
+    } catch (e) {
+      console.warn("Svaad voice: audio output failed, reopening it", e);
+      this.native = true;
+      this.fresh();
+      return go();
+    }
   }
 
   push(msg: Tts) {
@@ -116,7 +161,6 @@ export class Speaker {
   }
 
   private async drain(id: string) {
-    const ctx = this.ctx!;
     const q = this.pending.get(id);
     if (!q) return;
     let seq = this.nextSeq.get(id) ?? 0;
@@ -132,11 +176,12 @@ export class Speaker {
         this.current = id;
         this.report(id, "started");
       }
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(ctx.destination);
-      this.tail = nextStart(this.tail, ctx.currentTime, ctx.sampleRate);
-      src.start(this.tail);
+      let src: AudioBufferSourceNode;
+      try {
+        src = this.play(buf);
+      } catch {
+        continue; // no working output even after a rebuild; the next chunk tries again
+      }
       this.tail += buf.duration;
       this.live.add(src);
       src.onended = () => {
@@ -158,7 +203,8 @@ export class Speaker {
     if (msg.encoding === "pcm_s16le") {
       const n = Math.floor(bytes.length / 2);
       const view = new DataView(bytes.buffer);
-      const buf = this.ctx!.createBuffer(1, n, msg.sampleRate || VOICE_RATE);
+      // A plain AudioBuffer (not tied to a context) survives a context rebuild.
+      const buf = new AudioBuffer({ numberOfChannels: 1, length: n, sampleRate: msg.sampleRate || VOICE_RATE });
       const ch = buf.getChannelData(0);
       for (let i = 0; i < n; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
       return buf;
@@ -189,7 +235,9 @@ export class Speaker {
 
   close() {
     this.stop();
-    void this.ctx?.close();
+    navigator.mediaDevices?.removeEventListener?.("devicechange", this.onDeviceChange);
+    if (this.ctx && this.ctx.state !== "closed") void this.ctx.close().catch(() => undefined);
+    this.ctx = null;
   }
 }
 
