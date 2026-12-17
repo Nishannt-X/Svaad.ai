@@ -108,7 +108,6 @@ export class SvaadStack extends cdk.Stack {
       timeout: cdk.Duration.minutes(2),
       environment: { STORE: "dynamo", TABLE_PREFIX: prefix, MEDIA_BUCKET: media.bucketName, STAGE: props.stage },
       logGroup: new logs.LogGroup(this, "BookLogs", { logGroupName: `/svaad/${props.stage}/book`, retention: logs.RetentionDays.ONE_MONTH, removalPolicy: removal }),
-      tracing: lambda.Tracing.ACTIVE,
     });
     bookFn.addEventSource(new SqsEventSource(bookQueue, { batchSize: 1, reportBatchItemFailures: true }));
     for (const t of tables) t.grantReadWriteData(bookFn);
@@ -116,14 +115,16 @@ export class SvaadStack extends cdk.Stack {
 
     // ------------------------------------------------------------ realtime service: ECS Fargate behind ALB
     const vpc = new ec2.Vpc(this, "Vpc", { maxAzs: 2, natGateways: 0, subnetConfiguration: [{ name: "public", subnetType: ec2.SubnetType.PUBLIC }] });
-    const cluster = new ecs.Cluster(this, "Cluster", { vpc, clusterName: prefix, containerInsightsV2: ecs.ContainerInsights.ENABLED });
+    const cluster = new ecs.Cluster(this, "Cluster", { vpc, clusterName: prefix, containerInsightsV2: ecs.ContainerInsights.DISABLED /* cost: custom metrics */ });
     const logGroup = new logs.LogGroup(this, "ServiceLogs", { logGroupName: `/svaad/${props.stage}/realtime`, retention: logs.RetentionDays.ONE_MONTH, removalPolicy: removal });
 
     const service = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Realtime", {
       cluster,
       serviceName: `${prefix}-realtime`,
-      cpu: 1024,
-      memoryLimitMiB: 2048,
+      // Smallest size that holds a few concurrent sessions (Bun + WebSockets;
+      // PDF rendering runs in the Lambda, not here).
+      cpu: 512,
+      memoryLimitMiB: 1024,
       desiredCount: 1,
       minHealthyPercent: 100,
       assignPublicIp: true,
@@ -162,7 +163,7 @@ export class SvaadStack extends cdk.Stack {
     service.targetGroup.configureHealthCheck({ path: "/healthz", healthyHttpCodes: "200" });
     service.targetGroup.setAttribute("deregistration_delay.timeout_seconds", "30");
     service.targetGroup.enableCookieStickiness(cdk.Duration.hours(1)); // keep a session on one task when scaled out
-    const scaling = service.service.autoScaleTaskCount({ minCapacity: 1, maxCapacity: 4 });
+    const scaling = service.service.autoScaleTaskCount({ minCapacity: 1, maxCapacity: 2 });
     scaling.scaleOnCpuUtilization("Cpu", { targetUtilizationPercent: 60 });
 
     const task = service.taskDefinition.taskRole;
