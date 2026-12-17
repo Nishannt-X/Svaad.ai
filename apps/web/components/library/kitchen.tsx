@@ -1,4 +1,5 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * Kitchen home: the first screen after sign-in. One big way to start
  * recording, then whatever she left unfinished, her books and books to cook.
@@ -6,7 +7,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo } from "react";
-import { BookOpen, Camera, CircleHelp, CookingPot, Mic, Sparkles } from "lucide-react";
+import { Camera, CircleHelp, CookingPot, Mic, Sparkles } from "lucide-react";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import type { Book } from "@/lib/model";

@@ -50,7 +50,8 @@ const looks: Record<string, Look> = {
   gatte: { food: "#d9902e", deep: "#a8641a", fleck: "#f2d9a0", vessel: "katori", garnish: "leaves" },
 };
 
-const photoArt = new Set(["dal", "dosa", "achar", "kitchen", "leela"]);
+const photoArt = new Set(["dal", "dosa", "achar", "kitchen", "leela", "poha-simple", "rasam", "thoran", "gatte", "haak", "tenga", "khatti-dal", "sol-kadhi", "gajar-halwa", "lehsuni-dal", "simple-dal"]);
+const illustratedArt = new Set(["poha", "khichuri", "paratha"]);
 
 /* Rounded trig: engines differ in the last bits of cos/sin, which breaks hydration. */
 const cos = (x: number) => Math.round(Math.cos(x) * 1e4) / 1e4;
@@ -223,8 +224,8 @@ export function Cover({
       {cover ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={cover} alt={alt} loading={priority ? "eager" : "lazy"} />
-      ) : photoArt.has(art) ? (
-        <Image src={`/art/${art}.webp`} alt={alt} fill sizes={sizes} priority={priority} style={{ objectFit: "cover" }} />
+      ) : photoArt.has(art) || illustratedArt.has(art) ? (
+        <Image src={`/art/${art}.${illustratedArt.has(art) ? "png" : "webp"}`} alt={alt} fill sizes={sizes} priority={priority} style={{ objectFit: "cover" }} />
       ) : (
         <Plate dish={art} title={alt || undefined} />
       )}

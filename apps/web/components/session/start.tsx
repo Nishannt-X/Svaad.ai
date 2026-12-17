@@ -1,4 +1,5 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * Before the stove: one big button, a language choice and a plain promise
  * about the microphone and camera. Drafts can be continued by voice.
@@ -6,7 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BookOpen, Camera, CameraOff, ChevronRight, Mic, Play, ShieldCheck } from "lucide-react";
+import { Camera, CameraOff, ChevronRight, Mic, Play, ShieldCheck } from "lucide-react";
 import { client } from "@/lib/api";
 import { load, save } from "@/lib/api/store";
 import { useApp, useLoad } from "@/lib/app";

@@ -3,17 +3,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Info, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Info, Loader2, ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/app";
 import { client, type AuthMode } from "@/lib/api";
 import { cooks } from "@/lib/seeds";
 import type { Lang, Role } from "@/lib/model";
 import { Button } from "@/components/ui/button";
 import { LanguagePicker, RolePicker } from "./roles";
+import { serviceSessions } from "@/lib/session/link";
 
 /** Only same-site paths are accepted as a return address. */
 function safeNext(raw: string | null) {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : null;
+  return raw && raw.startsWith("/") && !raw.startsWith("//") && !/[\\\u0000-\u001f]/.test(raw) ? raw : null;
 }
 
 export function AuthScreen() {
@@ -36,6 +37,7 @@ function Auth() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -54,7 +56,12 @@ function Auth() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setError("");
+    if (mode === "signup" && !confirming && !name.trim()) {
+      setError(t("Please enter your name.", "कृपया अपना नाम लिखें।"));
+      return;
+    }
     if (needsConsent && !consent) {
       setError(t("Please confirm the recording note first.", "कृपया पहले रिकॉर्डिंग वाली बात पर सहमति दें।"));
       return;
@@ -70,7 +77,7 @@ function Auth() {
       }
       if (mode === "signup") {
         const u = await client.signUp({
-          email,
+          email: email.trim(),
           password,
           name: name.trim() || email.split("@")[0],
           lang,
@@ -80,7 +87,7 @@ function Auth() {
         setUser(u);
         go("/onboard");
       } else {
-        const u = await client.signIn(email, password);
+        const u = await client.signIn(email.trim(), password);
         setUser(u);
         go(u.onboarded === false ? "/onboard" : "/kitchen");
       }
@@ -152,10 +159,11 @@ function Auth() {
           </div>
         ) : (
           <>
-            <div className="seg au-tabs" role="tablist" aria-label={t("Sign in or sign up", "लॉग इन या साइन अप")}>
+            <div className="seg au-tabs" aria-label={t("Sign in or sign up", "लॉग इन या साइन अप")}>
               <button
-                role="tab"
-                aria-selected={mode === "signin"}
+                type="button"
+                aria-pressed={mode === "signin" && !confirming}
+                disabled={!!busy}
                 onClick={() => {
                   setMode("signin");
                   setConfirming(false);
@@ -165,10 +173,12 @@ function Auth() {
                 {t("Sign in", "लॉग इन")}
               </button>
               <button
-                role="tab"
-                aria-selected={mode === "signup"}
+                type="button"
+                aria-pressed={mode === "signup" || confirming}
+                disabled={!!busy}
                 onClick={() => {
                   setMode("signup");
+                  setConfirming(false);
                   setError("");
                 }}
               >
@@ -183,8 +193,16 @@ function Auth() {
                   ? t("Welcome to the kitchen", "रसोई में स्वागत है")
                   : t("Welcome back", "फिर से स्वागत है")}
             </h1>
+            <p className="au-intro muted">
+              {confirming ? t("Enter the code to finish creating your account.", "खाता बनाने के लिए कोड लिखें।") : mode === "signup" ? t("Save your recipes and return to them whenever you like.", "अपनी विधियाँ सहेजें और जब चाहें वापस आएँ।") : t("Sign in to return to your kitchen.", "अपनी रसोई में वापस जाने के लिए लॉग इन करें।")}
+            </p>
+            {modeHint && (
+              <p className="au-hint" role="status">
+                <Info aria-hidden size={16} /> {modeHint}
+              </p>
+            )}
 
-            <form className="au-form" onSubmit={submit} noValidate>
+            <form className="au-form" onSubmit={submit} onChange={() => error && setError("")}>
               {confirming ? (
                 <>
                   <p className="muted">
@@ -197,6 +215,36 @@ function Auth() {
                 </>
               ) : (
                 <>
+                  {mode === "signup" && (
+                    <>
+                      <label className="field">
+                        <span>{t("Your name", "आपका नाम")}</span>
+                        <input className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
+                      </label>
+                    </>
+                  )}
+                  <label className="field">
+                    <span>{t("Email", "ईमेल")}</span>
+                    <input className="input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                  </label>
+                  <label className="field">
+                    <span>{t("Password", "पासवर्ड")}</span>
+                    <span className="au-password">
+                    <input
+                      className="input"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                      minLength={mode === "signup" ? 8 : undefined}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                    />
+                    <button type="button" className="au-password-toggle" onClick={() => setShowPassword((show) => !show)} aria-label={showPassword ? t("Hide password", "पासवर्ड छिपाएँ") : t("Show password", "पासवर्ड दिखाएँ")} aria-pressed={showPassword}>
+                      {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                    </button>
+                    </span>
+                    {mode === "signup" && <small className="faint">{t("At least 8 characters", "कम से कम 8 अक्षर")}</small>}
+                  </label>
                   {mode === "signup" && (
                     <>
                       <fieldset className="au-group">
@@ -218,32 +266,11 @@ function Auth() {
                           />
                         </label>
                       )}
-                      <label className="field">
-                        <span>{t("Your name", "आपका नाम")}</span>
-                        <input className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
-                      </label>
                     </>
                   )}
-                  <label className="field">
-                    <span>{t("Email", "ईमेल")}</span>
-                    <input className="input" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                  </label>
-                  <label className="field">
-                    <span>{t("Password", "पासवर्ड")}</span>
-                    <input
-                      className="input"
-                      type="password"
-                      autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                    />
-                    {mode === "signup" && <small className="faint">{t("At least 8 characters", "कम से कम 8 अक्षर")}</small>}
-                  </label>
                   {needsConsent && (
                     <label className="au-consent">
-                      <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                      <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
                       <span>
                         <ShieldCheck aria-hidden />
                         {role === "family"
@@ -275,14 +302,9 @@ function Auth() {
                     ? t("Create my account", "मेरा खाता बनाएँ")
                     : t("Sign in", "लॉग इन")}
               </Button>
-              {modeHint && (
-                <p className="au-hint">
-                  <Info aria-hidden size={16} /> {modeHint}
-                </p>
-              )}
             </form>
 
-            <div className="au-samples">
+            {authMode === "demo" && <div className="au-samples">
               <h2>{t("Just looking? Explore as a sample cook", "सिर्फ़ देखना है? किसी नमूना रसोइये के रूप में देखें")}</h2>
               <div className="au-sample-row">
                 {cooks.slice(0, 3).map((c) => (
@@ -301,10 +323,10 @@ function Auth() {
               <p className="faint au-fine">
                 {t("Sample cooks are fictional. Their books and sales are demo data.", "नमूना रसोइये काल्पनिक हैं। उनकी किताबें और बिक्री डेमो डेटा है।")}
               </p>
-            </div>
+            </div>}
             <p className="au-fine">
               <Link href="/record" className="lp-link">
-                {t("Or try recording without an account", "या बिना खाते के रिकॉर्ड करके देखें")}
+                {serviceSessions ? t("Explore recording", "या बिना खाते के रिकॉर्ड करके देखें") : t("Try a sample session without an account", "या बिना खाते के रिकॉर्ड करके देखें")}
               </Link>
             </p>
           </>

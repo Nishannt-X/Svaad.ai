@@ -375,6 +375,14 @@
   width: 100%;
   height: auto;
 }
+@media (max-width: 959px) {
+  .lp-hero { gap: 24px; padding-bottom: 32px; }
+  .lp-phone { width: min(100%, 360px); }
+  .lp-cam { aspect-ratio: 2 / 1; }
+  .lp-ledger { display: none; }
+  .lp-elders-art { width: min(48vw, 220px); }
+  .lp-elders-copy { order: -1; }
+}
 .lp-points {
   list-style: none;
   padding: 0;
@@ -403,10 +411,13 @@
 }
 
 /* How */
+#how {
+  scroll-margin-top: 72px;
+}
 .lp-how {
   list-style: none;
   padding: 0;
-  margin: 40px 0 0;
+  margin: 28px 0 0;
   display: grid;
   gap: 16px;
 }
@@ -415,35 +426,35 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
-@media (min-width: 1100px) {
-  .lp-how {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
 .lp-how-item {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 24px 20px 20px;
+  gap: 12px;
+  padding: 24px;
   background: var(--color-page);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
+  border-radius: 16px;
 }
 .lp-how-item h3 {
-  margin: 4px 0 0;
+  margin: 0;
+  max-width: 22ch;
+  font-size: clamp(1.5rem, 2.2vw, 1.75rem);
+  font-weight: 600;
+  line-height: 1.15;
 }
 .lp-how-item p {
   margin: 0;
 }
 .lp-how-n {
-  position: absolute;
-  top: 18px;
-  right: 20px;
-  font-family: var(--font-display);
-  font-size: 2rem;
-  line-height: 1;
-  color: var(--color-paper-2);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-chilli-ink);
+}
+.lp-how-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
 }
 .lp-how-icon {
   width: 24px;
@@ -453,6 +464,13 @@
 .lp-frag {
   margin-top: auto;
   padding-top: 16px;
+}
+@media (max-width: 719px) {
+  .lp-how { gap: var(--space-3); }
+  .lp-how-item { gap: var(--space-2); padding: var(--space-4); border-radius: 24px; }
+  .lp-how-top { margin-bottom: var(--space-1); }
+  .lp-frag { padding-top: var(--space-2); }
+  .lp-how .lp-frag-voice, .lp-how .lp-frag-book { border-radius: 8px; }
 }
 .lp-frag-voice {
   display: flex;
@@ -527,13 +545,15 @@
   border-radius: 0;
 }
 .lp-frag-book {
-  display: grid;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   padding: 12px 16px;
-  border-radius: 6px 12px 12px 6px;
-  background: var(--color-leaf);
-  color: #f3ecdc;
-  border-left: 6px solid var(--color-night);
+  border-radius: 12px;
+  background: #dfbc94;
+  color: var(--color-ink);
 }
+.lp-frag-book img { width: 48px; height: 48px; object-fit: contain; }
 .lp-frag-book .hindi {
   font-size: 1.3rem;
 }
@@ -541,9 +561,10 @@
 /* Book spread */
 .lp-bookband {
   display: grid;
-  gap: 40px;
+  gap: 32px;
   align-items: center;
 }
+.lp-book-copy .lede { margin: 0 0 24px; }
 @media (min-width: 1000px) {
   .lp-bookband {
     grid-template-columns: 0.75fr 1.25fr;
@@ -612,22 +633,23 @@
   padding: 0;
 }
 .lp-page-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-  padding: 10px 0;
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
   border-bottom: 1px dotted var(--color-rule);
 }
+.lp-page-ingredient { min-width: 0; line-height: 1.4; }
 .lp-page-list b {
   font-weight: 500;
 }
 .lp-page-q {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
+.lp-page-q em { min-width: 0; overflow-wrap: anywhere; }
+.lp-page-q .stamp { flex: none; }
 .lp-page-q em {
   font-style: normal;
   color: var(--color-ink-2);
@@ -638,9 +660,8 @@
   gap: 2px;
   margin: 20px 0 0;
   padding: 12px 14px;
-  border-left: 3px solid var(--color-turmeric);
   background: var(--color-turmeric-wash);
-  border-radius: 0 8px 8px 0;
+  border-radius: 8px;
 }
 .lp-page-cue .display {
   font-style: italic;
@@ -785,28 +806,35 @@
 }
 
 /* Quotes */
+.lp-quotes-head { max-width: 42rem; margin-bottom: 32px; }
+.lp-quotes-head h2 { margin-bottom: 8px; }
+.lp-quotes-head p { margin: 0; }
 .lp-quote-grid {
   display: grid;
-  gap: 32px;
+  gap: 16px;
 }
 @media (min-width: 900px) {
   .lp-quote-grid {
     grid-template-columns: repeat(3, 1fr);
-    gap: 48px;
+    gap: 16px;
   }
 }
 .lp-quote {
+  display: flex;
+  flex-direction: column;
   margin: 0;
-  padding-top: 20px;
-  border-top: 2px solid var(--color-ink);
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--color-page);
 }
 .lp-quote blockquote {
-  margin: 0 0 16px;
-  font-size: 1.5rem;
-  line-height: 1.3;
+  margin: 0 0 24px;
+  font-size: clamp(1.25rem, 1.7vw, 1.5rem);
+  line-height: 1.35;
   font-style: italic;
 }
 .lp-quote figcaption {
+  margin-top: auto;
   color: var(--color-ink-2);
   font-size: 0.95rem;
 }

@@ -6,7 +6,7 @@ import { LangToggle } from "./app-shell";
 
 /** Marketing and auth pages: a quiet header, no app navigation. */
 export function PublicShell({ children }: { children: React.ReactNode }) {
-  const { t, user } = useApp();
+  const { t } = useApp();
   return (
     <>
       <a href="#content" className="skip">
@@ -16,8 +16,11 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         <Brand />
         <div className="mast-tools">
           <LangToggle />
-          <Link href={user ? "/kitchen" : "/auth"} className="btn secondary" style={{ minHeight: 42 }}>
-            {user ? t("My kitchen", "मेरी रसोई") : t("Sign in", "लॉग इन")}
+          <Link href="/kitchen" className="btn secondary" style={{ minHeight: 42 }}>
+            {t("My kitchen", "मेरी रसोई")}
+          </Link>
+          <Link href="/auth" className="btn primary" style={{ minHeight: 42 }}>
+            {t("Sign in", "लॉग इन")}
           </Link>
         </div>
       </header>

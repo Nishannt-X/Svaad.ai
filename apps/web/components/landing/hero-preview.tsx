@@ -114,7 +114,7 @@ export function HeroPreview() {
         <Image src="/art/kitchen.webp" alt="" fill sizes="(max-width: 900px) 90vw, 420px" priority style={{ objectFit: "cover" }} />
         <div className="lp-cam-shade" />
         <span className="lp-live">
-          <i aria-hidden /> {t("Live", "लाइव")} · 04:12
+          <i aria-hidden /> {t("Sample session", "नमूना सत्र")}
         </span>
         <div className={"lp-presence " + beat.state} aria-hidden>
           <span />

@@ -1,4 +1,5 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * What Svaad understood. The cook checks the notebook and answers anything
  * still missing by voice. Answers are stored in her words, marked "said".
@@ -6,7 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Mic, RotateCcw, Square } from "lucide-react";
+import { Mic, RotateCcw, Square } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";

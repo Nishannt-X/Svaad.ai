@@ -1,4 +1,5 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * Signed-in application shell. Phones get a bottom tab bar with a raised
  * record button; desktops get a side rail. Each page sets its own title,
@@ -16,7 +17,6 @@ import {
 } from "react";
 import {
   ArrowLeft,
-  BookOpen,
   CircleHelp,
   CookingPot,
   Mic,
@@ -113,13 +113,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isFocus = focus(path);
   const depth = path.split("/").filter(Boolean).length;
   const back = bar.back ?? (depth > 1 ? active : undefined);
+  const headerTitle = bar.title ?? (back ? t(activeTab.en, activeTab.hi) : "");
 
   return (
     <BarCtx.Provider value={setBar}>
       <a href="#content" className="skip">
         {t("Skip to content", "सामग्री पर जाएँ")}
       </a>
-      <div className={"app " + (isFocus ? "" : "with-chrome")}>
+      <div className={"app " + (isFocus ? "" : "with-chrome") + (headerTitle ? " has-page-title" : "")}>
         {!isFocus && (
           <aside className="rail" aria-label={t("Main", "मुख्य")}>
             <Brand href="/kitchen" />
@@ -170,8 +171,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Brand href="/kitchen" />
               </span>
             )}
+            <span className="topbar-spacer" aria-hidden />
             <div className="topbar-title">
-              {bar.title ?? (back ? t(activeTab.en, activeTab.hi) : "")}
+              {headerTitle}
             </div>
             {bar.actions}
             <button

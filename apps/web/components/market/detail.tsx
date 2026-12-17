@@ -1,7 +1,8 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import Link from "next/link";
 import { useState } from "react";
-import { BookOpen, Clock, CookingPot, Lock, MapPin, Pencil, Play, Users } from "lucide-react";
+import { Clock, CookingPot, Lock, MapPin, Pencil, Play, Users } from "lucide-react";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { diets, formatInr, quantityText } from "@/lib/model";

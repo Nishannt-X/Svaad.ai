@@ -1,12 +1,11 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
   ArrowRight,
-  BookOpen,
   Camera,
-  CircleHelp,
   CookingPot,
   HandCoins,
   KeyRound,
@@ -27,6 +26,7 @@ import { Stamp } from "@/components/ui/stamp";
 import { Cover } from "@/components/ui/plate";
 import { BrandMark } from "@/components/shell/brand";
 import { HeroPreview } from "./hero-preview";
+import { serviceSessions } from "@/lib/session/link";
 
 /** Fade sections in as they scroll into view. Nothing moves under reduced motion. */
 function Reveal({ children, className = "", as: Tag = "section", id }: { children: ReactNode; className?: string; as?: "section" | "div"; id?: string }) {
@@ -66,7 +66,7 @@ export function Landing() {
   const how = [
     {
       icon: Mic,
-      title: t("She cooks and talks", "वे पकाती हैं और बोलती हैं"),
+      title: t("Cook and talk", "वे पकाती हैं और बोलती हैं"),
       body: t(
         "Hindi, Hinglish or English, the way she always talks in the kitchen. Nothing to type, nothing to hold.",
         "हिन्दी, हिंग्लिश या अंग्रेज़ी, जैसे वे रसोई में हमेशा बोलती हैं। न कुछ टाइप करना, न कुछ पकड़ना।",
@@ -74,7 +74,7 @@ export function Landing() {
     },
     {
       icon: MessageCircleQuestion,
-      title: t("Svaad asks only what is missing", "Svaad सिर्फ़ वही पूछता है जो छूटा"),
+      title: t("Answer a few questions", "Svaad सिर्फ़ वही पूछता है जो छूटा"),
       body: t(
         "When she says \"itna\", Svaad asks how much. When she has already said it, Svaad does not ask again.",
         "जब वे \"इतना\" कहती हैं, Svaad पूछता है कितना। जो वे बता चुकी हैं, वह दोबारा नहीं पूछता।",
@@ -82,7 +82,7 @@ export function Landing() {
     },
     {
       icon: Camera,
-      title: t("The camera, when the look matters", "कैमरा, जब रंग-रूप मायने रखे"),
+      title: t("Show the pan", "कैमरा, जब रंग-रूप मायने रखे"),
       body: t(
         "\"Ek baari camera mein dikha dijiye.\" The colour of a tadka becomes a photo on the right page.",
         "\"एक बारी कैमरे में दिखा दीजिए।\" तड़के का रंग सही पन्ने पर फ़ोटो बन जाता है।",
@@ -90,7 +90,7 @@ export function Landing() {
     },
     {
       icon: BookOpen,
-      title: t("A bilingual book is ready", "दो भाषाओं की किताब तैयार"),
+      title: t("Get your recipe book", "दो भाषाओं की किताब तैयार"),
       body: t(
         "Hindi and English on the same page, with her photos, her words and her tips. Keep it, share it or sell it.",
         "एक ही पन्ने पर हिन्दी और अंग्रेज़ी, उनकी फ़ोटो, उनके शब्द और उनके नुस्खे। रखें, बाँटें या बेचें।",
@@ -193,15 +193,15 @@ export function Landing() {
           <div className="lp-ctas">
             <ButtonLink href="/record" size="big">
               <Mic aria-hidden />
-              {t("Start recording", "रिकॉर्ड करना शुरू करें")}
+              {serviceSessions ? t("Record a recipe", "रिकॉर्ड करना शुरू करें") : t("Try a sample session", "रिकॉर्ड करना शुरू करें")}
             </ButtonLink>
-            <ButtonLink href="/kitchen?tour=1" variant="secondary" size="big">
-              <CircleHelp aria-hidden />
-              {t("Show me around", "मुझे सब दिखाइए")}
+            <ButtonLink href={`/book/${dal.id}`} variant="secondary" size="big">
+              <BookOpen aria-hidden />
+              {t("Explore a sample book", "नमूना किताब देखें")}
             </ButtonLink>
           </div>
           <p className="lp-small">
-            {t("No sign-up needed to try. ", "आज़माने के लिए साइन अप ज़रूरी नहीं। ")}
+            {serviceSessions ? t("No sign-up needed to explore. ", "आज़माने के लिए साइन अप ज़रूरी नहीं। ") : t("A scripted sample; no microphone or camera needed. ", "आज़माने के लिए साइन अप ज़रूरी नहीं। ")}
             <Link href="/auth?mode=signup" className="lp-link">
               {t("Create an account", "खाता बनाएँ")}
             </Link>
@@ -212,37 +212,6 @@ export function Landing() {
         </div>
       </section>
 
-      {/* For dadis and nanis */}
-      <Reveal className="lp-band lp-elders">
-        <div className="lp-elders-art">
-          <Image src="/art/leela.webp" alt={t("An engraved portrait of Leela, a sample cook", "लीला का चित्र, एक नमूना रसोइया")} width={640} height={960} sizes="(max-width: 900px) 70vw, 380px" />
-        </div>
-        <div className="lp-elders-copy">
-          <p className="lp-kicker">{t("For dadis and nanis", "दादियों और नानियों के लिए")}</p>
-          <h2 className="display h2">{t("Fifty years of cooking deserves her name on the cover", "पचास साल की रसोई पर उनका नाम होना चाहिए")}</h2>
-          <p className="lede">
-            {t(
-              "She knows the dal is ready by the sound of the cumin. Svaad keeps that, in her words, for the grandchildren in Pune and in Toronto, and for anyone who wants to learn it.",
-              "वे जीरे की आवाज़ से जान लेती हैं कि दाल तैयार है। Svaad उसे उनके ही शब्दों में संभालता है, पुणे और टोरंटो के पोते-पोतियों के लिए, और हर उस इंसान के लिए जो सीखना चाहे।",
-            )}
-          </p>
-          <ul className="lp-points">
-            <li>
-              <BookOpen aria-hidden />
-              {t("Recognised: a printed book with her name and story", "पहचान: उनके नाम और कहानी वाली छपी किताब")}
-            </li>
-            <li>
-              <HandCoins aria-hidden />
-              {t("Earning: she sets the price and keeps 80% of each sale", "कमाई: दाम वे तय करें, हर बिक्री का 80% उनका")}
-            </li>
-            <li>
-              <CookingPot aria-hidden />
-              {t("Remembered: people mark when they have cooked her recipe", "याद: लोग बताते हैं कि उन्होंने उनकी विधि बनाई")}
-            </li>
-          </ul>
-        </div>
-      </Reveal>
-
       {/* How it works */}
       <Reveal className="lp-band" id="how">
         <p className="lp-kicker">{t("How it works", "यह कैसे काम करता है")}</p>
@@ -250,10 +219,10 @@ export function Landing() {
         <ol className="lp-how">
           {how.map(({ icon: Icon, title, body }, n) => (
             <li key={n} className="lp-how-item">
-              <span className="lp-how-n" aria-hidden>
-                {n + 1}
-              </span>
-              <Icon aria-hidden className="lp-how-icon" />
+              <div className="lp-how-top">
+                <span className="lp-how-n">{t(`Step ${n + 1}`, `कदम ${n + 1}`)}</span>
+                <Icon aria-hidden className="lp-how-icon" />
+              </div>
               <h3 className="h3 display">{title}</h3>
               <p className="muted">{body}</p>
               <div className="lp-frag" aria-hidden>
@@ -283,8 +252,8 @@ export function Landing() {
                 )}
                 {n === 3 && (
                   <div className="lp-frag-book">
-                    <span className="hindi">दाल तड़का</span>
-                    <span className="display">Dal tadka</span>
+                    <Image src="/art/book-mark.png" alt="" width={56} height={56} />
+                    <span><span className="hindi">दाल तड़का</span><br /><span className="display">Dal tadka</span></span>
                   </div>
                 )}
               </div>
@@ -324,7 +293,7 @@ export function Landing() {
                 const q = quantityText(i.quantity);
                 return (
                   <li key={i.id}>
-                    <span>
+                    <span className="lp-page-ingredient">
                       <b>{i.name.en}</b> <span className="hindi faint">{i.name.hi}</span>
                     </span>
                     <span className="lp-page-q">
@@ -340,6 +309,37 @@ export function Landing() {
               <span className="hindi">{step.sensoryCues[0]?.hi}</span>
             </p>
           </div>
+        </div>
+      </Reveal>
+
+      {/* For dadis and nanis */}
+      <Reveal className="lp-band lp-elders">
+        <div className="lp-elders-art">
+          <Image src="/art/leela.webp" alt={t("An engraved portrait of Leela, a sample cook", "लीला का चित्र, एक नमूना रसोइया")} width={640} height={960} sizes="(max-width: 900px) 70vw, 380px" />
+        </div>
+        <div className="lp-elders-copy">
+          <p className="lp-kicker">{t("For dadis and nanis", "दादियों और नानियों के लिए")}</p>
+          <h2 className="display h2">{t("Fifty years of cooking deserves her name on the cover", "पचास साल की रसोई पर उनका नाम होना चाहिए")}</h2>
+          <p className="lede">
+            {t(
+              "She knows the dal is ready by the sound of the cumin. Svaad keeps that, in her words, for the grandchildren in Pune and in Toronto, and for anyone who wants to learn it.",
+              "वे जीरे की आवाज़ से जान लेती हैं कि दाल तैयार है। Svaad उसे उनके ही शब्दों में संभालता है, पुणे और टोरंटो के पोते-पोतियों के लिए, और हर उस इंसान के लिए जो सीखना चाहे।",
+            )}
+          </p>
+          <ul className="lp-points">
+            <li>
+              <BookOpen aria-hidden />
+              {t("Recognised: a printed book with her name and story", "पहचान: उनके नाम और कहानी वाली छपी किताब")}
+            </li>
+            <li>
+              <HandCoins aria-hidden />
+              {t("Earning: she sets the price and keeps 80% of each sale", "कमाई: दाम वे तय करें, हर बिक्री का 80% उनका")}
+            </li>
+            <li>
+              <CookingPot aria-hidden />
+              {t("Remembered: people mark when they have cooked her recipe", "याद: लोग बताते हैं कि उन्होंने उनकी विधि बनाई")}
+            </li>
+          </ul>
         </div>
       </Reveal>
 
@@ -421,6 +421,10 @@ export function Landing() {
 
       {/* Quotes */}
       <Reveal className="lp-band lp-quotes">
+        <div className="lp-quotes-head">
+          <h2 className="display h2">{t("From our sample kitchens", "हमारी नमूना रसोइयों से")}</h2>
+          <p className="muted">{t("These fictional cooks and their stories show what a Svaad book can hold.", "ये काल्पनिक रसोइये और उनकी कहानियाँ दिखाती हैं कि Svaad की किताब में क्या सहेजा जा सकता है।")}</p>
+        </div>
         <div className="lp-quote-grid">
           {cooks.slice(0, 3).map((c) => (
             <figure key={c.id} className="lp-quote">
@@ -431,7 +435,6 @@ export function Landing() {
             </figure>
           ))}
         </div>
-        <p className="lp-small faint">{t("Sample cooks are fictional, written for this demo.", "नमूना रसोइये काल्पनिक हैं, इस डेमो के लिए लिखे गए।")}</p>
       </Reveal>
 
       {/* FAQ */}
@@ -455,7 +458,7 @@ export function Landing() {
           <div className="lp-ctas">
             <ButtonLink href="/record" size="big">
               <Mic aria-hidden />
-              {t("Start recording", "रिकॉर्ड करना शुरू करें")}
+              {serviceSessions ? t("Record a recipe", "रिकॉर्ड करना शुरू करें") : t("Try a sample session", "रिकॉर्ड करना शुरू करें")}
             </ButtonLink>
             <ButtonLink href="/auth?mode=signup" variant="secondary" size="big">
               <Share2 aria-hidden />

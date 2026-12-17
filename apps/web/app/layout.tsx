@@ -1,13 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Mukta, Tiro_Devanagari_Hindi } from "next/font/google";
+import { Outfit, Mukta, Tiro_Devanagari_Hindi } from "next/font/google";
 import { AppProvider } from "@/lib/app";
 import "./globals.css";
 
-const fraunces = Fraunces({
+const outfit = Outfit({
   subsets: ["latin"],
-  axes: ["opsz", "SOFT"],
-  style: ["normal", "italic"],
-  variable: "--font-fraunces",
+  variable: "--font-outfit",
   display: "swap",
 });
 const mukta = Mukta({
@@ -31,7 +29,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f0e3",
+  themeColor: "#f8eee4",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -39,7 +37,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${mukta.variable} ${tiro.variable}`}>
+    <html lang="en" className={`${outfit.variable} ${mukta.variable} ${tiro.variable}`}>
       <body>
         <AppProvider>{children}</AppProvider>
       </body>

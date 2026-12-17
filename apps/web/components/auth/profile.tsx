@@ -1,8 +1,9 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, ChevronRight, CircleHelp, LogOut, Server, Wallet } from "lucide-react";
+import { ChevronRight, CircleHelp, LogOut, Server, Wallet } from "lucide-react";
 import { useApp } from "@/lib/app";
 import { client, serviceMode } from "@/lib/api";
 import type { Role } from "@/lib/model";

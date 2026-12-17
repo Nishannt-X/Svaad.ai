@@ -106,15 +106,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-@media (min-width: 900px) {
-  .filter-toggle {
-    display: none;
-  }
-  .market-filters {
-    display: grid;
-  }
-}
-
 /* Shelves */
 .shelf-row,
 .cooks-strip {

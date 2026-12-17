@@ -34,13 +34,12 @@ export const roles: { id: Role; icon: typeof CookingPot; en: string; hi: string;
 export function RolePicker({ value, onChange }: { value: Role; onChange: (r: Role) => void }) {
   const { t } = useApp();
   return (
-    <div className="au-roles" role="radiogroup" aria-label={t("What brings you here", "आप किसलिए आए हैं")}>
+    <div className="au-roles" role="group" aria-label={t("What brings you here", "आप किसलिए आए हैं")}>
       {roles.map((r) => (
         <button
           key={r.id}
           type="button"
-          role="radio"
-          aria-checked={value === r.id}
+          aria-pressed={value === r.id}
           className="au-role"
           onClick={() => onChange(r.id)}
         >
@@ -59,12 +58,12 @@ export function RolePicker({ value, onChange }: { value: Role; onChange: (r: Rol
 export function LanguagePicker({ value, onChange }: { value: Lang; onChange: (l: Lang) => void }) {
   const { t } = useApp();
   return (
-    <div className="au-langs" role="radiogroup" aria-label={t("Language", "भाषा")}>
-      <button type="button" role="radio" aria-checked={value === "hi"} className="au-lang" onClick={() => onChange("hi")} lang="hi">
+    <div className="au-langs" role="group" aria-label={t("Language", "भाषा")}>
+      <button type="button" aria-pressed={value === "hi"} className="au-lang" onClick={() => onChange("hi")} lang="hi">
         <b className="hindi">हिन्दी</b>
         <small>Hindi</small>
       </button>
-      <button type="button" role="radio" aria-checked={value === "en"} className="au-lang" onClick={() => onChange("en")} lang="en">
+      <button type="button" aria-pressed={value === "en"} className="au-lang" onClick={() => onChange("en")} lang="en">
         <b className="display">English</b>
         <small>अंग्रेज़ी</small>
       </button>

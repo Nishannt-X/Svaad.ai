@@ -17,10 +17,13 @@
   aspect-ratio: 16 / 10;
   box-shadow: var(--shadow-2);
 }
-.rs-hero-cover {
+.rs-hero .rs-hero-cover {
   position: absolute;
   inset: 0;
   border-radius: 0;
+}
+@media (max-width: 899px) {
+  .rs-hero-art { aspect-ratio: 2 / 1; }
 }
 .rs-hero-text {
   display: grid;

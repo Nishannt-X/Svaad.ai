@@ -15,28 +15,28 @@
  * in the illustrations, the live session and the book.
  */
 @theme {
-  --color-paper: #f6f0e3;
-  --color-paper-2: #ede4d0;
-  --color-page: #fffaf0;
-  --color-ink: #24261f;
-  --color-ink-2: #57534a;
-  --color-ink-3: #857f70;
-  --color-rule: rgb(36 38 31 / 0.13);
-  --color-chilli: #a83a22;
-  --color-chilli-ink: #8a2e1a;
-  --color-chilli-wash: #f4dfd5;
+  --color-paper: #f8eee4;
+  --color-paper-2: #f1dfcc;
+  --color-page: #fff9f2;
+  --color-ink: #4f0e08;
+  --color-ink-2: #634a40;
+  --color-ink-3: #705a4d;
+  --color-rule: rgb(79 14 8 / 0.16);
+  --color-chilli: #b43526;
+  --color-chilli-ink: #790603;
+  --color-chilli-wash: #f8ddd3;
   --color-leaf: #2c4632;
   --color-leaf-2: #3e5d45;
   --color-leaf-wash: #dfe7d9;
-  --color-turmeric: #d39a2c;
-  --color-turmeric-wash: #f6e6c0;
+  --color-turmeric: #e5a659;
+  --color-turmeric-wash: #f5e1c8;
   --color-brass: #a98439;
   --color-steel: #3d5a73;
   --color-steel-wash: #dce5ec;
   --color-night: #18201a;
   --color-night-2: #233026;
 
-  --font-display: var(--font-fraunces), var(--font-tiro), "Noto Serif Devanagari", Georgia, serif;
+  --font-display: var(--font-outfit), var(--font-tiro), "Noto Serif Devanagari", sans-serif;
   --font-sans: var(--font-mukta), "Kohinoor Devanagari", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-hindi: var(--font-tiro), "Noto Serif Devanagari", serif;
 
@@ -47,6 +47,14 @@
 }
 
 :root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
   --tap: 48px; /* minimum touch target; elders first */
   --rail: 248px;
   --topbar: 60px;
@@ -113,14 +121,14 @@ a {
 /* Type */
 .display {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: -0.015em;
-  line-height: 1.08;
-  font-variation-settings: "opsz" 96;
+  line-height: 1.1;
+  text-wrap: balance;
 }
 .display em,
 .display i {
-  font-style: italic;
+  font-style: normal;
   color: var(--color-chilli);
 }
 .h1 {
@@ -237,8 +245,8 @@ a {
 /* Surfaces */
 .card {
   background: var(--color-page);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: 16px;
 }
 .sheet {
   background: var(--color-page);
@@ -421,6 +429,13 @@ textarea.input {
   width: 44px;
   min-height: 44px;
 }
+.topbar-spacer { display: none; }
+@media (max-width: 599px) {
+  .app.has-page-title { --topbar: 100px; }
+  .has-page-title .topbar { height: var(--topbar); flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .has-page-title .topbar-spacer { display: block; flex: 1; }
+  .has-page-title .topbar-title { order: 1; flex: 0 0 100%; padding: 0 8px 4px; white-space: normal; overflow: visible; line-height: 1.2; }
+}
 .lang-toggle {
   min-height: 40px;
   padding: 0 12px;
@@ -581,9 +596,10 @@ textarea.input {
 .brand-mark {
   width: 32px;
   height: 32px;
+  object-fit: contain;
 }
 .brand i {
-  font-style: italic;
+  font-style: normal;
   color: var(--color-chilli);
 }
 
@@ -606,6 +622,10 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+@media (max-width: 520px) {
+  .mast { height: auto; min-height: 64px; flex-wrap: wrap; padding-block: 8px; }
+  .mast-tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 }
 
 /* Toasts */
@@ -714,23 +734,27 @@ textarea.input {
 /* Book card (shared) */
 .book-card {
   display: grid;
-  gap: 12px;
+  align-content: start;
+  gap: 0;
   color: inherit;
-  border-radius: var(--radius-md);
+  background: var(--color-page);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-1);
+  transition: box-shadow var(--dur-2) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .book-card-art {
   aspect-ratio: 4 / 3;
-  box-shadow: var(--shadow-1);
-  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2);
+  border-radius: 0;
 }
-.book-card:hover .book-card-art {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-2);
+@media (hover: hover) {
+  .book-card:hover { box-shadow: var(--shadow-2); }
 }
 .book-card-body {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
+  padding: var(--space-4);
 }
 .book-card-meta {
   display: flex;
@@ -761,8 +785,8 @@ textarea.input {
 .book-card-cooked {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin: 4px 0 0;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
   font-size: 0.85rem;
   color: var(--color-ink-3);
 }

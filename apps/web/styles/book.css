@@ -208,9 +208,6 @@
   .reader-actions > * {
     flex: 1 1 40%;
   }
-  .reader-actions > :first-child {
-    flex-basis: 100%;
-  }
   .reader-actions .btn.big {
     min-height: 52px;
     padding: 0 12px;
@@ -1135,7 +1132,7 @@
 }
 .record-hero-art {
   position: relative;
-  height: 180px;
+  height: 140px;
   z-index: -1;
 }
 @media (min-width: 760px) {
@@ -1406,4 +1403,9 @@
 .empty p {
   margin: 0;
   max-width: 28rem;
+}
+@media (max-width: 599px) {
+  .kitchen { gap: 24px; }
+  .empty { padding: 28px 16px; }
+  .empty .plate { width: 88px; height: 88px; }
 }

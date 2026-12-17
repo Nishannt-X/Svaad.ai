@@ -5,6 +5,7 @@
  * filling in below (beside on desktop). Nothing to type.
  */
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, ChevronUp, Hand, Keyboard, Mic, MicOff, Timer, X } from "lucide-react";
@@ -29,7 +30,15 @@ export function LiveSession({ id }: { id: string }) {
     setQuery({ lang: ["hi", "hinglish", "en"].includes(lang) ? lang : "hinglish", cam: q.get("cam") !== "0" });
   }, []);
   const base = useLoad(async () => (id === "new" ? null : client.book(id)), [id]);
-  if (!query || base.loading) return <div className="live on-dark" aria-busy="true" />;
+  if (!query || base.loading) return <div className="live on-dark" role="status" aria-busy="true">Loading your session…</div>;
+  if (base.error || (id !== "new" && !base.data)) return (
+    <section className="content" role="alert">
+      <h1 className="display h2">We couldn’t open this draft</h1>
+      <p>Try again, or return to your recipes. Your draft has not been changed.</p>
+      <button className="btn primary" onClick={base.reload}>Try again</button>{" "}
+      <Link className="btn secondary" href="/record">Back to recording</Link>
+    </section>
+  );
   return <Live id={id} lang={query.lang} cam={query.cam} base={base.data || null} userKey={user?.id || "guest"} />;
 }
 
@@ -88,14 +97,12 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
   }, []);
 
   const begin = async () => {
-    if (cam && !s.demo) void startCamera();
     await s.begin();
   };
 
   // Arriving from the start screen carries the tap; begin straight away.
   useEffect(() => {
     const active = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (active) void begin();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -117,7 +124,9 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
 
   const answer = async (show: boolean) => {
     if (!show) return s.answerCamera(null);
-    if (cam && !s.demo) await startCamera();
+    if (cam && !s.demo && !(await startCamera())) {
+      toast(t("Camera unavailable. You can keep cooking without it.", "कैमरा उपलब्ध नहीं है। आप बिना कैमरे के जारी रख सकती हैं।"), "error");
+    }
     const jpeg = await grab();
     shutter();
     if (jpeg) {
@@ -162,9 +171,10 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         </div>
 
         <section className="live-captions" aria-label={t("Conversation", "बातचीत")} aria-live="polite">
+          {s.error && <p role="alert">{s.error}</p>}
           {visible.length === 0 && (
             <p className="live-hint">
-              {s.phase === "gate"
+              {s.phase === "error" ? t("The connection closed. Try again or return to your recipes.", "कनेक्शन बंद हो गया। फिर कोशिश करें।") : s.phase === "gate"
                 ? t("Svaad will greet you and ask what you are making.", "Svaad नमस्ते करेगा और पूछेगा कि आप क्या बना रही हैं।")
                 : t("Connecting to the kitchen", "रसोई से जुड़ रहे हैं")}
             </p>
@@ -200,7 +210,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
               >
                 {s.muted ? <MicOff /> : <Mic />}
               </button>}
-              {s.textMode && !s.demo && (
+              {s.textMode && (!s.demo || base) && (
                 <button className="live-round" onClick={() => setTyping(true)} aria-label={t("Type instead", "टाइप करें")}>
                   <Keyboard />
                 </button>

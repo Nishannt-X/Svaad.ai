@@ -62,6 +62,7 @@ export function useLive(o: LiveOptions) {
   const agentRef = useRef<AgentStateValue>("idle");
   const changeSeq = useRef(0);
   const unmounted = useRef(false);
+  const starting = useRef(false);
   const opts = useRef(o);
   useEffect(() => {
     opts.current = o;
@@ -80,7 +81,10 @@ export function useLive(o: LiveOptions) {
   const startTextFallback = useCallback(() => {
     if (stopListen.current) return;
     setTextMode(true);
-    if (!canListen()) return;
+    if (!canListen()) {
+      setError("Speech recognition is unavailable. Use the keyboard to continue.");
+      return;
+    }
     const l = opts.current.lang === "en" ? "en" : "hi";
     let partialId = "local-" + Date.now();
     stopListen.current = listen(l, (text, final) => {
@@ -91,7 +95,7 @@ export function useLive(o: LiveOptions) {
         setLines((x) => x.filter((y) => y.id !== id));
         if (text.trim()) send({ type: "text.input", text: text.trim() });
       } else setLines((x) => upsert(x, { id, who: "cook", text, partial: true }));
-    });
+    }, () => setError("Speech recognition stopped. Use the keyboard to continue."));
   }, [send]);
 
   const handle = useCallback(
@@ -181,6 +185,14 @@ export function useLive(o: LiveOptions) {
   );
 
   const begin = useCallback(async () => {
+    if (starting.current) return;
+    starting.current = true;
+    link.current?.close();
+    stopMic.current?.();
+    stopMic.current = null;
+    stopListen.current?.();
+    stopListen.current = null;
+    speaker.current?.close();
     setPhase("connecting");
     setError(null);
     const cur = opts.current;
@@ -205,6 +217,7 @@ export function useLive(o: LiveOptions) {
       );
       // The demo continues a draft by listening with the browser's speech engine.
       if (cur.base) startTextFallback();
+      starting.current = false;
       return;
     }
     // Open the mic before connecting: getUserMedia reconfigures the audio
@@ -223,6 +236,7 @@ export function useLive(o: LiveOptions) {
     }
     if (unmounted.current) {
       stopMic.current?.();
+      starting.current = false;
       return;
     }
     link.current = connect(
@@ -230,15 +244,20 @@ export function useLive(o: LiveOptions) {
       handle,
       (reason, isError) => {
         if (isError) {
+          stopMic.current?.();
+          stopMic.current = null;
+          stopListen.current?.();
+          stopListen.current = null;
           setError(reason);
           setPhase("error");
         }
       },
     );
     if (micFailed) {
-      setError("The microphone is not available. Svaad will listen with this device's speech engine instead.");
+      setError("The microphone is unavailable. You can type instead or check your device permissions.");
       startTextFallback();
     }
+    starting.current = false;
   }, [handle, send, startTextFallback]);
 
   // Simulated hearing level while the demo cook is talking.
@@ -271,17 +290,17 @@ export function useLive(o: LiveOptions) {
     return () => clearInterval(id);
   }, [timers, send]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
       unmounted.current = true;
       link.current?.close();
       speaker.current?.close();
       stopMic.current?.();
       stopListen.current?.();
       hush();
-    },
-    [],
-  );
+    };
+  }, []);
 
   return {
     phase,

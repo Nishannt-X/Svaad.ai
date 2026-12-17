@@ -1,6 +1,7 @@
 "use client";
+import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import { useEffect, useState } from "react";
-import { BookOpen, CreditCard, Play, Smartphone } from "lucide-react";
+import { CreditCard, Play, Smartphone } from "lucide-react";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { formatInr, PAYOUT_SHARE } from "@/lib/model";
