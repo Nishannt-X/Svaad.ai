@@ -4,6 +4,7 @@
  * marketplace is never empty in a fresh deployment; samples keep using the
  * demo adapter for purchases.
  */
+import { plateFor } from "../art";
 import type {
   AuthConfig,
   AuthResponse,
@@ -93,10 +94,6 @@ async function all<T>(path: string): Promise<T[]> {
   return out;
 }
 
-/** Pick a drawn plate for a category when there is no photo. */
-export function plateFor(category: string | null | undefined) {
-  return "plate:" + (category || "curry");
-}
 
 function fromRecipe(r: Recipe, listing?: Listing): Book {
   const l = r.ledger;
@@ -112,7 +109,7 @@ function fromRecipe(r: Recipe, listing?: Listing): Book {
     visibility: r.visibility,
     price: listing?.price.amountInr || 0,
     listingId: r.listingId || undefined,
-    art: plateFor(l.dish.category),
+    art: plateFor(l.dish.name, l.dish.category, l.ingredients.map((i) => i.name.en || i.name.hi)),
     cover: listing?.coverPhotoUrl || photo,
     cookedCount: 0,
     salesCount: listing?.salesCount || 0,
@@ -146,7 +143,7 @@ function fromListing(l: Listing): Book {
     visibility: l.visibility,
     price: l.price.amountInr,
     listingId: l.listingId,
-    art: plateFor(l.category),
+    art: plateFor(l.title, l.category),
     cover: l.coverPhotoUrl || undefined,
     cookedCount: 0,
     salesCount: l.salesCount,

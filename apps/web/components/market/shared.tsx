@@ -17,7 +17,7 @@ export function CookAvatar({
 }) {
   return (
     <Cover
-      art={cook.art || fallbackArt || "plate:curry"}
+      art={cook.art || fallbackArt || "plate:plain"}
       alt=""
       className={"cook-avatar " + className}
       sizes="160px"

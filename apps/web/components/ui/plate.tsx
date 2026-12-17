@@ -14,6 +14,8 @@ interface Look {
   fleck: string;
   vessel: Vessel;
   garnish: Garnish;
+  /** How many flecks of spice to scatter (default 34); clear drinks get a few bubbles. */
+  specks?: number;
 }
 
 const looks: Record<string, Look> = {
@@ -46,6 +48,14 @@ const looks: Record<string, Look> = {
   fish: { food: "#c46a2a", deep: "#8e4416", fleck: "#4f7a32", vessel: "leaf", garnish: "lime" },
   egg: { food: "#f0c24a", deep: "#d29a1e", fleck: "#4f7a32", vessel: "tava", garnish: "leaves" },
   haak: { food: "#3f6a2e", deep: "#284a1c", fleck: "#9a2a14", vessel: "katori", garnish: "chilli" },
+  water: { food: "#dcecf0", deep: "#b4d3dc", fleck: "#ffffff", vessel: "glass", garnish: "none", specks: 8 },
+  coffee: { food: "#7a4a2a", deep: "#4f2c16", fleck: "#e8d2b0", vessel: "glass", garnish: "none", specks: 10 },
+  milk: { food: "#f7f2e6", deep: "#e6dcc4", fleck: "#ffffff", vessel: "glass", garnish: "none", specks: 6 },
+  lassi: { food: "#f6efdd", deep: "#e2d4b0", fleck: "#c9a25a", vessel: "glass", garnish: "none", specks: 12 },
+  juice: { food: "#f2c64a", deep: "#d99a1e", fleck: "#fff6d0", vessel: "glass", garnish: "lime", specks: 10 },
+  noodles: { food: "#e9c46a", deep: "#c99a34", fleck: "#b8432a", vessel: "katori", garnish: "leaves" },
+  /** Anything Svaad cannot place yet: a plain thali, not someone else's dish. */
+  plain: { food: "#eee3c9", deep: "#dccaa2", fleck: "#c4ad7c", vessel: "thali", garnish: "none", specks: 12 },
   solkadhi: { food: "#e7a3b4", deep: "#c97a8f", fleck: "#4f7a32", vessel: "glass", garnish: "leaves" },
   gatte: { food: "#d9902e", deep: "#a8641a", fleck: "#f2d9a0", vessel: "katori", garnish: "leaves" },
 };
@@ -64,9 +74,9 @@ function seeded(key: string) {
 
 export function Plate({ dish, className, title }: { dish: string; className?: string; title?: string }) {
   const key = dish.replace(/^plate:/, "");
-  const look = looks[key] || looks.curry;
+  const look = looks[key] || looks.plain;
   const r = seeded(key);
-  const specks = Array.from({ length: 34 }, () => {
+  const specks = Array.from({ length: look.specks ?? 34 }, () => {
     const a = r() * Math.PI * 2;
     const d = Math.sqrt(r()) * 62;
     return { x: 160 + cos(a) * d, y: 160 + sin(a) * d, s: 1.2 + r() * 2.4, o: 0.35 + r() * 0.5 };

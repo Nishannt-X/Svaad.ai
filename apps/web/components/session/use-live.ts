@@ -4,6 +4,7 @@
  * behind one Link and turns ServerMessages into what the screen shows:
  * captions, presence, the ledger, camera requests, photos and timers.
  */
+import { plateFor } from "@/lib/art";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentStateValue, Photo, RecipeLedger, ServerMessage, ServerMessageOf } from "@svaad/contracts";
 import { client } from "@/lib/api";
@@ -374,7 +375,7 @@ function saveDemo(l: RecipeLedger, o: LiveOptions) {
     category: base?.category || { en: "Snack", hi: "नाश्ता" },
     visibility: base?.visibility || "private",
     price: base?.price || 0,
-    art: "plate:" + (l.dish.category || "snack"),
+    art: plateFor(l.dish.name, l.dish.category, l.ingredients.map((i) => i.name.en || i.name.hi)),
     cover: photo,
     cookedCount: 0,
     salesCount: 0,
