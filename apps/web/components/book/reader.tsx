@@ -335,7 +335,7 @@ function Reader({ book, title }: { book: Book; title: string }) {
       {book.sample && (
         <p className="reader-sample no-print faint">
           {t(
-            "Sample book from the Svaad archive. The cook and her story are fictional.",
+            "Sample book from the Svaad archive. The cook and the story are fictional.",
             "Svaad संग्रह की नमूना किताब। रसोइया और कहानी काल्पनिक हैं।",
           )}{" "}
           <Link href={`/cooks/${book.cookId}`} className="underline">

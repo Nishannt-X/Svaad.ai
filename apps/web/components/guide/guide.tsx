@@ -46,7 +46,7 @@ export function CookAlong({ id }: { id: string }) {
     return (
       <div className="guide g-center" role="status">
         <ChefHat className="g-loading-icon" aria-hidden />
-        <p>{t("Opening her recipe…", "उनकी विधि खुल रही है…")}</p>
+        <p>{t("Opening the recipe…", "उनकी विधि खुल रही है…")}</p>
       </div>
     );
   if (error || !book)
@@ -66,7 +66,7 @@ export function CookAlong({ id }: { id: string }) {
         <h1 className="display g-title">{t("Cook along after you buy this book", "किताब लेने के बाद साथ में पकाएँ")}</h1>
         <p className="g-dim">
           {t(
-            "Her full method, timers and voice guide open once the book is yours.",
+            "The full method, timers and voice guide open once the book is yours.",
             "पूरी विधि, टाइमर और आवाज़ वाला गाइड किताब आपकी होने पर खुलेगा।",
           )}
         </p>
@@ -580,7 +580,7 @@ function Guide({ book }: { book: Book }) {
           <section className="g-how" aria-label={t("How the guide works", "गाइड कैसे चलता है")}>
             <p>
               <Volume2 aria-hidden />
-              {t("Svaad reads each step aloud in her words.", "Svaad हर कदम उनकी ही बातों में पढ़कर सुनाएगा।")}
+              {t("Svaad reads each step aloud in the cook's own words.", "Svaad हर कदम उनकी ही बातों में पढ़कर सुनाएगा।")}
             </p>
             <p>
               <Mic aria-hidden />
@@ -786,7 +786,7 @@ function Guide({ book }: { book: Book }) {
 
           {step.tips.length > 0 && (
             <section className="g-tips">
-              <h2>{t("Her tip", "उनकी सलाह")}</h2>
+              <h2>{t("Cook's tip", "उनकी सलाह")}</h2>
               {step.tips.map((tip, i) => (
                 <p key={i}>{b(tip)}</p>
               ))}

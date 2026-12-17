@@ -6,7 +6,7 @@
  * job; nothing here interprets her words.
  */
 import type { Bilingual, Ingredient, OpenQuestion, RecipeLedger, Step } from "@svaad/contracts";
-import { RecipeLedger as LedgerSchema } from "@svaad/contracts";
+import { RecipeLedger as LedgerSchema, honestProvenance } from "@svaad/contracts";
 import type { LedgerOp } from "./schema";
 
 export interface ApplyResult {
@@ -105,6 +105,7 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
           text: op.text ?? ledger.servings.text,
           provenance: op.provenance ?? (op.count != null ? "said" : "estimated"),
         };
+        ledger.servings.provenance = honestProvenance(ledger.servings.provenance, ledger.servings.text, ledger.servings.count);
         changes.push(`Servings: ${op.count ?? op.text}`);
         break;
       }
@@ -125,6 +126,7 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
             if (existing.quantity.provenance !== "missing" && existing.quantity.amount == null && !existing.quantity.text) {
               existing.quantity.provenance = "missing";
             }
+            existing.quantity.provenance = honestProvenance(existing.quantity.provenance, existing.quantity.text, existing.quantity.amount);
           }
           if (op.prep_hi || op.prep_en) existing.prep = bi(op.prep_hi, op.prep_en, existing.prep);
           if (op.optional != null) existing.optional = op.optional;
@@ -146,6 +148,7 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
             prep: op.prep_hi || op.prep_en ? bi(op.prep_hi, op.prep_en) : null,
             optional: op.optional ?? false,
           };
+          ing.quantity.provenance = honestProvenance(ing.quantity.provenance, ing.quantity.text, ing.quantity.amount);
           ledger.ingredients.push(ing);
           created[idx] = ing.id;
           changes.push(`Added ${label(ing.name)}${ing.quantity.provenance !== "missing" ? `: ${fmtQty(ing)}` : ""}`);
@@ -178,7 +181,7 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
           if (op.duration_sec != null || op.duration_text) {
             existing.durationSec = op.duration_sec ?? existing.durationSec;
             existing.durationText = op.duration_text ?? existing.durationText;
-            existing.durationProvenance = op.duration_provenance ?? "said";
+            existing.durationProvenance = honestProvenance(op.duration_provenance ?? "said", existing.durationText, existing.durationSec);
           }
           if (heat) existing.heat = heat;
           for (const c of cues) if (!existing.sensoryCues.some((x) => norm(x.en) === norm(c.en) && norm(x.hi) === norm(c.hi))) existing.sensoryCues.push(c);
@@ -195,7 +198,10 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
             utensilIds,
             durationSec: op.duration_sec,
             durationText: op.duration_text,
-            durationProvenance: op.duration_sec != null || op.duration_text ? (op.duration_provenance ?? "said") : "missing",
+            durationProvenance:
+              op.duration_sec != null || op.duration_text
+                ? honestProvenance(op.duration_provenance ?? "said", op.duration_text, op.duration_sec)
+                : "missing",
             heat,
             sensoryCues: cues,
             photos: [],

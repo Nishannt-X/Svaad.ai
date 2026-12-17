@@ -66,7 +66,7 @@ export function Market() {
         </h1>
         <p className="lede">
           {t(
-            "Each book is recorded by the cook herself. Most of what you pay goes to her.",
+            "Each book is recorded by the cook. Most of what you pay goes to them.",
             "हर किताब खुद बनाने वाली ने रिकॉर्ड की है। आपकी दी गई रकम का ज़्यादातर हिस्सा उन्हीं को जाता है।",
           )}
         </p>

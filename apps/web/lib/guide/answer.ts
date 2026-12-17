@@ -80,22 +80,22 @@ export function quantityAnswer(ing: Ingredient): Bi {
   switch (q.provenance) {
     case "said":
       return bi(
-        `${ing.name.en}: she said “${words}”${extra}.`,
+        `${ing.name.en}: the cook said “${words}”${extra}.`,
         `${ing.name.hi || ing.name.en}: उन्होंने बताया “${words}”${extra}।`,
       );
     case "seen":
       return bi(
-        `${ing.name.en}: Svaad saw it on her camera, about ${normd || words}${q.text && normd ? ` (“${q.text}”)` : ""}.`,
+        `${ing.name.en}: Svaad saw it on camera, about ${normd || words}${q.text && normd ? ` (“${q.text}”)` : ""}.`,
         `${ing.name.hi || ing.name.en}: Svaad ने कैमरे पर देखा, लगभग ${normd || words}${q.text && normd ? ` (“${q.text}”)` : ""}।`,
       );
     case "estimated":
       return bi(
-        `${ing.name.en}: she goes by andaaz, “${words}”${extra}. Start with a little and taste.`,
+        `${ing.name.en}: the cook goes by andaaz, “${words}”${extra}. Start with a little and taste.`,
         `${ing.name.hi || ing.name.en}: वे अंदाज़ से डालती हैं, “${words}”${extra}। थोड़ा डालें, फिर चखें।`,
       );
     default:
       return bi(
-        `${ing.name.en}: she didn't say how much. Use your own andaaz and taste as you go.`,
+        `${ing.name.en}: the cook didn't say how much. Use your own andaaz and taste as you go.`,
         `${ing.name.hi || ing.name.en}: उन्होंने मात्रा नहीं बताई। अपने अंदाज़ से डालें और चखते रहें।`,
       );
   }
@@ -128,14 +128,14 @@ export function doneAnswer(step: Step): Bi {
     const approx = mins ? ` (${mins} min)` : "";
     parts.push(
       step.durationProvenance === "estimated"
-        ? bi(`Her time is an andaaz: “${time}”${approx}.`, `समय उनका अंदाज़ है: “${time}”${approx}।`)
-        : bi(`She said “${time}”${approx}.`, `उन्होंने कहा “${time}”${approx}।`),
+        ? bi(`The cook's time is an andaaz: “${time}”${approx}.`, `समय उनका अंदाज़ है: “${time}”${approx}।`)
+        : bi(`The cook said “${time}”${approx}.`, `उन्होंने कहा “${time}”${approx}।`),
     );
   }
   if (!parts.length)
     parts.push(
       bi(
-        "She didn't give a time or a sign for this step. Go by look and smell, and taste before moving on.",
+        "The cook didn't give a time or a sign for this step. Go by look and smell, and taste before moving on.",
         "इस कदम का समय या पहचान उन्होंने नहीं बताई। रंग और खुशबू देखकर, चखकर आगे बढ़ें।",
       ),
     );
@@ -145,7 +145,7 @@ export function doneAnswer(step: Step): Bi {
 export function heatAnswer(step: Step): Bi {
   if (!step.heat)
     return bi(
-      "She didn't say the flame for this step. Keep it medium and watch the pan.",
+      "The cook didn't say the flame for this step. Keep it medium and watch the pan.",
       "इस कदम की आँच उन्होंने नहीं बताई। मध्यम रखें और कड़ाही पर नज़र रखें।",
     );
   const h = heatWords[step.heat];
@@ -175,7 +175,7 @@ export function answer(question: string, ledger: RecipeLedger, stepIndex: number
     if (step.tips.length)
       parts.push(
         bi(
-          `Her tip: ${step.tips.map((t) => t.en || t.hi).join("; ")}.`,
+          `Cook's tip: ${step.tips.map((t) => t.en || t.hi).join("; ")}.`,
           `उनकी सलाह: ${step.tips.map((t) => t.hi || t.en).join("; ")}।`,
         ),
       );
@@ -184,7 +184,7 @@ export function answer(question: string, ledger: RecipeLedger, stepIndex: number
       return {
         kind: "step",
         text: join([
-          bi("She didn't talk about that exactly. For this step:", "इस बारे में उन्होंने ठीक से नहीं बताया। इस कदम के लिए:"),
+          bi("The cook didn't talk about that exactly. For this step:", "इस बारे में उन्होंने ठीक से नहीं बताया। इस कदम के लिए:"),
           ...parts,
         ]),
         ingredientIds: [],
@@ -193,7 +193,7 @@ export function answer(question: string, ledger: RecipeLedger, stepIndex: number
   return {
     kind: "unknown",
     text: bi(
-      "She didn't mention that in her recipe. Trust your eye, and taste as you go.",
+      "The cook didn't mention that in the recipe. Trust your eye, and taste as you go.",
       "यह बात उन्होंने अपनी विधि में नहीं बताई। अपनी नज़र पर भरोसा करें और चखते रहें।",
     ),
     ingredientIds: [],
@@ -204,11 +204,11 @@ export function answer(question: string, ledger: RecipeLedger, stepIndex: number
 export function cameraAnswer(step: Step | undefined): Bi {
   if (step?.sensoryCues.length)
     return bi(
-      `Compare with her cue: ${step.sensoryCues.map((c) => c.en || c.hi).join("; ")}. If it matches, you're ready for the next step.`,
+      `Compare with the cook's cue: ${step.sensoryCues.map((c) => c.en || c.hi).join("; ")}. If it matches, you're ready for the next step.`,
       `उनकी पहचान से मिलाइए: ${step.sensoryCues.map((c) => c.hi || c.en).join("; ")}। ऐसा दिखे तो अगले कदम पर चलिए।`,
     );
   return bi(
-    "She didn't describe how this step should look. Go by colour and smell; the demo can't judge the photo itself.",
+    "The cook didn't describe how this step should look. Go by colour and smell; the demo can't judge the photo itself.",
     "इस कदम का रंग-रूप उन्होंने नहीं बताया। रंग और खुशबू से परखें; डेमो फ़ोटो को खुद नहीं परख सकता।",
   );
 }

@@ -305,7 +305,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
       ingredientIds: ["oil", "jeera"],
       heat: "medium",
     });
-    update(["Added oil · her estimate", "Added cumin · ½ tsp", "Step 1"]);
+    update(["Added oil · cook's estimate", "Added cumin · ½ tsp", "Step 1"]);
     state("listening");
     await wait(900);
     await cook(

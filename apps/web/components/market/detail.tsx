@@ -134,7 +134,7 @@ export function Detail({ id }: { id: string }) {
 
           {l.story && (
             <section className="detail-story">
-              <h2 className="section-title">{t("In her words", "उन्हीं के शब्दों में")}</h2>
+              <h2 className="section-title">{t("In the cook's words", "उन्हीं के शब्दों में")}</h2>
               <blockquote className="display">“{b(l.story)}”</blockquote>
             </section>
           )}
@@ -199,7 +199,7 @@ export function Detail({ id }: { id: string }) {
                           <Lock aria-hidden />
                           <p>
                             {t(
-                              `${rest.length} more steps, her cues and tips are in the book`,
+                              `${rest.length} more steps, the cook's cues and tips are in the book`,
                               `${rest.length} और चरण, उनके संकेत और सुझाव किताब में हैं`,
                             )}
                           </p>
@@ -213,7 +213,7 @@ export function Detail({ id }: { id: string }) {
           {x.unlocked && !owner && (
             <section className="cooked-it">
               <p>
-                {t("Made it at home? Tell her.", "घर पर बनाई? उन्हें बताइए।")}
+                {t("Made it at home? Tell the cook.", "घर पर बनाई? उन्हें बताइए।")}
               </p>
               <Button
                 variant="secondary"

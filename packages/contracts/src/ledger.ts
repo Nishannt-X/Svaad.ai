@@ -183,3 +183,15 @@ export function emptyLedger(id: string, now: string = new Date().toISOString()):
     updatedAt: now,
   });
 }
+
+/** Words that do not state an amount ("थोड़ा सा", "to taste", "थोड़ी देर"). */
+const VAGUE = /(taste|स्वाद|according|अनुसार|थोड़|thoda|thodi|a little|little bit|\bsome\b|as needed|ज़रूरत|जरूरत|इतना|इतनी|इतने|itna|andaaz|अंदाज़|अंदाज|jitna|जितना|a while|देर)/i;
+
+/**
+ * The stamp a value has earned. A vague phrase with no number was not "said"
+ * as an amount, whatever an older ledger recorded, so it shows as estimated.
+ */
+export function honestProvenance<P extends string>(p: P, words: string | null | undefined, amount: number | null | undefined): P | "estimated" {
+  if (p === "said" && amount == null && (!words || (VAGUE.test(words) && !/\d/.test(words)))) return "estimated";
+  return p;
+}

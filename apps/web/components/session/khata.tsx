@@ -121,8 +121,8 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
       )}
 
       {ledger.tips.length > 0 && (
-        <section aria-label={t("Her tips", "उनकी सलाह")}>
-          <h3 className="khata-h">{t("Her tips", "उनकी सलाह")}</h3>
+        <section aria-label={t("Tips", "सलाह")}>
+          <h3 className="khata-h">{t("Tips", "सलाह")}</h3>
           {ledger.tips.map((tip) => (
             <p key={tip.id} className="khata-tip ink-in">
               <Lightbulb aria-hidden size={16} /> {b(tip.text)}

@@ -37,7 +37,7 @@ describe("cook-along answers", () => {
     expect(a.text.en).toContain("didn't talk about that");
   });
 
-  test("camera answer compares with her cue", () => {
-    expect(cameraAnswer(dal.steps[2]).en).toContain("Compare with her cue");
+  test("camera answer compares with the cook's cue", () => {
+    expect(cameraAnswer(dal.steps[2]).en).toContain("Compare with the cook's cue");
   });
 });

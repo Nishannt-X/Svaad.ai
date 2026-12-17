@@ -10,6 +10,7 @@ import type {
   RecipeLedger,
   Visibility,
 } from "@svaad/contracts";
+export { honestProvenance } from "@svaad/contracts";
 
 export type { Bilingual, Provenance, RecipeLedger, Visibility };
 export type Lang = "en" | "hi";
@@ -120,10 +121,10 @@ export const provenanceLabel: Record<Provenance, Bi> = {
 };
 
 export const provenanceHelp: Record<Provenance, Bi> = {
-  said: bi("She said this amount", "उन्होंने यह मात्रा बताई"),
+  said: bi("The cook said this amount", "उन्होंने यह मात्रा बताई"),
   seen: bi("Read from the camera", "कैमरे में देखकर लिखा"),
   estimated: bi(
-    "Her estimate, in her words",
+    "The cook's estimate, in their words",
     "उनका अंदाज़, उन्हीं के शब्दों में",
   ),
   missing: bi("Not known yet", "अभी पता नहीं"),

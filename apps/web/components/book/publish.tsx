@@ -86,7 +86,7 @@ function PublishForm({ book }: { book: Book }) {
         </span>
         <h1 className="display h2">
           {done.visibility === "public"
-            ? t("Her book is on the Svaad market", "उनकी किताब Svaad बाज़ार में है")
+            ? t("The book is on the Svaad market", "उनकी किताब Svaad बाज़ार में है")
             : done.visibility === "unlisted"
               ? t("Ready to share with family", "परिवार के साथ शेयर के लिए तैयार")
               : t("Kept private", "निजी रखी गई")}
@@ -95,7 +95,7 @@ function PublishForm({ book }: { book: Book }) {
           {done.visibility === "private"
             ? t("Only you can open it.", "सिर्फ़ आप इसे खोल सकते हैं।")
             : done.price
-              ? t(`Each copy sells for ${formatInr(done.price)}. She receives ${formatInr(Math.round(done.price * PAYOUT_SHARE))}.`, `हर प्रति ${formatInr(done.price)} की। उन्हें ${formatInr(Math.round(done.price * PAYOUT_SHARE))} मिलेंगे।`)
+              ? t(`Each copy sells for ${formatInr(done.price)}. The cook receives ${formatInr(Math.round(done.price * PAYOUT_SHARE))}.`, `हर प्रति ${formatInr(done.price)} की। उन्हें ${formatInr(Math.round(done.price * PAYOUT_SHARE))} मिलेंगे।`)
               : t("Anyone with the link can read it for free.", "लिंक वाला कोई भी इसे मुफ़्त पढ़ सकता है।")}
         </p>
         <div className="done-actions">
@@ -121,7 +121,7 @@ function PublishForm({ book }: { book: Book }) {
   const options: { v: Visibility; icon: typeof Lock; title: string; body: string }[] = [
     { v: "private", icon: Lock, title: t("Only me", "सिर्फ़ मैं"), body: t("Stays on your shelf. Nobody else sees it.", "आपकी शेल्फ़ पर रहेगी। कोई और नहीं देखेगा।") },
     { v: "unlisted", icon: Users, title: t("Family link", "परिवार का लिंक"), body: t("Anyone you send the link to can open it. Not listed in the market.", "जिसे लिंक भेजें वही खोल सके। बाज़ार में नहीं दिखेगी।") },
-    { v: "public", icon: Store, title: t("Svaad market", "Svaad बाज़ार"), body: t("Listed for everyone. She is credited as the cook and earns from each copy.", "सबके लिए। रसोइए के नाम से, हर प्रति पर कमाई।") },
+    { v: "public", icon: Store, title: t("Svaad market", "Svaad बाज़ार"), body: t("Listed for everyone. The cook is credited by name and earns from each copy.", "सबके लिए। रसोइए के नाम से, हर प्रति पर कमाई।") },
   ];
 
   return (
@@ -148,7 +148,7 @@ function PublishForm({ book }: { book: Book }) {
           <div>
             <p>
               {t(
-                `Svaad still needs ${pending} ${pending === 1 ? "thing" : "things"} from her. Buyers will see those amounts as missing.`,
+                `Svaad still needs ${pending} ${pending === 1 ? "thing" : "things"} from the cook. Buyers will see those amounts as missing.`,
                 `Svaad को अभी ${pending} बातें और चाहिए। खरीदने वालों को ये मात्राएँ बाकी दिखेंगी।`,
               )}
             </p>
@@ -206,7 +206,7 @@ function PublishForm({ book }: { book: Book }) {
             {price ? (
               <>
                 <strong className="num">{formatInr(share, lang)}</strong>
-                <span>{t("reaches her for every copy (80%)", "हर प्रति पर उन्हें मिलेंगे (80%)")}</span>
+                <span>{t("reaches the cook for every copy (80%)", "हर प्रति पर उन्हें मिलेंगे (80%)")}</span>
               </>
             ) : (
               <span>{t("Free books are read more and cooked more.", "मुफ़्त किताबें ज़्यादा पढ़ी और बनाई जाती हैं।")}</span>
@@ -242,7 +242,7 @@ function PublishForm({ book }: { book: Book }) {
       </Button>
       <p className="faint" style={{ margin: 0, fontSize: "0.9rem" }}>
         {t(
-          "She owns her recipe. You can change who sees it or take it down at any time. Purchases in this demo are not real payments.",
+          "The cook owns the recipe. You can change who sees it or take it down at any time. Purchases in this demo are not real payments.",
           "विधि उन्हीं की है। कौन देखे, यह कभी भी बदल सकते हैं या हटा सकते हैं। इस डेमो में खरीदारी असली भुगतान नहीं है।",
         )}
       </p>

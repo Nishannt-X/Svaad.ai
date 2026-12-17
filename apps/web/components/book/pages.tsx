@@ -4,7 +4,7 @@
  * with its width (container units), so the on-screen book, the two-page
  * spread and the printed PDF share one layout.
  */
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Flame, Lock, Timer } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { useApp } from "@/lib/app";
@@ -13,12 +13,13 @@ import {
   formatInr,
   minutes,
   pick,
+  honestProvenance,
   quantityText,
   type Bi,
   type Book,
   type Lang,
 } from "@/lib/model";
-import { Cover, Plate } from "@/components/ui/plate";
+import { Cover } from "@/components/ui/plate";
 import { Stamp } from "@/components/ui/stamp";
 import { BrandMark } from "@/components/shell/brand";
 import { ButtonLink } from "@/components/ui/button";
@@ -31,32 +32,124 @@ export type PageSpec =
   | { kind: "contents" }
   | { kind: "intro" }
   | { kind: "ingredients"; part: number; parts: number; items: Ingredient[] }
-  | { kind: "step"; step: Step }
+  /** One or two steps; a step with a photo gets a page to itself. */
+  | { kind: "steps"; steps: Step[] }
+  /** A short recipe on one page: ingredients and every step together. */
+  | { kind: "card" }
   | { kind: "notes" }
   | { kind: "locked" }
   | { kind: "back" };
 
 const INGREDIENTS_PER_PAGE = 7;
 
-/** The page sequence for a book. Locked books stop after the contents. */
+const hasPhoto = (s: Step) => s.photos.some((p) => p.url);
+const sortedSteps = (l: RecipeLedger) => [...l.steps].sort((a, b) => a.order - b.order);
+
+/** Tips said for the whole recipe that no step already shows. */
+function looseTips(l: RecipeLedger) {
+  const onSteps = new Set(l.steps.flatMap((s) => s.tips.map((t) => t.en + "|" + t.hi)));
+  return l.tips.map((t) => t.text).filter((t) => !onSteps.has(t.en + "|" + t.hi));
+}
+
+/*
+ * Rough page budget, in body lines. A leaf is A5 and sized in container
+ * units, so how much fits is the same on a phone, a spread and paper. These
+ * estimates decide the layout; Leaf still shrinks text a little if a page
+ * comes out longer than estimated.
+ */
+const PAGE_LINES = 27;
+const lines = (text: string | null | undefined, perLine: number) => (text ? Math.ceil(text.length / perLine) : 0);
+const both = (b: { en: string; hi: string }, perLine: number) => lines(b.en, perLine) + lines(b.hi, perLine + 10) * 0.9;
+
+function stepLines(s: Step, l: RecipeLedger) {
+  const uses = s.ingredientIds.map((id) => l.ingredients.find((i) => i.id === id)?.name.en ?? "").join(", ");
+  return (
+    2.5 + // number
+    both(s.action, 38) * 1.2 +
+    (s.durationSec || s.durationText || s.heat ? 2 : 0) +
+    (uses ? 0.5 + lines(uses, 60) : 0) +
+    (s.sensoryCues.length ? 1.5 + s.sensoryCues.reduce((n, c) => n + both(c, 46) + 0.3, 0) : 0) +
+    s.tips.reduce((n, t) => n + 2 + both(t, 44), 0)
+  );
+}
+
+function cardLines(l: RecipeLedger) {
+  const story = l.story || l.dish.description;
+  return (
+    4 + // title in both languages
+    (story ? 2 + both(story, 52) : 0) +
+    1.5 + // serves and time
+    3 + // two section labels
+    l.ingredients.length * 2.2 +
+    l.steps.reduce(
+      (n, s) =>
+        n + 0.6 + both(s.action, 46) + (s.durationSec || s.durationText || s.heat ? 1 : 0) +
+        s.sensoryCues.reduce((m, c) => m + 0.3 + lines(c.en || c.hi, 50), 0) +
+        s.tips.reduce((m, t) => m + 1 + lines(t.en || t.hi, 46), 0),
+      0,
+    ) +
+    looseTips(l).reduce((n, t) => n + 1 + lines(t.en || t.hi, 46), 0) +
+    (l.utensils.length ? 1.2 : 0)
+  );
+}
+
+/** A recipe short enough to read on one card: no photos, and it fits a page. */
+export function isSimple(l: RecipeLedger) {
+  return l.steps.length <= 4 && !l.steps.some(hasPhoto) && cardLines(l) <= PAGE_LINES;
+}
+
+/**
+ * The page sequence. The book grows with the recipe: a simple recipe is a
+ * cover and one card; a longer one gets an intro only when there is a story,
+ * steps paired two to a page unless a photo needs the room, a notes page only
+ * for tips not already on a step, and contents only when there is enough to
+ * find. Locked books stop at a preview.
+ */
 export function buildPages(book: Book): PageSpec[] {
   const l = book.ledger;
-  const pages: PageSpec[] = [{ kind: "cover" }, { kind: "contents" }, { kind: "intro" }];
-  if (!book.unlocked) return [...pages, { kind: "locked" }];
+  const story = !!(l.story || l.dish.description);
+  if (!book.unlocked) return [{ kind: "cover" }, ...(story ? [{ kind: "intro" } as const] : []), { kind: "locked" }];
+  if (isSimple(l)) return [{ kind: "cover" }, { kind: "card" }, { kind: "back" }];
+
+  const body: PageSpec[] = [];
+  if (story) body.push({ kind: "intro" });
   const ing = l.ingredients;
   const parts = Math.max(1, Math.ceil(ing.length / INGREDIENTS_PER_PAGE));
   for (let i = 0; i < parts; i++)
-    pages.push({
-      kind: "ingredients",
-      part: i + 1,
-      parts,
-      items: ing.slice(i * INGREDIENTS_PER_PAGE, (i + 1) * INGREDIENTS_PER_PAGE),
-    });
-  for (const step of [...l.steps].sort((a, b) => a.order - b.order))
-    pages.push({ kind: "step", step });
-  if (l.tips.length || l.steps.some((s) => s.tips.length)) pages.push({ kind: "notes" });
-  pages.push({ kind: "back" });
-  return pages;
+    body.push({ kind: "ingredients", part: i + 1, parts, items: ing.slice(i * INGREDIENTS_PER_PAGE, (i + 1) * INGREDIENTS_PER_PAGE) });
+  let pair: Step[] = [];
+  for (const step of sortedSteps(l)) {
+    if (hasPhoto(step)) {
+      if (pair.length) body.push({ kind: "steps", steps: pair });
+      pair = [];
+      body.push({ kind: "steps", steps: [step] });
+      continue;
+    }
+    if (pair.length === 1 && stepLines(pair[0], l) + stepLines(step, l) + 1.5 > PAGE_LINES) {
+      body.push({ kind: "steps", steps: pair });
+      pair = [];
+    }
+    pair.push(step);
+    if (pair.length === 2) {
+      body.push({ kind: "steps", steps: pair });
+      pair = [];
+    }
+  }
+  if (pair.length) body.push({ kind: "steps", steps: pair });
+  if (looseTips(l).length) body.push({ kind: "notes" });
+  return [{ kind: "cover" }, ...(body.length > 7 ? [{ kind: "contents" } as const] : []), ...body, { kind: "back" }];
+}
+
+/** "In Nishant's words" when the cook is named; never assumes who the cook is. */
+function cookWords(book: Book, lang: Lang) {
+  const cook = pick(book.cookName, lang);
+  if (lang === "hi") return cook ? `${cook} के शब्दों में` : "रसोइए के शब्दों में";
+  return cook ? `In ${cook}'s words` : "In the cook's words";
+}
+function cookTip(book: Book, lang: Lang) {
+  const cook = pick(book.cookName, lang);
+  if (lang === "hi") return cook ? `${cook} की सलाह` : "रसोइए की सलाह";
+  return cook ? `${cook}'s tip` : "Cook's tip";
 }
 
 /** Primary text in the reader's language, the other script underneath. */
@@ -144,6 +237,14 @@ export function Leaf({
   onJump?: (i: number) => void;
 }) {
   const { lang } = useApp();
+  const inner = useRef<HTMLDivElement>(null);
+  // Safety net for estimates: shrink the text in small steps until the page fits.
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    el.style.removeProperty("--fit");
+    for (let fit = 0.95; el.scrollHeight > el.clientHeight + 1 && fit >= 0.75; fit -= 0.05) el.style.setProperty("--fit", fit.toFixed(2));
+  });
   if (!spec) return <div className="page-leaf leaf-empty" aria-hidden />;
   const l = book.ledger;
   const dark = spec.kind === "cover" || spec.kind === "back";
@@ -181,8 +282,19 @@ export function Leaf({
         </>
       );
       break;
-    case "step":
-      body = <StepPage step={spec.step} book={book} lang={lang} />;
+    case "steps":
+      body = (
+        <div className={"steps-page" + (spec.steps.length > 1 ? " two" : "")}>
+          {spec.steps.map((st) => (
+            <section key={st.id} className="step-block">
+              <StepPage step={st} book={book} lang={lang} />
+            </section>
+          ))}
+        </div>
+      );
+      break;
+    case "card":
+      body = <Card book={book} lang={lang} />;
       break;
     case "notes":
       body = <Notes book={book} lang={lang} />;
@@ -199,7 +311,7 @@ export function Leaf({
       className={`page-leaf leaf-${spec.kind}${dark ? " leaf-dark" : ""}`}
       aria-label={lang === "hi" ? `पृष्ठ ${index + 1}` : `Page ${index + 1}`}
     >
-      <div className="leaf-in">
+      <div className="leaf-in" ref={inner}>
         {body}
         {!dark && spec.kind !== "locked" && <Folio n={index + 1} book={book} lang={lang} />}
       </div>
@@ -250,15 +362,16 @@ function Contents({
 }) {
   const rows: { label: string; sub?: string; page: number }[] = [];
   pages.forEach((p, i) => {
-    if (p.kind === "intro") rows.push({ label: lang === "hi" ? "उनके शब्दों में" : "In her words", page: i });
+    if (p.kind === "intro") rows.push({ label: cookWords(book, lang), page: i });
     if (p.kind === "ingredients" && p.part === 1)
       rows.push({ label: lang === "hi" ? "सामग्री" : "Ingredients", page: i });
-    if (p.kind === "step")
-      rows.push({
-        label: (lang === "hi" ? "चरण " : "Step ") + p.step.order,
-        sub: pick(p.step.action, lang),
-        page: i,
-      });
+    if (p.kind === "steps")
+      for (const st of p.steps)
+        rows.push({
+          label: (lang === "hi" ? "चरण " : "Step ") + st.order,
+          sub: pick(st.action, lang),
+          page: i,
+        });
     if (p.kind === "notes") rows.push({ label: lang === "hi" ? "परिवार के लिए" : "Family notes", page: i });
     if (p.kind === "locked")
       rows.push({
@@ -306,7 +419,7 @@ function Intro({ book, lang }: { book: Book; lang: Lang }) {
   const cook = pick(book.cookName, lang);
   return (
     <>
-      <Heading en="In her words" hi="उनके शब्दों में" lang={lang} />
+      <Heading en={cookWords(book, "en")} hi={cookWords(book, "hi")} lang={lang} />
       {story ? (
         <blockquote className="intro-quote">
           <Both value={story} lang={lang} />
@@ -321,9 +434,7 @@ function Intro({ book, lang }: { book: Book; lang: Lang }) {
         <div>
           <dt>{lang === "hi" ? "कितने लोगों के लिए" : "Serves"}</dt>
           <dd>
-            {l.servings.text || l.servings.count || (lang === "hi" ? "बताया नहीं" : "Not said")}
-            {l.servings.count && l.servings.text ? <span className="faint"> ({l.servings.count})</span> : null}{" "}
-            <Stamp p={l.servings.provenance} />
+            <Servings l={l} lang={lang} />
           </dd>
         </div>
         {l.totalTimeMin ? (
@@ -359,6 +470,101 @@ function Intro({ book, lang }: { book: Book; lang: Lang }) {
   );
 }
 
+/** Servings, with an honest stamp: "थोड़ा सा" is not a stated number of people. */
+function Servings({ l, lang }: { l: RecipeLedger; lang: Lang }) {
+  const s = l.servings;
+  if (!s.text && !s.count) return <>{lang === "hi" ? "बताया नहीं" : "Not said"}</>;
+  return (
+    <>
+      {s.text || s.count}
+      {s.count && s.text ? <span className="faint"> ({s.count})</span> : null} <Stamp p={honestProvenance(s.provenance, s.text, s.count)} />
+    </>
+  );
+}
+
+/** A short recipe on one page: a line about it, what goes in, and the steps in order. */
+function Card({ book, lang }: { book: Book; lang: Lang }) {
+  const l = book.ledger;
+  const story = l.story || l.dish.description;
+  const cook = pick(book.cookName, lang);
+  const tips = looseTips(l);
+  const facts = [
+    l.servings.count || l.servings.text ? <span key="s"><span className="kicker">{lang === "hi" ? "कितने लोग" : "Serves"}</span> <Servings l={l} lang={lang} /></span> : null,
+    l.totalTimeMin ? <span key="t"><span className="kicker">{lang === "hi" ? "समय" : "Time"}</span> {minutes(l.totalTimeMin * 60, lang)}</span> : null,
+  ].filter(Boolean);
+  return (
+    <div className="card-page">
+      <Both value={l.dish.name} lang={lang} as="h2" className="card-title" />
+      {story && (
+        <blockquote className="card-quote">
+          <Both value={story} lang={lang} />
+          {cook && <span className="card-sign">— {cook}</span>}
+        </blockquote>
+      )}
+      {facts.length > 0 && <p className="card-facts">{facts}</p>}
+      <section>
+        <p className="kicker">{lang === "hi" ? "सामग्री · Ingredients" : "Ingredients · सामग्री"}</p>
+        <ul className="ing-list card-ing">
+          {l.ingredients.map((i) => (
+            <IngredientRow key={i.id} i={i} lang={lang} />
+          ))}
+        </ul>
+      </section>
+      <section>
+        <p className="kicker">{lang === "hi" ? "विधि · Method" : "Method · विधि"}</p>
+        <ol className="card-steps">
+          {sortedSteps(l).map((st) => {
+            const dur = st.durationText || minutes(st.durationSec, lang);
+            return (
+              <li key={st.id}>
+                <span className="card-no num">{st.order}</span>
+                <div>
+                  <Both value={st.action} lang={lang} />
+                  {(dur || st.heat) && (
+                    <p className="card-meta">
+                      {dur && (
+                        <span>
+                          <Timer aria-hidden /> {st.durationText ? <>&ldquo;{st.durationText}&rdquo;</> : dur}{" "}
+                          <Stamp p={honestProvenance(st.durationProvenance, st.durationText, st.durationSec)} />
+                        </span>
+                      )}
+                      {st.heat && (
+                        <span>
+                          <Flame aria-hidden /> {pick(heatLabel[st.heat], lang)}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                  {st.sensoryCues.map((c, k) => (
+                    <p key={k} className="card-cue">
+                      <span className="kicker">{lang === "hi" ? "पहचान" : "How you know"}</span> {pick(c, lang)}
+                    </p>
+                  ))}
+                  {st.tips.map((t, k) => (
+                    <p key={k} className="card-tip">
+                      <span className="kicker">{cookTip(book, lang)}</span> {pick(t, lang)}
+                    </p>
+                  ))}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+      {tips.map((t, k) => (
+        <p key={k} className="card-tip">
+          <span className="kicker">{cookTip(book, lang)}</span> {pick(t, lang)}
+        </p>
+      ))}
+      {l.utensils.length > 0 && (
+        <p className="card-utensils">
+          <span className="kicker">{lang === "hi" ? "बर्तन" : "Vessels"}</span> {l.utensils.map((u) => pick(u.name, lang)).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function IngredientRow({ i, lang }: { i: Ingredient; lang: Lang }) {
   const q = quantityText(i.quantity);
   return (
@@ -374,7 +580,7 @@ function IngredientRow({ i, lang }: { i: Ingredient; lang: Lang }) {
           <span className="ing-words faint">{lang === "hi" ? "मात्रा बाकी" : "Amount missing"}</span>
         )}
         {q.norm && <span className="ing-norm num">{q.norm}</span>}
-        <Stamp p={i.quantity.provenance} />
+        <Stamp p={honestProvenance(i.quantity.provenance, q.words, i.quantity.amount)} />
       </div>
     </li>
   );
@@ -398,14 +604,13 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
         </span>
       </header>
       <Both value={step.action} lang={lang} className="step-action" />
-      <div className={"step-figure" + (photos.length ? " has-photo" : "")}>
-        {photos.length ? (
-          // eslint-disable-next-line @next/next/no-img-element
+      {photos.length > 0 && (
+        // A step shows its own photo, never a stand-in picture of some other dish.
+        <div className="step-figure has-photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={photos[0].url!} alt={pick(photos[0].caption, lang) || pick(step.action, lang)} />
-        ) : (
-          <Plate dish={book.art.startsWith("plate:") ? book.art : "plate:" + (book.ledger.dish.category || "curry")} />
-        )}
-      </div>
+        </div>
+      )}
       {(dur || step.heat) && (
         <div className="step-meta">
           {dur && (
@@ -413,7 +618,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
               <Timer aria-hidden />
               <span>{step.durationText ? <>&ldquo;{step.durationText}&rdquo;</> : dur}</span>
               {step.durationText && step.durationSec ? <span className="faint num">{minutes(step.durationSec, lang)}</span> : null}
-              <Stamp p={step.durationProvenance} />
+              <Stamp p={honestProvenance(step.durationProvenance, step.durationText, step.durationSec)} />
             </span>
           )}
           {step.heat && (
@@ -444,7 +649,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
       )}
       {step.tips.map((tip, k) => (
         <aside key={k} className="tip">
-          <p className="kicker">{lang === "hi" ? "उनकी सलाह" : "Her tip"}</p>
+          <p className="kicker">{cookTip(book, lang)}</p>
           <Both value={tip} lang={lang} />
         </aside>
       ))}
@@ -453,8 +658,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
 }
 
 function Notes({ book, lang }: { book: Book; lang: Lang }) {
-  const l = book.ledger;
-  const tips = [...l.tips.map((t) => t.text), ...l.steps.flatMap((s) => s.tips)];
+  const tips = looseTips(book.ledger);
   const unique = tips.filter((t, i) => tips.findIndex((x) => x.en === t.en && x.hi === t.hi) === i);
   return (
     <>
@@ -488,7 +692,7 @@ function Locked({ book, lang }: { book: Book; lang: Lang }) {
       <p>
         {lang === "hi"
           ? `${book.ledger.ingredients.length} सामग्री उनकी मात्राओं के साथ, ${book.ledger.steps.length} चरण, फ़ोटो, पहचान के संकेत और उनकी सलाह।`
-          : `${book.ledger.ingredients.length} ingredients with her amounts, ${book.ledger.steps.length} steps, photos, the signs to look for and her tips.`}
+          : `${book.ledger.ingredients.length} ingredients with the cook's own amounts, ${book.ledger.steps.length} steps, photos, the signs to look for and the cook's tips.`}
       </p>
       <ButtonLink href={`/market/${book.id}/checkout`} className="no-print">
         {lang === "hi" ? `${formatInr(book.price, lang)} में खरीदें` : `Buy for ${formatInr(book.price, lang)}`}
@@ -527,7 +731,7 @@ function BackCover({ book, lang }: { book: Book; lang: Lang }) {
         <p className="back-sample">
           {lang === "hi"
             ? "नमूना किताब। रसोइया और कहानी काल्पनिक हैं।"
-            : "Sample book. The cook and her story are fictional."}
+            : "Sample book. The cook and the story are fictional."}
         </p>
       )}
       <p className="back-brand">svaad.ai</p>

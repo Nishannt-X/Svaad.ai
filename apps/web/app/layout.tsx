@@ -23,9 +23,9 @@ const tiro = Tiro_Devanagari_Hindi({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Svaad.ai · Her recipes, in her voice", template: "%s · Svaad.ai" },
+  title: { default: "Svaad.ai · Family recipes, in the cook's own voice", template: "%s · Svaad.ai" },
   description:
-    "Cook and talk. Svaad listens, asks only what is missing, and turns a family recipe into a bilingual book she can keep, share or sell.",
+    "Cook and talk. Svaad listens, asks only what is missing, and turns a family recipe into a bilingual book the cook can keep, share or sell.",
 };
 
 export const viewport: Viewport = {

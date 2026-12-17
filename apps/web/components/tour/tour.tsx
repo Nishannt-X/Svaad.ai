@@ -55,7 +55,7 @@ const steps: Step[] = [
     targets: ["tab-market", "rail-market"],
     title: ["The market", "बाज़ार"],
     body: [
-      "Recipes from other family kitchens. Buy one and a voice guide teaches you her exact method.",
+      "Recipes from other family kitchens. Buy one and a voice guide teaches you the cook's exact method.",
       "दूसरे घरों की रसोई की विधियाँ। एक खरीदिए, और आवाज़ वाला गाइड उनकी असली विधि सिखाएगा।",
     ],
   },

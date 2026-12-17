@@ -1,4 +1,5 @@
 "use client";
+import { plateFor } from "@/lib/art";
 import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * Kitchen home: the first screen after sign-in. One big way to start
@@ -33,7 +34,7 @@ export function DraftRow({ book, onDelete }: { book: Book; onDelete?: () => void
   const name = b(book.ledger.dish.name) || t("Recipe without a name yet", "अभी बिना नाम की रेसिपी");
   return (
     <article className="draft">
-      <Cover art={book.art || "plate:" + (book.ledger.dish.category || "curry")} cover={book.cover} alt="" sizes="72px" />
+      <Cover art={book.art || plateFor(book.ledger.dish.name, book.ledger.dish.category)} cover={book.cover} alt="" sizes="72px" />
       <div>
         <h3 className="display">{name}</h3>
         <p className="muted">
@@ -111,7 +112,7 @@ export function KitchenHome() {
         <div className="record-hero-body">
           <h2 id="record-title" className="display h2">
             {user?.role === "family"
-              ? t("Put the phone near the stove and let her talk", "फ़ोन चूल्हे के पास रखिए, उन्हें बोलने दीजिए")
+              ? t("Put the phone near the stove and let them talk", "फ़ोन चूल्हे के पास रखिए, उन्हें बोलने दीजिए")
               : t("Cook as you always do. Svaad writes it down.", "जैसे हमेशा बनाती हैं, वैसे बनाइए। Svaad लिख लेगा।")}
           </h2>
           <p>
@@ -172,7 +173,7 @@ export function KitchenHome() {
       {books.length > 0 && (
         <section aria-labelledby="mine-title">
           <div className="section-head">
-            <h2 id="mine-title" className="display h3">{t("Her books", "उनकी किताबें")}</h2>
+            <h2 id="mine-title" className="display h3">{t("Your books", "आपकी किताबें")}</h2>
             <Link href="/shelf">{t("Shelf", "सभी किताबें")}</Link>
           </div>
           <div className="book-grid four">

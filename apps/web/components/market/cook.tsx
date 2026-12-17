@@ -52,13 +52,13 @@ export function CookProfile({ id }: { id: string }) {
       </header>
       {cook.story.en && (
         <section className="cook-story">
-          <h2 className="section-title">{t("Her story", "उनकी कहानी")}</h2>
+          <h2 className="section-title">{t("Their story", "उनकी कहानी")}</h2>
           <p>{b(cook.story)}</p>
           {cook.sample && <p className="faint">{t("A fictional sample cook.", "एक काल्पनिक नमूना रसोइया।")}</p>}
         </section>
       )}
       <section>
-        <h2 className="section-title">{t("Her books", "उनकी किताबें")}</h2>
+        <h2 className="section-title">{t("Books", "उनकी किताबें")}</h2>
         <ul className="market-grid">
           {books.map((x) => (
             <li key={x.id}>

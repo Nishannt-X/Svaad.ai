@@ -27,6 +27,16 @@ describe("ledger ops", () => {
     expect(l.ingredients[0]!.quantity).toMatchObject({ provenance: "estimated", amount: null, text: "थोड़ा सा" });
     expect(l.openQuestions[0]!.status).toBe("answered");
   });
+  test("a vague phrase marked 'said' is stored as an estimate", () => {
+    const l = applyOps(emptyLedger("r"), [
+      ing({ hi: "ठंडा पानी", en: "Cold water", qty_text: "थोड़ा सा", provenance: "said" }),
+      ing({ en: "Sugar", qty_text: "आधा चम्मच", provenance: "said" }),
+      { op: "servings", count: null, text: "थोड़ा सा", provenance: "said" } as any,
+    ]).ledger;
+    expect(l.ingredients[0]!.quantity.provenance).toBe("estimated");
+    expect(l.ingredients[1]!.quantity.provenance).toBe("said");
+    expect(l.servings.provenance).toBe("estimated");
+  });
   test("refuses a measured provenance with no amount or words", () => {
     const l = applyOps(emptyLedger("r"), [ing({ en: "Sugar", provenance: "said" })]).ledger;
     expect(l.ingredients[0]!.quantity.provenance).toBe("missing");

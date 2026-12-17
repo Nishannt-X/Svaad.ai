@@ -275,7 +275,7 @@ function Auth() {
                         <ShieldCheck aria-hidden />
                         {role === "family"
                           ? t(
-                              "She knows she is being recorded and agrees. Her voice, photos and recipes stay in this account, and she decides what is shared.",
+                              "They know they are being recorded and agree. Their voice, photos and recipes stay in this account, and they decide what is shared.",
                               "उन्हें पता है कि रिकॉर्डिंग हो रही है और वे सहमत हैं। उनकी आवाज़, फ़ोटो और विधियाँ इसी खाते में रहती हैं, और क्या बाँटना है यह वे तय करती हैं।",
                             )
                           : t(

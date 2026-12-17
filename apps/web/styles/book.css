@@ -327,7 +327,7 @@
   display: flex;
   flex-direction: column;
   padding: 9cqw 8.5cqw 12cqw;
-  font-size: 3.3cqw;
+  font-size: calc(3.3cqw * var(--fit, 1));
   line-height: 1.42;
 }
 .page-leaf [lang="hi"] {
@@ -820,6 +820,102 @@
 }
 .tip .kicker {
   color: #8a5d0c;
+}
+
+/* Two short steps share a page */
+.step-block {
+  display: flex;
+  flex-direction: column;
+}
+.steps-page.two .step-block + .step-block {
+  margin-top: 1em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--color-rule);
+}
+.steps-page.two .step-no {
+  font-size: 3em;
+}
+
+/* One-page card for a simple recipe */
+.card-page {
+  display: grid;
+  gap: 0.9em;
+  font-size: 0.94em;
+}
+.card-title .first {
+  font-family: var(--font-display);
+  font-size: 1.9em;
+  line-height: 1.1;
+}
+.card-quote {
+  margin: 0;
+  padding-left: 0.9em;
+  border-left: 0.5cqw solid var(--color-chilli-wash);
+  font-style: italic;
+}
+.card-sign {
+  display: block;
+  margin-top: 0.2em;
+  font-size: 0.8em;
+  color: var(--color-ink-3);
+}
+.card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
+  font-size: 0.88em;
+}
+.card-facts .kicker,
+.card-cue .kicker,
+.card-tip .kicker,
+.card-utensils .kicker {
+  display: inline;
+  margin-right: 0.3em;
+}
+.card-ing .ing {
+  padding: 0.35em 0;
+}
+.card-steps {
+  display: grid;
+  gap: 0.7em;
+}
+.card-steps li {
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr);
+  gap: 0.5em;
+}
+.card-no {
+  font-family: var(--font-display);
+  font-size: 1.4em;
+  line-height: 1;
+  color: var(--color-chilli);
+}
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3em 0.9em;
+  font-size: 0.8em;
+  color: var(--color-ink-2);
+}
+.card-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+}
+.card-meta svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.12em;
+}
+.card-cue,
+.card-utensils {
+  font-size: 0.82em;
+}
+.card-tip {
+  padding: 0.45em 0.7em;
+  border-radius: 1cqw;
+  background: var(--color-turmeric-wash);
+  font-size: 0.85em;
 }
 
 /* Notes */

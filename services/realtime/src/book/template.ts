@@ -129,7 +129,7 @@ figcaption{font-size:8pt;color:#8a6a54;margin-top:1mm}
   ${l.dish.description ? `<div class="desc">${pair(l.dish.description.hi, l.dish.description.en)}</div>` : ""}
 </div>
 <h2>${showHi ? "सामग्री" : "Ingredients"}${showHi && showEn ? "<small>Ingredients</small>" : ""}</h2>
-<div class="legend">${showHi ? "“अंदाज़ से” = उन्होंने अंदाज़े से बताया" : ""}${showHi && showEn ? " · " : ""}${showEn ? "“approx.” = she measures by eye" : ""}</div>
+<div class="legend">${showHi ? "“अंदाज़ से” = उन्होंने अंदाज़े से बताया" : ""}${showHi && showEn ? " · " : ""}${showEn ? "“approx.” = the cook measures by eye" : ""}</div>
 <table class="ings">
 ${l.ingredients
   .map(
