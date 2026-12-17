@@ -86,14 +86,15 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
   const rim =
     look.vessel === "leaf"
       ? "#4e6b35"
-      : look.vessel === "thali" || look.vessel === "glass"
+      : look.vessel === "thali"
         ? "#b7b4aa"
         : look.vessel === "tava"
           ? "#3a3630"
           : "#b08a3e";
   const rimLight =
-    look.vessel === "thali" || look.vessel === "glass" ? "#e4e1d8" : look.vessel === "leaf" ? "#7d9a52" : look.vessel === "tava" ? "#6a645a" : "#dcbf7a";
+    look.vessel === "thali" ? "#e4e1d8" : look.vessel === "leaf" ? "#7d9a52" : look.vessel === "tava" ? "#6a645a" : "#dcbf7a";
   const foodR = look.vessel === "thali" ? 70 : look.vessel === "jar" ? 74 : 82;
+  if (look.vessel === "glass") return <Glass id={id} look={look} r={r} className={className} title={title} />;
   return (
     <svg
       viewBox="0 0 320 320"
@@ -142,9 +143,6 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
       <circle cx="160" cy="160" r={foodR + 10} fill="none" stroke="rgb(40 30 10 / 0.28)" strokeWidth="1" />
       <circle cx="160" cy="160" r={foodR} fill={`url(#${id}f)`} />
       <circle cx="160" cy="160" r={foodR} fill="none" stroke="rgb(40 20 0 / 0.25)" strokeWidth="2" />
-      {look.vessel === "glass" && (
-        <ellipse cx="160" cy="140" rx="46" ry="18" fill="#f6ecd9" opacity=".6" />
-      )}
       {look.vessel === "tava" && (
         <g stroke={look.fleck} strokeWidth="2" fill="none" opacity=".55">
           {[0, 1, 2].map((i) => (
@@ -206,6 +204,65 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
         </g>
       )}
       <path d="M118 96c20-14 46-20 70-16" stroke="#fff" strokeWidth="5" strokeLinecap="round" opacity=".22" fill="none" />
+    </svg>
+  );
+}
+
+/** A drink seen from the side: a tumbler on the kitchen cloth, never a plate. */
+function Glass({ id, look, r, className, title }: { id: string; look: Look; r: () => number; className?: string; title?: string }) {
+  // Tumbler, slightly narrower at the base.
+  const body = "M104 78 L122 266 Q160 276 198 266 L216 78 Z";
+  const level = 116;
+  const bubbles = Array.from({ length: look.specks ?? 8 }, () => ({
+    x: 128 + r() * 64,
+    y: level + 16 + r() * 128,
+    s: 1.5 + r() * 2.5,
+    o: 0.3 + r() * 0.5,
+  }));
+  return (
+    <svg
+      viewBox="0 0 320 320"
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+      className={cn("plate", className)}
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <defs>
+        <linearGradient id={id + "g"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={look.food} />
+          <stop offset="1" stopColor={look.deep} />
+        </linearGradient>
+        <clipPath id={id + "c"}>
+          <path d={body} />
+        </clipPath>
+        <pattern id={id + "cloth"} width="16" height="16" patternUnits="userSpaceOnUse">
+          <rect width="16" height="16" fill="#efe4cc" />
+          <path d="M0 8h16M8 0v16" stroke="#e2d3b2" strokeWidth="1" />
+        </pattern>
+      </defs>
+      <rect width="320" height="320" fill={`url(#${id}cloth)`} />
+      <ellipse cx="164" cy="270" rx="74" ry="12" fill="rgb(60 40 10 / 0.18)" />
+      <path d={body} fill="rgb(255 255 255 / 0.35)" />
+      <g clipPath={`url(#${id}c)`}>
+        <rect x="90" y={level} width="140" height="170" fill={`url(#${id}g)`} />
+        <ellipse cx="160" cy={level} rx="56" ry="7" fill={look.fleck} opacity=".55" />
+        {bubbles.map((b, i) => (
+          <circle key={i} cx={b.x} cy={b.y} r={b.s} fill={look.fleck} opacity={b.o} />
+        ))}
+        <rect x="112" y="84" width="10" height="176" fill="#fff" opacity=".28" />
+      </g>
+      <path d={body} fill="none" stroke="rgb(60 50 30 / 0.45)" strokeWidth="2" />
+      <ellipse cx="160" cy="78" rx="56" ry="9" fill="none" stroke="rgb(60 50 30 / 0.45)" strokeWidth="2" />
+      <path d="M126 262 Q160 270 194 262" stroke="rgb(60 50 30 / 0.3)" strokeWidth="4" fill="none" />
+      {look.garnish === "lime" && (
+        <g transform="translate(206 80) rotate(-20)">
+          <path d="M-22 0 A22 22 0 0 1 22 0 Z" fill="#c9d65a" stroke="#6b7a1e" strokeWidth="2" />
+          {[1, 2, 3, 4, 5].map((i) => (
+            <path key={i} d={`M0 0L${cos((i * Math.PI) / 6 + Math.PI) * 18} ${sin((i * Math.PI) / 6 + Math.PI) * 18}`} stroke="#e8eeb0" strokeWidth="1.5" />
+          ))}
+        </g>
+      )}
     </svg>
   );
 }

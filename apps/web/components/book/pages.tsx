@@ -58,6 +58,8 @@ function looseTips(l: RecipeLedger) {
  * comes out longer than estimated.
  */
 const PAGE_LINES = 27;
+/** The card sets its text a little smaller, so more lines fit. */
+const CARD_LINES = 31;
 const lines = (text: string | null | undefined, perLine: number) => (text ? Math.ceil(text.length / perLine) : 0);
 const both = (b: { en: string; hi: string }, perLine: number) => lines(b.en, perLine) + lines(b.hi, perLine + 10) * 0.9;
 
@@ -76,7 +78,7 @@ function stepLines(s: Step, l: RecipeLedger) {
 function cardLines(l: RecipeLedger) {
   const story = l.story || l.dish.description;
   return (
-    4 + // title in both languages
+    3 + // title in both languages
     (story ? 2 + both(story, 52) : 0) +
     1.5 + // serves and time
     3 + // two section labels
@@ -95,7 +97,7 @@ function cardLines(l: RecipeLedger) {
 
 /** A recipe short enough to read on one card: no photos, and it fits a page. */
 export function isSimple(l: RecipeLedger) {
-  return l.steps.length <= 4 && !l.steps.some(hasPhoto) && cardLines(l) <= PAGE_LINES;
+  return l.steps.length <= 4 && !l.steps.some(hasPhoto) && cardLines(l) <= CARD_LINES;
 }
 
 /**
@@ -243,7 +245,14 @@ export function Leaf({
     const el = inner.current;
     if (!el) return;
     el.style.removeProperty("--fit");
-    for (let fit = 0.95; el.scrollHeight > el.clientHeight + 1 && fit >= 0.75; fit -= 0.05) el.style.setProperty("--fit", fit.toFixed(2));
+    // Too long means past the page, or running into the footer line.
+    const tooLong = () => {
+      const folio = el.querySelector<HTMLElement>(".folio");
+      const last = folio?.previousElementSibling;
+      const clash = !!folio && !!last && last.getBoundingClientRect().bottom > folio.getBoundingClientRect().top;
+      return el.scrollHeight > el.clientHeight + 1 || clash;
+    };
+    for (let fit = 0.95; tooLong() && fit >= 0.75; fit -= 0.05) el.style.setProperty("--fit", fit.toFixed(2));
   });
   if (!spec) return <div className="page-leaf leaf-empty" aria-hidden />;
   const l = book.ledger;
