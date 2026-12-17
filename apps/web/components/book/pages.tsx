@@ -144,7 +144,7 @@ export function Leaf({
   onJump?: (i: number) => void;
 }) {
   const { lang } = useApp();
-  if (!spec) return <div className="leaf leaf-empty" aria-hidden />;
+  if (!spec) return <div className="page-leaf leaf-empty" aria-hidden />;
   const l = book.ledger;
   const dark = spec.kind === "cover" || spec.kind === "back";
   let body: ReactNode = null;
@@ -196,7 +196,7 @@ export function Leaf({
   }
   return (
     <article
-      className={`leaf leaf-${spec.kind}${dark ? " leaf-dark" : ""}`}
+      className={`page-leaf leaf-${spec.kind}${dark ? " leaf-dark" : ""}`}
       aria-label={lang === "hi" ? `पृष्ठ ${index + 1}` : `Page ${index + 1}`}
     >
       <div className="leaf-in">

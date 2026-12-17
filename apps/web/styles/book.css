@@ -204,11 +204,12 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--color-rule);
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  }
+  .reader-actions > * {
+    flex: 1 1 40%;
   }
   .reader-actions > :first-child {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
   .reader-actions .btn.big {
     min-height: 52px;
@@ -277,7 +278,7 @@
 }
 
 /* The leaf */
-.leaf {
+.page-leaf {
   position: relative;
   width: 100%;
   height: 100%;
@@ -292,15 +293,15 @@
     0 1px 2px rgb(36 38 31 / 0.08),
     0 10px 30px rgb(36 38 31 / 0.12);
 }
-.stage.spread .slot:first-child .leaf {
+.stage.spread .slot:first-child .page-leaf {
   border-radius: 8px 3px 3px 8px;
   box-shadow: none;
 }
-.stage.spread .slot:nth-child(2) .leaf {
+.stage.spread .slot:nth-child(2) .page-leaf {
   box-shadow: none;
 }
-.stage.spread .slot:first-child .leaf::after,
-.stage.spread .slot:nth-child(2) .leaf::after {
+.stage.spread .slot:first-child .page-leaf::after,
+.stage.spread .slot:nth-child(2) .page-leaf::after {
   content: "";
   position: absolute;
   top: 0;
@@ -308,17 +309,20 @@
   width: 8%;
   pointer-events: none;
 }
-.stage.spread .slot:first-child .leaf::after {
+.stage.spread .slot:first-child .page-leaf::after {
   right: 0;
   background: linear-gradient(90deg, transparent, rgb(36 38 31 / 0.12));
 }
-.stage.spread .slot:nth-child(2) .leaf::after {
+.stage.spread .slot:nth-child(2) .page-leaf::after {
   left: 0;
   background: linear-gradient(270deg, transparent, rgb(36 38 31 / 0.12));
 }
-.leaf-empty {
+.page-leaf.leaf-empty {
   background: transparent;
   box-shadow: none;
+}
+.stage.spread .slot .page-leaf.leaf-empty::after {
+  display: none;
 }
 .leaf-in {
   position: absolute;
@@ -329,35 +333,35 @@
   font-size: 3.3cqw;
   line-height: 1.42;
 }
-.leaf [lang="hi"] {
+.page-leaf [lang="hi"] {
   line-height: 1.55;
 }
-.leaf p,
-.leaf ul,
-.leaf ol,
-.leaf dl,
-.leaf h1,
-.leaf h2,
-.leaf blockquote {
+.page-leaf p,
+.page-leaf ul,
+.page-leaf ol,
+.page-leaf dl,
+.page-leaf h1,
+.page-leaf h2,
+.page-leaf blockquote {
   margin: 0;
 }
-.leaf ul,
-.leaf ol {
+.page-leaf ul,
+.page-leaf ol {
   padding: 0;
   list-style: none;
 }
-.leaf .stamp {
+.page-leaf .stamp {
   height: 1.75em;
   padding: 0 0.5em;
   gap: 0.3em;
   font-size: 0.62em;
   border-width: 0.1em;
 }
-.leaf .stamp svg {
+.page-leaf .stamp svg {
   width: 1em;
   height: 1em;
 }
-.leaf .kicker {
+.page-leaf .kicker {
   font-size: 0.74em;
   font-weight: 600;
   color: var(--color-ink-3);
@@ -686,9 +690,11 @@
   font-style: italic;
 }
 .ing-qty {
-  display: grid;
-  justify-items: end;
-  gap: 0.2em;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25em 0.45em;
   text-align: right;
   max-width: 42cqw;
 }
@@ -739,7 +745,7 @@
   flex: 0 1 auto;
   min-height: 0;
   margin: 1em auto;
-  width: 34%;
+  width: 44%;
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
@@ -882,7 +888,7 @@
   .print-book {
     display: block;
   }
-  .print-book .leaf {
+  .print-book .page-leaf {
     page: book;
     width: 148mm;
     height: 210mm;
@@ -893,7 +899,7 @@
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .print-book .leaf:last-child {
+  .print-book .page-leaf:last-child {
     break-after: auto;
   }
   .print-book .toc-row {
@@ -1124,13 +1130,20 @@
   border-radius: var(--radius-lg);
   background: var(--color-night);
   color: #f6efe0;
-  min-height: 340px;
+  min-height: 0;
   isolation: isolate;
 }
 .record-hero-art {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  height: 180px;
   z-index: -1;
+}
+@media (min-width: 760px) {
+  .record-hero-art {
+    position: absolute;
+    inset: 0;
+    height: auto;
+  }
 }
 .record-hero-art img {
   object-fit: cover;
@@ -1140,7 +1153,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgb(24 32 26 / 0.05) 20%, rgb(24 32 26 / 0.88) 72%);
+  background: linear-gradient(180deg, rgb(24 32 26 / 0) 40%, var(--color-night) 100%);
 }
 @media (min-width: 760px) {
   .record-hero {
@@ -1155,7 +1168,7 @@
   display: grid;
   gap: 12px;
   justify-items: start;
-  padding: 24px;
+  padding: 4px 20px 24px;
   max-width: 460px;
 }
 @media (min-width: 760px) {
