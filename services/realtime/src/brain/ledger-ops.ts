@@ -1,0 +1,309 @@
+/**
+ * Applies the brain's ledger operations to a RecipeLedger.
+ *
+ * This is deterministic bookkeeping only (ids, ordering, provenance rules,
+ * open-question tracking). Understanding what the cook meant is the model's
+ * job; nothing here interprets her words.
+ */
+import type { Bilingual, Ingredient, OpenQuestion, RecipeLedger, Step } from "@svaad/contracts";
+import { RecipeLedger as LedgerSchema } from "@svaad/contracts";
+import type { LedgerOp } from "./schema";
+
+export interface ApplyResult {
+  ledger: RecipeLedger;
+  changes: string[];
+  /** Ids created in this batch, keyed by the op index. */
+  created: Record<number, string>;
+}
+
+const norm = (s: string | null | undefined) =>
+  (s ?? "")
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/[\s\-_.,]+/g, " ")
+    .trim();
+
+function nextId(prefix: string, existing: { id: string }[]): string {
+  let max = 0;
+  for (const e of existing) {
+    const m = e.id.startsWith(prefix + "_") ? Number(e.id.slice(prefix.length + 1)) : NaN;
+    if (Number.isFinite(m) && m > max) max = m;
+  }
+  return `${prefix}_${max + 1}`;
+}
+
+function bi(hi: string | null | undefined, en: string | null | undefined, prev?: Bilingual | null): Bilingual {
+  return { hi: hi ?? prev?.hi ?? "", en: en ?? prev?.en ?? "" };
+}
+
+const label = (b: Bilingual) => b.en || b.hi;
+
+export function findIngredient(ledger: RecipeLedger, ref: string | null | undefined, hi?: string | null, en?: string | null) {
+  if (ref) {
+    const byId = ledger.ingredients.find((i) => i.id === ref);
+    if (byId) return byId;
+  }
+  const keys = [ref, hi, en].map(norm).filter(Boolean);
+  if (!keys.length) return undefined;
+  return ledger.ingredients.find((i) => {
+    const names = [norm(i.name.en), norm(i.name.hi)].filter(Boolean);
+    return keys.some((k) => names.includes(k));
+  });
+}
+
+function findStep(ledger: RecipeLedger, ref: string | null | undefined): Step | undefined {
+  if (!ref) return undefined;
+  return ledger.steps.find((s) => s.id === ref) ?? ledger.steps.find((s) => String(s.order) === ref.replace(/^step\s*/i, ""));
+}
+
+const HEATS = new Set(["low", "medium", "high", "off"]);
+const DIETS = new Set(["veg", "egg", "nonveg", "vegan", "jain"]);
+
+export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().toISOString()): ApplyResult {
+  const ledger: RecipeLedger = structuredClone(input);
+  const changes: string[] = [];
+  const created: Record<number, string> = {};
+
+  ops.forEach((op, idx) => {
+    switch (op.op) {
+      case "cook": {
+        const before = ledger.cook.mode;
+        if (op.mode === "named" && op.name) {
+          ledger.cook = { ...ledger.cook, mode: "named", name: op.name, addressAs: op.address_as ?? `${op.name} ji` };
+          changes.push(`Cook: ${op.name}`);
+        } else if (op.mode === "anonymous") {
+          ledger.cook = { ...ledger.cook, mode: "anonymous", name: null, addressAs: op.address_as ?? "aap" };
+          if (before !== "anonymous") changes.push("Cook prefers not to share a name");
+        } else if (op.address_as) {
+          ledger.cook = { ...ledger.cook, addressAs: op.address_as };
+        }
+        break;
+      }
+      case "dish": {
+        ledger.dish.name = bi(op.hi, op.en, ledger.dish.name);
+        if (op.region) ledger.dish.region = op.region;
+        if (op.category) ledger.dish.category = op.category.toLowerCase();
+        if (op.diet && DIETS.has(op.diet)) ledger.dish.diet = op.diet as RecipeLedger["dish"]["diet"];
+        changes.push(`Dish: ${label(ledger.dish.name)}`);
+        break;
+      }
+      case "servings": {
+        ledger.servings = {
+          count: op.count ?? ledger.servings.count,
+          text: op.text ?? ledger.servings.text,
+          provenance: op.provenance ?? (op.count != null ? "said" : "estimated"),
+        };
+        changes.push(`Servings: ${op.count ?? op.text}`);
+        break;
+      }
+      case "ingredient": {
+        const existing = findIngredient(ledger, op.ref, op.hi, op.en);
+        const hasQty = op.amount != null || op.qty_text != null || op.unit != null;
+        if (existing) {
+          existing.name = bi(op.hi, op.en, existing.name);
+          if (hasQty || op.provenance) {
+            existing.quantity = {
+              amount: op.amount ?? (hasQty ? null : existing.quantity.amount),
+              unit: op.unit ?? (hasQty ? null : existing.quantity.unit),
+              text: op.qty_text ?? (hasQty ? "" : existing.quantity.text),
+              provenance: op.provenance ?? (hasQty ? "said" : existing.quantity.provenance),
+              note: op.qty_note ?? existing.quantity.note,
+            };
+            // Never claim a measured provenance without an amount or her words.
+            if (existing.quantity.provenance !== "missing" && existing.quantity.amount == null && !existing.quantity.text) {
+              existing.quantity.provenance = "missing";
+            }
+          }
+          if (op.prep_hi || op.prep_en) existing.prep = bi(op.prep_hi, op.prep_en, existing.prep);
+          if (op.optional != null) existing.optional = op.optional;
+          changes.push(`Updated ${label(existing.name)}${hasQty ? `: ${fmtQty(existing)}` : ""}`);
+          created[idx] = existing.id;
+        } else {
+          if (!op.hi && !op.en) break;
+          const provenance = op.provenance ?? (hasQty ? "said" : "missing");
+          const ing: Ingredient = {
+            id: nextId("ing", ledger.ingredients),
+            name: bi(op.hi, op.en),
+            quantity: {
+              amount: op.amount,
+              unit: op.unit,
+              text: op.qty_text ?? "",
+              provenance: provenance !== "missing" && op.amount == null && !op.qty_text ? "missing" : provenance,
+              note: op.qty_note,
+            },
+            prep: op.prep_hi || op.prep_en ? bi(op.prep_hi, op.prep_en) : null,
+            optional: op.optional ?? false,
+          };
+          ledger.ingredients.push(ing);
+          created[idx] = ing.id;
+          changes.push(`Added ${label(ing.name)}${ing.quantity.provenance !== "missing" ? `: ${fmtQty(ing)}` : ""}`);
+        }
+        break;
+      }
+      case "remove_ingredient": {
+        const ing = findIngredient(ledger, op.ref);
+        if (ing) {
+          ledger.ingredients = ledger.ingredients.filter((i) => i.id !== ing.id);
+          for (const s of ledger.steps) s.ingredientIds = s.ingredientIds.filter((x) => x !== ing.id);
+          changes.push(`Removed ${label(ing.name)}`);
+        }
+        break;
+      }
+      case "step": {
+        const ingredientIds = (op.ingredients ?? [])
+          .map((r) => findIngredient(ledger, r, r, r)?.id)
+          .filter((x): x is string => !!x);
+        const utensilIds = (op.utensils ?? [])
+          .map((r) => ledger.utensils.find((u) => u.id === r || norm(u.name.en) === norm(r) || norm(u.name.hi) === norm(r))?.id)
+          .filter((x): x is string => !!x);
+        const cues = (op.cues ?? []).filter((c) => c.hi || c.en).map((c) => bi(c.hi, c.en));
+        const heat = op.heat && HEATS.has(op.heat) ? (op.heat as Step["heat"]) : null;
+        const existing = findStep(ledger, op.ref);
+        if (existing) {
+          existing.action = bi(op.hi, op.en, existing.action);
+          if (ingredientIds.length) existing.ingredientIds = [...new Set([...existing.ingredientIds, ...ingredientIds])];
+          if (utensilIds.length) existing.utensilIds = [...new Set([...existing.utensilIds, ...utensilIds])];
+          if (op.duration_sec != null || op.duration_text) {
+            existing.durationSec = op.duration_sec ?? existing.durationSec;
+            existing.durationText = op.duration_text ?? existing.durationText;
+            existing.durationProvenance = op.duration_provenance ?? "said";
+          }
+          if (heat) existing.heat = heat;
+          for (const c of cues) if (!existing.sensoryCues.some((x) => norm(x.en) === norm(c.en) && norm(x.hi) === norm(c.hi))) existing.sensoryCues.push(c);
+          if (op.tip && (op.tip.hi || op.tip.en)) existing.tips.push(bi(op.tip.hi, op.tip.en));
+          changes.push(`Updated step ${existing.order}`);
+          created[idx] = existing.id;
+        } else {
+          if (!op.hi && !op.en) break;
+          const step: Step = {
+            id: nextId("step", ledger.steps),
+            order: ledger.steps.length + 1,
+            action: bi(op.hi, op.en),
+            ingredientIds,
+            utensilIds,
+            durationSec: op.duration_sec,
+            durationText: op.duration_text,
+            durationProvenance: op.duration_sec != null || op.duration_text ? (op.duration_provenance ?? "said") : "missing",
+            heat,
+            sensoryCues: cues,
+            photos: [],
+            tips: op.tip && (op.tip.hi || op.tip.en) ? [bi(op.tip.hi, op.tip.en)] : [],
+          };
+          ledger.steps.push(step);
+          created[idx] = step.id;
+          changes.push(`Step ${step.order}: ${label(step.action)}`);
+        }
+        break;
+      }
+      case "remove_step": {
+        const s = findStep(ledger, op.ref);
+        if (s) {
+          ledger.steps = ledger.steps.filter((x) => x.id !== s.id).map((x, i) => ({ ...x, order: i + 1 }));
+          changes.push(`Removed step: ${label(s.action)}`);
+        }
+        break;
+      }
+      case "utensil": {
+        if (!op.hi && !op.en) break;
+        const dup = ledger.utensils.find((u) => (op.en && norm(u.name.en) === norm(op.en)) || (op.hi && norm(u.name.hi) === norm(op.hi)));
+        if (dup) {
+          dup.name = bi(op.hi, op.en, dup.name);
+        } else {
+          ledger.utensils.push({ id: nextId("ut", ledger.utensils), name: bi(op.hi, op.en) });
+          changes.push(`Utensil: ${op.en ?? op.hi}`);
+        }
+        break;
+      }
+      case "tip": {
+        if (!op.hi && !op.en) break;
+        const step = findStep(ledger, op.step_ref);
+        ledger.tips.push({ id: nextId("tip", ledger.tips), text: bi(op.hi, op.en), stepId: step?.id ?? null });
+        changes.push(`Tip: ${op.en ?? op.hi}`);
+        break;
+      }
+      case "story": {
+        if (!op.hi && !op.en) break;
+        const prev = ledger.story ?? { hi: "", en: "" };
+        ledger.story = {
+          hi: [prev.hi, op.hi].filter(Boolean).join(" "),
+          en: [prev.en, op.en].filter(Boolean).join(" "),
+        };
+        changes.push("Family story noted");
+        break;
+      }
+      case "question": {
+        if (!op.hi && !op.en) break;
+        ledger.openQuestions.push({
+          id: nextId("q", ledger.openQuestions),
+          about: op.about,
+          refId: op.ref,
+          question: bi(op.hi, op.en),
+          status: "open",
+          askedCount: 0,
+        });
+        break;
+      }
+      case "resolve_question": {
+        const q = ledger.openQuestions.find((x) => x.id === op.id);
+        if (q) q.status = op.status;
+        break;
+      }
+      case "language": {
+        ledger.language = op.lang;
+        break;
+      }
+    }
+  });
+
+  syncOpenQuestions(ledger);
+  if (changes.length || JSON.stringify(input) !== JSON.stringify(ledger)) {
+    ledger.version = input.version + 1;
+    ledger.updatedAt = now;
+  }
+  return { ledger: LedgerSchema.parse(ledger), changes, created };
+}
+
+export function fmtQty(i: Ingredient): string {
+  const q = i.quantity;
+  if (q.provenance === "missing") return "?";
+  const n = q.amount != null ? `${q.amount}${q.unit ? " " + q.unit : ""}` : "";
+  if (n && q.text) return `${n} (${q.text})`;
+  return n || q.text;
+}
+
+/**
+ * Keeps one open question per ingredient whose quantity is missing, and marks
+ * questions answered once the gap is filled.
+ */
+export function syncOpenQuestions(ledger: RecipeLedger) {
+  for (const ing of ledger.ingredients) {
+    const q = ledger.openQuestions.find((x) => x.about === "ingredient" && x.refId === ing.id);
+    if (ing.quantity.provenance === "missing") {
+      if (!q) {
+        const name = ing.name.hi || ing.name.en;
+        ledger.openQuestions.push({
+          id: nextId("q", ledger.openQuestions),
+          about: "ingredient",
+          refId: ing.id,
+          question: { hi: `${name} कितना डालना है?`, en: `How much ${ing.name.en || ing.name.hi}?` },
+          status: "open",
+          askedCount: 0,
+        } satisfies OpenQuestion);
+      }
+    } else if (q && (q.status === "open" || q.status === "asked")) {
+      q.status = "answered";
+    }
+  }
+  // Questions about removed ingredients are moot.
+  for (const q of ledger.openQuestions) {
+    if (q.about === "ingredient" && q.refId && !ledger.ingredients.some((i) => i.id === q.refId) && q.status !== "answered") {
+      q.status = "dismissed";
+    }
+  }
+  if (ledger.servings.provenance !== "missing") {
+    for (const q of ledger.openQuestions) if (q.about === "servings" && q.status !== "answered") q.status = "answered";
+  }
+  if (ledger.dish.name.en || ledger.dish.name.hi) {
+    for (const q of ledger.openQuestions) if (q.about === "dish" && q.status !== "answered") q.status = "answered";
+  }
+}
