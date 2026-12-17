@@ -205,6 +205,9 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
       sensoryCues: [],
       photos: [],
       tips: [],
+      startedAt: null,
+      cueAt: null,
+      timedSec: null,
       ...extra,
     };
     ledger.steps.push(s);

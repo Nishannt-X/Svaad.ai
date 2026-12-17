@@ -56,6 +56,53 @@ function findStep(ledger: RecipeLedger, ref: string | null | undefined): Step | 
   return ledger.steps.find((s) => s.id === ref) ?? ledger.steps.find((s) => String(s.order) === ref.replace(/^step\s*/i, ""));
 }
 
+/*
+ * Content words of a cue or tip, without filler and without words that only
+ * say "something changes". "Onion changes colour" says less than "Onion turns
+ * golden brown", so the first is redundant once the second is known.
+ */
+const FILLER = new Set(
+  "a an the it its is are be should will until till when then and or of to in on for with should become becomes turn turns turned get gets look looks change changes changed colour color ready done properly little bit".split(" "),
+);
+function content(b: Bilingual) {
+  const text = (b.en || b.hi).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ");
+  return new Set(text.split(/\s+/).filter((w) => w && !FILLER.has(w)));
+}
+const within = (a: Set<string>, b: Set<string>) => [...a].every((w) => b.has(w));
+
+/** Drop cues that another cue on the step already says more precisely. */
+export function tidyCues(cues: Bilingual[]): Bilingual[] {
+  const sets = cues.map(content);
+  return cues.filter((_, i) =>
+    !sets.some((other, j) => j !== i && within(sets[i]!, other) && (sets[i]!.size < other.size || j < i)),
+  );
+}
+
+/** A tip that only repeats the step's own instruction is not a tip. */
+const repeatsAction = (tip: Bilingual, action: Bilingual) => within(content(tip), content(action));
+
+const MAX_STEP_SEC = 3 * 3600;
+/**
+ * Clock times for a step. "now": the cook just did it, and the step before it,
+ * if still running, ends here (onions in at 0:00, puree in at 6:20, so the
+ * onions took 6:20). "done": its sign was just reached.
+ */
+function stamp(ledger: RecipeLedger, step: Step, timing: "now" | "done" | null | undefined, now: string) {
+  const close = (s: Step) => {
+    if (!s.startedAt || s.cueAt) return;
+    const sec = Math.round((Date.parse(now) - Date.parse(s.startedAt)) / 1000);
+    // Stop the clock either way; keep the time only when it is a real measurement
+    // (two steps reported in one breath have no time between them).
+    s.cueAt = now;
+    if (sec > 0 && sec <= MAX_STEP_SEC) s.timedSec = sec;
+  };
+  if (timing === "now" && !step.startedAt) {
+    const before = ledger.steps.find((s) => s.order === step.order - 1);
+    if (before) close(before);
+    step.startedAt = now;
+  } else if (timing === "done") close(step);
+}
+
 const HEATS = new Set(["low", "medium", "high", "off"]);
 const DIETS = new Set(["veg", "egg", "nonveg", "vegan", "jain"]);
 
@@ -120,7 +167,8 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
               unit: op.unit ?? (hasQty ? null : existing.quantity.unit),
               text: op.qty_text ?? (hasQty ? "" : existing.quantity.text),
               provenance: op.provenance ?? (hasQty ? "said" : existing.quantity.provenance),
-              note: op.qty_note ?? existing.quantity.note,
+              // A new amount replaces the old note ("quantity still unknown") unless a new note comes with it.
+              note: op.qty_note ?? (hasQty ? null : existing.quantity.note),
             };
             // Never claim a measured provenance without an amount or her words.
             if (existing.quantity.provenance !== "missing" && existing.quantity.amount == null && !existing.quantity.text) {
@@ -185,7 +233,12 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
           }
           if (heat) existing.heat = heat;
           for (const c of cues) if (!existing.sensoryCues.some((x) => norm(x.en) === norm(c.en) && norm(x.hi) === norm(c.hi))) existing.sensoryCues.push(c);
-          if (op.tip && (op.tip.hi || op.tip.en)) existing.tips.push(bi(op.tip.hi, op.tip.en));
+          existing.sensoryCues = tidyCues(existing.sensoryCues);
+          if (op.tip && (op.tip.hi || op.tip.en)) {
+            const tip = bi(op.tip.hi, op.tip.en);
+            if (!repeatsAction(tip, existing.action) && !existing.tips.some((t) => within(content(tip), content(t)))) existing.tips.push(tip);
+          }
+          stamp(ledger, existing, op.timing, now);
           changes.push(`Updated step ${existing.order}`);
           created[idx] = existing.id;
         } else {
@@ -203,11 +256,15 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
                 ? honestProvenance(op.duration_provenance ?? "said", op.duration_text, op.duration_sec)
                 : "missing",
             heat,
-            sensoryCues: cues,
+            sensoryCues: tidyCues(cues),
             photos: [],
-            tips: op.tip && (op.tip.hi || op.tip.en) ? [bi(op.tip.hi, op.tip.en)] : [],
+            tips: op.tip && (op.tip.hi || op.tip.en) ? [bi(op.tip.hi, op.tip.en)].filter((t) => !repeatsAction(t, bi(op.hi, op.en))) : [],
+            startedAt: null,
+            cueAt: null,
+            timedSec: null,
           };
           ledger.steps.push(step);
+          stamp(ledger, step, op.timing, now);
           created[idx] = step.id;
           changes.push(`Step ${step.order}: ${label(step.action)}`);
         }

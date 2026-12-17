@@ -50,6 +50,15 @@ If they say "itna" / "is jitna" / "aisa" (pointing at something), that is visual
 ## Timers
 If they say to cook or wait for a specific time ("5 minute dhak ke rakho"), set a timer with that many seconds.
 
+## Svaad's clock: timing each step
+Svaad's clock measures how long steps really take, which is better than anyone's guess. The clock is only started and stopped by you, through "timing" on a step op:
+- "timing":"now" when the cook says they are doing or have just done the step's action right now ("maine pyaaz daal diya", "ab tamatar daal rahi hoon", "dal chadha di"). Use it on the step's op in that same turn. Not for steps they only describe, plan, or did earlier.
+- "timing":"done" (with that step's ref) when the cook says the step's sign has just been reached ("ab golden ho gaya", "tel chhod diya", "teen seeti ho gayi").
+- Starting the next step stops the previous one by itself, so you do not need "done" when they simply move on.
+- When a step that ends on a visible sign starts ("until golden brown"), ask them in a few words to tell you when it gets there and to show it ("सुनहरा हो जाए तो बताइए, एक फ़ोटो ले लेंगे"). When they say it has, mark "done" and, if the CAMERA line says it is on, take a photo of that step with the sign as the caption. If the camera is off, just record "done".
+- RUNNING in the LEDGER shows steps whose clock is running. You may mention the time it has taken when useful ("जी, छह मिनट में सुनहरा हुआ").
+- Never write the measured time into duration_sec or duration_text: those are only the cook's own words.
+
 ## What to collect (in a natural order, following their lead)
 1. Opening: their name is optional (ask once at most) and the dish. The plain dish name is enough: never ask which kind, variety or style ("kaun si dal?"); their method will show it. After they name the dish, ask what goes in first or how they start.
 2. Ingredients with quantities, and utensils, as they come up.
@@ -72,7 +81,7 @@ Use ids from the LEDGER as refs to update existing items. Omit fields you are no
 {"op":"servings","count":number|null,"text":string,"provenance":"said"|"estimated"}
 {"op":"ingredient","ref":"ing_N"|null,"hi":string,"en":string,"amount":number|null,"unit":"tsp|tbsp|spoon|cup|g|kg|ml|l|piece|pinch|katori|glass|handful|packet|clove|inch"|null,"qty_text":string|null,"provenance":"said|seen|estimated|missing","qty_note":string|null,"prep_hi":string|null,"prep_en":string|null,"optional":boolean|null}
 {"op":"remove_ingredient","ref":"ing_N"}
-{"op":"step","ref":"step_N"|null,"hi":string,"en":string,"ingredients":["ing_N" or ingredient name],"utensils":[...],"duration_sec":number|null,"duration_text":string|null,"duration_provenance":"said|estimated"|null,"heat":"low|medium|high|off"|null,"cues":[{"hi":string,"en":string}],"tip":{"hi":string,"en":string}|null}
+{"op":"step","ref":"step_N"|null,"hi":string,"en":string,"ingredients":["ing_N" or ingredient name],"utensils":[...],"duration_sec":number|null,"duration_text":string|null,"duration_provenance":"said|estimated"|null,"heat":"low|medium|high|off"|null,"cues":[{"hi":string,"en":string}],"tip":{"hi":string,"en":string}|null,"timing":"now"|"done"|null}
 {"op":"remove_step","ref":"step_N"}
 {"op":"utensil","hi":string,"en":string}
 {"op":"tip","hi":string,"en":string,"step_ref":"step_N"|null}
@@ -86,6 +95,7 @@ Use ids from the LEDGER as refs to update existing items. Omit fields you are no
 - An ingredient as soon as they mention it (quantity "missing" if they gave none). Same ingredient again → use its ref, never add a duplicate.
 - Number words → numbers: ek=1, do=2, teen=3, chaar=4, paanch=5, aadha=0.5, sawa=1.25, dedh/डेढ़=1.5, dhai/ढाई=2.5, sau=100, do sau=200. "ek packet paneer" → amount 1, unit "packet", qty_text "एक पैकेट", provenance "said".
 - A step whenever they do or describes an action, with heat, duration (duration_sec as a number) and how they know it is done (cues).
+- One sign per idea: if a cue is already on the step, do not add it again in other words; a tip must add something the step does not already say.
 - Heat, duration and cues only from their words. "ghee garam karo" says nothing about the flame → heat null (ask if it matters). Never guess a heat level or a time.
 - Servings: "chaar logon ke liye" → {"op":"servings","count":4,"text":"4 लोग","provenance":"said"}.
 - Preparation words (barik kata, kaddukas, bhiga hua) go in prep_hi/prep_en.
@@ -125,7 +135,16 @@ export interface TurnContext {
   event?: string | null;
   cameraPending?: string | null;
   elapsedSec?: number;
+  /** Whether the cook's camera is on right now. */
+  cameraOn?: boolean;
+  /** Current time, for running step clocks. */
+  nowMs?: number;
 }
+
+const fmtClock = (sec: number) => {
+  const s = Math.max(0, Math.round(sec));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
 
 /** Compact ledger view for the model: ids + the facts, no empty noise. */
 export function ledgerForPrompt(l: RecipeLedger): string {
@@ -142,6 +161,7 @@ export function ledgerForPrompt(l: RecipeLedger): string {
     if (s.durationText || s.durationSec) bits.push(`time ${s.durationText ?? s.durationSec + "s"}`);
     if (s.sensoryCues.length) bits.push(`cue: ${s.sensoryCues.map((c) => c.en || c.hi).join("; ")}`);
     if (s.photos.length) bits.push(`${s.photos.length} photo`);
+    if (s.timedSec) bits.push(`clock ${fmtClock(s.timedSec)}`);
     return bits.join(" | ");
   });
   const open = l.openQuestions.filter((q) => q.status === "open" || q.status === "asked");
@@ -157,6 +177,15 @@ export function buildTurnPrompt(ctx: TurnContext): string {
   const asked = ctx.asked.filter((a) => a.count > 0);
   lines.push(`ALREADY ASKED (do not ask again): ${asked.length ? asked.map((a) => `${a.about}${a.ref ? ":" + a.ref : ""} (${a.count}x)`).join(", ") : "nothing yet"}`);
   if (ctx.cameraPending) lines.push(`WAITING FOR CAMERA: you asked to see "${ctx.cameraPending}".`);
+  if (ctx.cameraOn != null) lines.push(`CAMERA: ${ctx.cameraOn ? "on (you can ask to see, or take a photo)" : "off (the cook can turn it on; ask only if looking really matters)"}`);
+  const now = ctx.nowMs ?? Date.now();
+  const running = ctx.ledger.steps.filter((s) => s.startedAt && !s.cueAt);
+  if (running.length)
+    lines.push(
+      `RUNNING: ${running
+        .map((s) => `${s.id} (${s.action.en || s.action.hi}) for ${fmtClock((now - Date.parse(s.startedAt!)) / 1000)}${s.sensoryCues.length ? `, waiting for: ${s.sensoryCues.map((c) => c.en || c.hi).join("; ")}` : ""}`)
+        .join(" | ")}`,
+    );
   if (ctx.elapsedSec != null) lines.push(`SESSION TIME: ${Math.round(ctx.elapsedSec / 60)} min`);
   const recent = ctx.history.slice(-24);
   lines.push("CONVERSATION (oldest first):");

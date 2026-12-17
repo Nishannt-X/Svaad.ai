@@ -37,6 +37,38 @@ describe("ledger ops", () => {
     expect(l.ingredients[1]!.quantity.provenance).toBe("said");
     expect(l.servings.provenance).toBe("estimated");
   });
+  test("Svaad's clock times a step from when it is done to when the next begins", () => {
+    const step = (o: Record<string, unknown>) => ({ op: "step", ref: null, hi: null, en: null, ...o }) as any;
+    let l = applyOps(emptyLedger("r"), [step({ en: "Fry the onions", cues: [{ en: "until golden brown", hi: "सुनहरा होने तक" }], timing: "now" })], "2026-12-17T10:00:00.000Z").ledger;
+    expect(l.steps[0]!.startedAt).toBe("2026-12-17T10:00:00.000Z");
+    l = applyOps(l, [step({ en: "Add the tomato puree", timing: "now" })], "2026-12-17T10:06:20.000Z").ledger;
+    expect(l.steps[0]!.timedSec).toBe(380);
+    expect(l.steps[0]!.durationSec).toBeNull(); // the cook's own words stay separate
+    l = applyOps(l, [step({ ref: "step_2", timing: "done" })], "2026-12-17T10:10:00.000Z").ledger;
+    expect(l.steps[1]!.timedSec).toBe(220);
+    // Two steps reported in one breath: the first stops, with no made-up time.
+    l = applyOps(l, [step({ en: "Heat oil", timing: "now" }), step({ en: "Add cumin", timing: "now" })], "2026-12-17T10:10:30.000Z").ledger;
+    expect(l.steps[2]!.cueAt).toBe("2026-12-17T10:10:30.000Z");
+    expect(l.steps[2]!.timedSec).toBeNull();
+    l.steps = l.steps.slice(0, 2);
+    // A step only described, never timed, stays untimed.
+    l = applyOps(l, [step({ en: "Garnish with coriander" })], "2026-12-17T10:11:00.000Z").ledger;
+    expect(l.steps[2]!.startedAt).toBeNull();
+  });
+  test("keeps the clearest cue and drops tips that repeat the step", () => {
+    const step = (o: Record<string, unknown>) => ({ op: "step", ref: null, hi: null, en: null, ...o }) as any;
+    let l = applyOps(emptyLedger("r"), [step({ en: "Fry onion in oil", cues: [{ en: "Onion changes colour", hi: "" }] })]).ledger;
+    l = applyOps(l, [step({ ref: "step_1", cues: [{ en: "Onion should become (change colour)", hi: "" }, { en: "Onion turns goldenish brown", hi: "" }] })]).ledger;
+    l = applyOps(l, [step({ ref: "step_1", cues: [{ en: "turns goldenish brown", hi: "" }] })]).ledger;
+    expect(l.steps[0]!.sensoryCues.map((c) => c.en)).toEqual(["Onion turns goldenish brown"]);
+    l = applyOps(l, [step({ en: "Puree three tomatoes in the grinder", tip: { en: "Puree tomatoes in the grinder", hi: "" } })]).ledger;
+    expect(l.steps[1]!.tips).toHaveLength(0);
+  });
+  test("a new amount clears an old 'still unknown' note", () => {
+    let l = applyOps(emptyLedger("r"), [ing({ en: "Onion", qty_note: "quantity still unknown" })]).ledger;
+    l = applyOps(l, [ing({ ref: "ing_1", amount: 2, unit: "piece", qty_text: "दो प्याज़" })]).ledger;
+    expect(l.ingredients[0]!.quantity.note).toBeNull();
+  });
   test("refuses a measured provenance with no amount or words", () => {
     const l = applyOps(emptyLedger("r"), [ing({ en: "Sugar", provenance: "said" })]).ledger;
     expect(l.ingredients[0]!.quantity.provenance).toBe("missing");

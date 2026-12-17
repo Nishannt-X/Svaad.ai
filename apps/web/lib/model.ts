@@ -162,6 +162,15 @@ export function formatInr(n: number, lang: Lang = "en") {
   return "₹" + n.toLocaleString("en-IN");
 }
 
+/** Time measured by Svaad's clock, to the second: "6 min 20 s". */
+export function clockText(sec: number | null | undefined, lang: Lang) {
+  if (!sec) return "";
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  if (!m) return lang === "hi" ? `${s} सेकंड` : `${s} s`;
+  return lang === "hi" ? `${m} मिनट${s ? ` ${s} सेकंड` : ""}` : `${m} min${s ? ` ${s} s` : ""}`;
+}
+
 export function minutes(sec: number | null | undefined, lang: Lang) {
   if (!sec) return "";
   const m = Math.round(sec / 60);

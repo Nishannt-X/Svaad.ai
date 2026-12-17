@@ -178,6 +178,15 @@ export class Session {
         if (msg.requestId) this.cameraRequests.delete(msg.requestId);
         if (this.capture) this.capture.cameraPending = null;
         return this.enqueue(() => this.runTurn({ event: "The camera is not available right now. Continue without it; do not ask for the camera again for this." }));
+      case "camera.state":
+        if (this.capture) {
+          const was = this.capture.cameraOn;
+          this.capture.cameraOn = msg.on;
+          // Only a change mid-session is news; the first report is just the starting state.
+          if (was != null && was !== msg.on)
+            this.capture.history.push({ who: "event", text: msg.on ? "The cook turned the camera on." : "The cook turned the camera off." });
+        }
+        return;
       case "client.interrupt":
         return this.bargeIn("client");
       case "client.playback": {
@@ -776,7 +785,7 @@ export class Session {
     else if (l.steps.length) l.steps[l.steps.length - 1]!.photos.push({ ...photo, stepId: l.steps[l.steps.length - 1]!.id });
     else {
       // No steps yet: keep it as the start of a "preparation" step so it is not lost.
-      l.steps.push({ id: "step_1", order: 1, action: { hi: "तैयारी", en: "Preparation" }, ingredientIds: [], utensilIds: [], durationSec: null, durationText: null, durationProvenance: "missing", heat: null, sensoryCues: [], photos: [{ ...photo, stepId: "step_1" }], tips: [] });
+      l.steps.push({ id: "step_1", order: 1, action: { hi: "तैयारी", en: "Preparation" }, ingredientIds: [], utensilIds: [], durationSec: null, durationText: null, durationProvenance: "missing", heat: null, sensoryCues: [], photos: [{ ...photo, stepId: "step_1" }], tips: [], startedAt: null, cueAt: null, timedSec: null });
     }
     l.version += 1;
     l.updatedAt = new Date().toISOString();

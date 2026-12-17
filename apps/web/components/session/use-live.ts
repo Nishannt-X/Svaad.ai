@@ -343,6 +343,8 @@ export function useLive(o: LiveOptions) {
     sendText: (text: string) => send({ type: "text.input", text }),
     /** A frame the phone sent by itself because the scene changed. */
     watchFrame: (jpeg: string) => send({ type: "camera.frame", reason: "watch", jpeg }),
+    /** Tell Svaad whether the camera is on, so it knows what it can ask for. */
+    cameraState: (on: boolean) => send({ type: "camera.state", on }),
     finish: () => {
       setPhase("ending");
       stopMic.current?.();

@@ -85,6 +85,8 @@ export const StepOp = z.object({
   heat: str,
   cues: z.array(BiText).nullish(),
   tip: BiText.nullish(),
+  /** "now": the cook just did this step; "done": its sign was just reached. Svaad's clock times it. */
+  timing: z.enum(["now", "done"]).nullish().catch(null),
 });
 
 export const RemoveStepOp = z.object({ op: z.literal("remove_step"), ref: z.string() });

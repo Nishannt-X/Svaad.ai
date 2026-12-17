@@ -178,6 +178,9 @@ function fromDetail(d: ListingDetail): Book {
     sensoryCues: [],
     photos: [],
     tips: [],
+    startedAt: null,
+    cueAt: null,
+    timedSec: null,
   }));
   return b;
 }

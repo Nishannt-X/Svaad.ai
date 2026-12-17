@@ -30,7 +30,7 @@ import {
 import type { ServerMessage } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
-import { bi, pick, quantityText, type Bi, type Book } from "@/lib/model";
+import { bi, clockText, pick, quantityText, type Bi, type Book } from "@/lib/model";
 import { connect, serviceSessions, type Link as SessionLink } from "@/lib/session/link";
 import { canListen, command, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
 import { answer, cameraAnswer, stepSpeech } from "@/lib/guide/answer";
@@ -163,9 +163,11 @@ function Guide({ book }: { book: Book }) {
     const d = s.durationText || (s.durationSec ? `${Math.round(s.durationSec / 60)} min` : "");
     return bi(`Step ${i + 1}${d ? ` · ${d}` : ""}`, `कदम ${i + 1}${d ? ` · ${d}` : ""}`);
   };
+  // The cook's own time first; otherwise how long it took on Svaad's clock when they made it.
+  const stepSeconds = step ? step.durationSec ?? step.timedSec : null;
   const startStepTimer = () => {
-    if (!step?.durationSec) return;
-    add(step.durationSec, stepTimerLabel(index), { id: "step-" + step.id, stepId: step.id });
+    if (!step || !stepSeconds) return;
+    add(stepSeconds, stepTimerLabel(index), { id: "step-" + step.id, stepId: step.id });
   };
   const stepTimer = step ? timers.find((x) => x.id === "step-" + step.id) : undefined;
 
@@ -688,7 +690,7 @@ function Guide({ book }: { book: Book }) {
         {live && !connected && <span className="g-heard">{t("Connecting…", "जुड़ रहे हैं…")}</span>}
       </div>
 
-      {(timers.length > 0 || step?.durationSec) && (
+      {(timers.length > 0 || stepSeconds) && (
         <TimerChips
           timers={timers}
           now={now}
@@ -737,14 +739,20 @@ function Guide({ book }: { book: Book }) {
                 <Stamp p={step.durationProvenance} />
               </span>
             )}
+            {step.timedSec && (
+              <span className="g-chip" title={t("Measured by Svaad's clock when the cook made it", "बनाते समय स्वाद की घड़ी से नापा")}>
+                <Clock aria-hidden />
+                {t("Took", "लगा")} {clockText(step.timedSec, lang)}
+              </span>
+            )}
           </div>
 
-          {step.durationSec && !stepTimer && (
+          {stepSeconds && !stepTimer && (
             <button className="g-offer" onClick={startStepTimer}>
               <Timer aria-hidden />
               <span>
-                {t(`Start ${Math.round(step.durationSec / 60)} min timer`, `${Math.round(step.durationSec / 60)} मिनट का टाइमर लगाएँ`)}
-                {step.durationText && <small> · {step.durationText}</small>}
+                {t(`Start ${Math.max(1, Math.round(stepSeconds / 60))} min timer`, `${Math.max(1, Math.round(stepSeconds / 60))} मिनट का टाइमर लगाएँ`)}
+                {step.durationText ? <small> · {step.durationText}</small> : !step.durationSec && <small> · {t("as long as it took the cook", "जितना बनाते समय लगा")}</small>}
               </span>
             </button>
           )}

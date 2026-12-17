@@ -104,6 +104,12 @@ export const CameraUnavailable = z.object({
   requestId: z.string().optional(),
 });
 
+/** The cook turned the camera on or off during the session. */
+export const CameraState = z.object({
+  type: z.literal("camera.state"),
+  on: z.boolean(),
+});
+
 export const TimerDone = z.object({
   type: z.literal("timer.done"),
   timerId: z.string(),
@@ -128,6 +134,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
   TextInput,
   CameraFrame,
   CameraUnavailable,
+  CameraState,
   ClientInterrupt,
   ClientPlayback,
   TimerDone,

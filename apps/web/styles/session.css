@@ -353,6 +353,17 @@
   stroke-linecap: round;
   transition: stroke-dashoffset 1s linear;
 }
+.live-timer.clock {
+  padding-left: 14px;
+}
+.live-clock-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--color-leaf-2, #3f6b2c);
+}
+.live-icon.off {
+  opacity: 0.7;
+}
 .live-timer-icon {
   position: absolute;
   left: 17px;

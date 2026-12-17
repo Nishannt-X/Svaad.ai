@@ -5,7 +5,7 @@
  * spread and the printed PDF share one layout.
  */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Flame, Lock, Timer } from "lucide-react";
+import { Clock, Flame, Lock, Timer } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { useApp } from "@/lib/app";
 import {
@@ -13,6 +13,7 @@ import {
   formatInr,
   minutes,
   pick,
+  clockText,
   honestProvenance,
   quantityText,
   type Bi,
@@ -68,7 +69,7 @@ function stepLines(s: Step, l: RecipeLedger) {
   return (
     2.5 + // number
     both(s.action, 38) * 1.2 +
-    (s.durationSec || s.durationText || s.heat ? 2 : 0) +
+    (s.durationSec || s.durationText || s.heat || s.timedSec ? 2 : 0) +
     (uses ? 0.5 + lines(uses, 60) : 0) +
     (s.sensoryCues.length ? 1.5 + s.sensoryCues.reduce((n, c) => n + both(c, 46) + 0.3, 0) : 0) +
     s.tips.reduce((n, t) => n + 2 + both(t, 44), 0)
@@ -85,7 +86,7 @@ function cardLines(l: RecipeLedger) {
     l.ingredients.length * 2.2 +
     l.steps.reduce(
       (n, s) =>
-        n + 0.6 + both(s.action, 46) + (s.durationSec || s.durationText || s.heat ? 1 : 0) +
+        n + 0.6 + both(s.action, 46) + (s.durationSec || s.durationText || s.heat || s.timedSec ? 1 : 0) +
         s.sensoryCues.reduce((m, c) => m + 0.3 + lines(c.en || c.hi, 50), 0) +
         s.tips.reduce((m, t) => m + 1 + lines(t.en || t.hi, 46), 0),
       0,
@@ -479,6 +480,15 @@ function Intro({ book, lang }: { book: Book; lang: Lang }) {
   );
 }
 
+/** How long the step really took, measured by Svaad's clock while the cook made it. */
+function Timed({ sec, lang, className }: { sec: number; lang: Lang; className?: string }) {
+  return (
+    <span className={className} title={lang === "hi" ? "बनाते समय स्वाद की घड़ी से नापा" : "Measured by Svaad's clock while the cook made it"}>
+      <Clock aria-hidden /> {lang === "hi" ? "लगा" : "Took"} {clockText(sec, lang)}
+    </span>
+  );
+}
+
 /** Servings, with an honest stamp: "थोड़ा सा" is not a stated number of people. */
 function Servings({ l, lang }: { l: RecipeLedger; lang: Lang }) {
   const s = l.servings;
@@ -529,7 +539,7 @@ function Card({ book, lang }: { book: Book; lang: Lang }) {
                 <span className="card-no num">{st.order}</span>
                 <div>
                   <Both value={st.action} lang={lang} />
-                  {(dur || st.heat) && (
+                  {(dur || st.heat || st.timedSec) && (
                     <p className="card-meta">
                       {dur && (
                         <span>
@@ -542,6 +552,7 @@ function Card({ book, lang }: { book: Book; lang: Lang }) {
                           <Flame aria-hidden /> {pick(heatLabel[st.heat], lang)}
                         </span>
                       )}
+                      {st.timedSec ? <Timed sec={st.timedSec} lang={lang} /> : null}
                     </p>
                   )}
                   {st.sensoryCues.map((c, k) => (
@@ -620,7 +631,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
           <img src={photos[0].url!} alt={pick(photos[0].caption, lang) || pick(step.action, lang)} />
         </div>
       )}
-      {(dur || step.heat) && (
+      {(dur || step.heat || step.timedSec) && (
         <div className="step-meta">
           {dur && (
             <span className="meta-pill">
@@ -636,6 +647,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
               {pick(heatLabel[step.heat], lang)}
             </span>
           )}
+          {step.timedSec ? <Timed sec={step.timedSec} lang={lang} className="meta-pill timed" /> : null}
         </div>
       )}
       {ingredients.length > 0 && (

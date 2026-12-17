@@ -58,6 +58,9 @@ export class CaptureBrain {
   history: HistoryItem[] = [];
   asked = new Map<string, { about: string; ref: string | null; count: number }>();
   cameraPending: string | null = null;
+  /** Whether the cook's camera is on; null until the phone says. */
+  cameraOn: boolean | null = null;
+  private readonly photoKeys = new Set<string>();
   readonly model: string;
   readonly visionModel: string;
   private readonly timeoutMs: number;
@@ -119,6 +122,7 @@ export class CaptureBrain {
       event: input.event ?? (hasImage ? `CAMERA FRAME attached${this.cameraPending ? ` (you asked to see: ${this.cameraPending})` : ""}.` : null),
       cameraPending: hasImage ? null : this.cameraPending,
       elapsedSec: (this.now() - this.startedAt) / 1000,
+      cameraOn: this.cameraOn ?? undefined,
     });
 
     let decision: Decision;
@@ -170,6 +174,13 @@ export class CaptureBrain {
     const applied = applyOps(this.ledger, ops);
     this.ledger = applied.ledger;
 
+    // One photo per moment: the model sometimes repeats last turn's photo, which would
+    // catch whatever is in the pan now under the old caption.
+    if (decision.photo) {
+      const key = `${decision.photo.step_ref ?? ""}|${decision.photo.caption_en ?? decision.photo.caption_hi ?? ""}`;
+      if (this.photoKeys.has(key)) decision.photo = null;
+      else this.photoKeys.add(key);
+    }
     if (decision.camera) this.cameraPending = decision.camera.reason;
     else if (hasImage) this.cameraPending = null;
 

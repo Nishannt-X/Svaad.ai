@@ -39,6 +39,14 @@ function fmtTime(sec: number | null, text: string | null) {
   return m ? `${m} min${s ? ` ${s}s` : ""}` : `${s}s`;
 }
 
+/** Time measured by Svaad's clock: "6 min 20 s". */
+function clock(sec: number, en: boolean) {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  if (!m) return en ? `${s} s` : `${s} सेकंड`;
+  return en ? `${m} min${s ? ` ${s} s` : ""}` : `${m} मिनट${s ? ` ${s} सेकंड` : ""}`;
+}
+
 export function renderBookHtml(l: RecipeLedger, opts: { language?: BookLanguage; photos?: Record<string, string> } = {}): string {
   const lang = opts.language ?? "bilingual";
   const photos = opts.photos ?? {};
@@ -62,6 +70,7 @@ export function renderBookHtml(l: RecipeLedger, opts: { language?: BookLanguage;
       const info: string[] = [];
       if (s.heat) info.push(`🔥 ${{ low: showHi ? "धीमी आँच" : "low heat", medium: showHi ? "मध्यम आँच" : "medium heat", high: showHi ? "तेज़ आँच" : "high heat", off: showHi ? "आँच बंद" : "heat off" }[s.heat]}`);
       if (s.durationSec || s.durationText) info.push(`⏱ ${esc(fmtTime(s.durationSec, s.durationText))}${s.durationProvenance === "estimated" ? " (≈)" : ""}`);
+      if (s.timedSec) info.push(`${showEn ? "Svaad's clock" : "स्वाद की घड़ी"}: ${esc(clock(s.timedSec, showEn))}`);
       return `<section class="step">
   <div class="num">${idx + 1}</div>
   <div class="body">

@@ -31,6 +31,8 @@ export interface StepRow {
   uses?: number[];
   /** Photo URLs, when a sample has them. */
   photos?: string[];
+  /** Seconds Svaad's clock measured for the step. */
+  timed?: number;
 }
 export interface SampleRow {
   id: string;
@@ -99,6 +101,9 @@ export function sample(row: SampleRow): Book {
       takenAt: row.publishedAt,
     })),
     tips: (s.tips || []).map(([en, hi]) => bi(en, hi)),
+    startedAt: null,
+    cueAt: null,
+    timedSec: s.timed ?? null,
   }));
   const ledger: RecipeLedger = {
     id: row.id,

@@ -118,7 +118,7 @@ export async function reconcileLedger(
     callback: ({ ops }) => {
       const { ops: valid, errors } = parseOps(ops);
       // Guard: the scribe may not change who the cook is.
-      const safe = valid.filter((o) => o.op !== "cook" && o.op !== "language").map((o) => sanitize(o, working, traceable));
+      const safe = valid.filter((o) => o.op !== "cook" && o.op !== "language").map((o) => sanitize(o.op === "step" ? { ...o, timing: null } : o, working, traceable));
       const res = applyOps(working, safe);
       working = res.ledger;
       changes.push(...res.changes);

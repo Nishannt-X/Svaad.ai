@@ -106,6 +106,7 @@ export const samples: Book[] = [
         dur: "teen seeti",
         durProv: "said",
         heat: "medium",
+        timed: 1015,
         uses: [0, 1, 2, 3],
         cues: [["Three whistles on medium flame", "मध्यम आँच पर तीन सीटी"]],
       },
@@ -121,6 +122,7 @@ export const samples: Book[] = [
         dur: "jab tak jeera chatke",
         durProv: "estimated",
         heat: "medium",
+        timed: 48,
         uses: [4, 5, 6, 7],
         cues: [
           ["The cumin crackles and turns a shade darker", "जीरा चटके और थोड़ा गहरा हो जाए"],

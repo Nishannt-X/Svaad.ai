@@ -58,6 +58,9 @@ export function reportToLedger(r: Report, opts: { id: string; photoKeyAt?: (t: n
           sensoryCues: s.cues.map((c) => ({ hi: c.hi, en: c.en })),
           photos: key ? [{ id: `ph_${n + 1}`, key, url: null, stepId: `step_${n + 1}`, caption: null, source: "agent" as const, takenAt: now }] : [],
           tips: [],
+          startedAt: null,
+          cueAt: null,
+          timedSec: null,
         };
       }),
     openQuestions: r.doubts.map((d, n) => ({

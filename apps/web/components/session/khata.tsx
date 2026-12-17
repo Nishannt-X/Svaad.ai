@@ -6,7 +6,7 @@
 import type { AgentStateValue, RecipeLedger } from "@svaad/contracts";
 import { Clock, Eye, Flame, Lightbulb } from "lucide-react";
 import { useApp } from "@/lib/app";
-import { minutes, quantityText } from "@/lib/model";
+import { clockText, minutes, quantityText } from "@/lib/model";
 import { Stamp } from "@/components/ui/stamp";
 
 export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null; compact?: boolean }) {
@@ -89,6 +89,17 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
                       <span>
                         <Clock aria-hidden size={14} />
                         {minutes(s.durationSec, lang)} {s.durationText && <q>{s.durationText}</q>}
+                      </span>
+                    ) : null}
+                    {s.timedSec ? (
+                      <span title={t("Measured by Svaad's clock", "स्वाद की घड़ी से नापा")}>
+                        <Clock aria-hidden size={14} />
+                        {t("Clock", "घड़ी")} {clockText(s.timedSec, lang)}
+                      </span>
+                    ) : s.startedAt && !s.cueAt ? (
+                      <span>
+                        <Clock aria-hidden size={14} />
+                        {t("Timing…", "समय चल रहा है…")}
                       </span>
                     ) : null}
                     {s.heat && s.heat !== "off" && (

@@ -132,6 +132,16 @@ export function doneAnswer(step: Step): Bi {
         : bi(`The cook said “${time}”${approx}.`, `उन्होंने कहा “${time}”${approx}।`),
     );
   }
+  if (step.timedSec) {
+    const m = Math.floor(step.timedSec / 60);
+    const s = Math.round(step.timedSec % 60);
+    parts.push(
+      bi(
+        `When the cook made it, this took ${m ? `${m} min ` : ""}${s ? `${s} s` : ""}`.trim() + " on Svaad's clock.",
+        `बनाते समय इसमें ${m ? `${m} मिनट ` : ""}${s ? `${s} सेकंड` : ""}`.trim() + " लगे थे।",
+      ),
+    );
+  }
   if (!parts.length)
     parts.push(
       bi(

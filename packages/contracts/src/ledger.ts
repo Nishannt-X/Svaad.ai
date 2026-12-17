@@ -89,6 +89,12 @@ export const Step = z.object({
   sensoryCues: z.array(Bilingual).default([]),
   photos: z.array(Photo).default([]),
   tips: z.array(Bilingual).default([]),
+  /** When the cook did this step, by Svaad's clock ("maine pyaaz daal diya"). */
+  startedAt: z.string().nullable().default(null),
+  /** When its sign was reached ("ab golden ho gaya") or the next step began. */
+  cueAt: z.string().nullable().default(null),
+  /** Seconds between the two, measured by the clock, never guessed. Separate from what the cook said. */
+  timedSec: z.number().nullable().default(null),
 });
 export type Step = z.infer<typeof Step>;
 
