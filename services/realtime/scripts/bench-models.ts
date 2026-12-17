@@ -1,7 +1,7 @@
 // Quick latency/availability probe for candidate Bedrock models (forced tool call, streaming).
 import { BedrockRuntimeClient, ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 
-const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? "us-east-1" });
+const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? "ap-southeast-2" });
 const models = (process.argv[2] ?? "us.amazon.nova-2-lite-v1:0,us.anthropic.claude-haiku-5-5,us.anthropic.claude-sonnet-5-5").split(",");
 
 const tool = {

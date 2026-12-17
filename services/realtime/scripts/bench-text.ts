@@ -1,6 +1,6 @@
 // Latency probe, plain text streaming with a JSON reply (no tools). Measures time until "say" is complete.
 import { BedrockRuntimeClient, ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
-const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? "us-east-1" });
+const client = new BedrockRuntimeClient({ region: process.env.AWS_REGION ?? "ap-southeast-2" });
 const models = process.argv[2]!.split(",");
 const runs = Number(process.argv[3] ?? 2);
 for (const modelId of models) {

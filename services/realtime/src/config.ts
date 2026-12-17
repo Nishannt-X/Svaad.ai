@@ -4,8 +4,8 @@ const env = (k: string, d?: string) => process.env[k] ?? d;
 export const config = {
   port: Number(env("PORT", "8787")),
   stage: env("STAGE", "local")!,
-  awsRegion: env("AWS_REGION", "us-east-1")!,
-  bedrockRegion: env("BEDROCK_REGION", env("AWS_REGION", "us-east-1"))!,
+  awsRegion: env("AWS_REGION", "ap-southeast-2")!,
+  bedrockRegion: env("BEDROCK_REGION", env("AWS_REGION", "ap-southeast-2"))!,
   /** Fast model that talks to the cook on every turn. */
   turnModel: env("TURN_MODEL", "moonshotai.kimi-k2.5")!,
   /** Careful model for the background scribe (reconcile, translations, book text). */
