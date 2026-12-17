@@ -340,6 +340,8 @@ export function useLive(o: LiveOptions) {
       } else send({ type: "camera.unavailable", requestId: a.requestId });
     },
     sendText: (text: string) => send({ type: "text.input", text }),
+    /** A frame the phone sent by itself because the scene changed. */
+    watchFrame: (jpeg: string) => send({ type: "camera.frame", reason: "watch", jpeg }),
     finish: () => {
       setPhase("ending");
       stopMic.current?.();

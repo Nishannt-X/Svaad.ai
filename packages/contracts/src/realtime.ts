@@ -82,8 +82,9 @@ export const CameraFrame = z.object({
   requestId: z.string().optional(),
   /** JPEG, base64 (no data: prefix). Keep under ~400 KB; 1024px long edge is plenty. */
   jpeg: z.string(),
-  /** requested = answer to request_camera; photo = answer to capture_photo; cook = she tapped capture. */
-  reason: z.enum(["requested", "photo", "cook"]).default("requested"),
+  /** requested = answer to request_camera; photo = answer to capture_photo; cook = the cook tapped capture;
+   *  watch = sent by the phone because the scene changed (the camera watching by itself). */
+  reason: z.enum(["requested", "photo", "cook", "watch"]).default("requested"),
   stepId: z.string().optional(),
 });
 

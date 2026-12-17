@@ -14,6 +14,7 @@ import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { serviceSessions } from "@/lib/session/link";
 import { grabJpeg, openCamera } from "@/lib/session/media";
+import { startWatching } from "@/lib/session/watch";
 import type { Book } from "@/lib/model";
 import { Khata, Presence } from "./khata";
 import { shutter, useLive, type Line, type LiveTimer } from "./use-live";
@@ -95,6 +96,27 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
       return false;
     }
   }, []);
+
+  // The camera watches by itself while cooking (if the cook chose the camera):
+  // it opens when the session goes live and sends a frame only when the scene changes.
+  const live = s.phase === "live" && cam && !s.demo;
+  const { watchFrame } = s;
+  useEffect(() => {
+    if (!live) return;
+    let stop: (() => void) | null = null;
+    let cancelled = false;
+    // Opened from a timer, not the effect body: opening the camera updates state.
+    const open = setTimeout(() => {
+      void startCamera().then((ok) => {
+        if (ok && !cancelled && video.current) stop = startWatching(video.current, watchFrame);
+      });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(open);
+      stop?.();
+    };
+  }, [live, startCamera, watchFrame]);
 
   const begin = async () => {
     await s.begin();

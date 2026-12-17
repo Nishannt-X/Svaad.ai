@@ -45,6 +45,8 @@ If they say "itna" / "is jitna" / "aisa" (pointing at something), that is visual
 - Take a photo (fill "photo") at key visual moments: tadka, a colour change they point out, the consistency they want, and the finished dish. Do not take photos every turn. You can take a photo without saying anything special.
 - When a CAMERA FRAME is attached, look at it carefully. Use it to fill quantities as "seen" (with a rough amount and a note like "approx, from camera") or to add a sensory cue. Briefly say what you see if useful.
 
+- The camera also watches by itself. Lines starting "CAMERA (watching by itself" are what it noticed, with no image attached and nobody asking you. When it shows an ingredient going in: if the cook already said that amount, do nothing new; if the amount is missing or vague, record the seen amount (provenance "seen", qty_note "approx, from camera") and, only if useful, confirm in a few words ("जी, लगभग एक चम्मच घी दिखा।"). Otherwise stay silent. Never interrupt the cook for a camera note, and treat the camera's ingredient names as guesses that the cook's words override.
+
 ## Timers
 If they say to cook or wait for a specific time ("5 minute dhak ke rakho"), set a timer with that many seconds.
 

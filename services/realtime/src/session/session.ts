@@ -28,6 +28,7 @@ import {
   type SessionMode,
 } from "@svaad/contracts";
 import { CaptureBrain, sessionStartEvent } from "../brain/capture";
+import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
 import { GuideBrain } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
 import { config } from "../config";
@@ -113,6 +114,9 @@ export class Session {
   private mode: SessionMode = "capture";
   private recipe: RecipeRecord | null = null;
   private capture: CaptureBrain | null = null;
+  /** Heard + seen evidence with times, saved next to the recipe for the understanding workflow. */
+  private timeline: LiveTimeline | null = null;
+  private lastCameraTurn = 0;
   private guide: GuideBrain | null = null;
   private state: AgentStateValue = "idle";
   private stt: SttStream | null = null;
@@ -236,6 +240,13 @@ export class Session {
       }
       this.recipe = r;
       this.capture = new CaptureBrain(r.ledger, this.model ? { model: this.model, visionModel: this.model } : {});
+      this.timeline = new LiveTimeline({
+        recipeId: r.recipeId,
+        sessionId: this.id,
+        media,
+        onSeen: (e) => this.onCameraSaw(e),
+        log: (event, data) => log(event, { session: this.id, ...data }),
+      });
     }
 
     this.record = {
@@ -346,6 +357,11 @@ export class Session {
       }
     }
     await this.persist(true);
+    if (this.timeline) {
+      // Let the last watched frame finish (bounded), then store the final timeline.
+      await Promise.race([this.timeline.settled(), new Promise((r) => setTimeout(r, 15000))]);
+      await this.timeline.save(true).catch((e) => log("timeline_save_failed", { session: this.id, error: String(e) }));
+    }
     if (notify && this.recipe) {
       const { media } = getApp();
       this.send({ type: "session.ended", recipeId: this.recipe.recipeId, ledger: await withPhotoUrls(media, this.currentLedger()) });
@@ -703,9 +719,12 @@ export class Session {
 
   // ------------------------------------------------------------ camera, photos, timers, guide
 
-  private async onCameraFrame(jpegB64: string, reason: "requested" | "photo" | "cook", requestId?: string, stepId?: string) {
+  private async onCameraFrame(jpegB64: string, reason: "requested" | "photo" | "cook" | "watch", requestId?: string, stepId?: string) {
     const bytes = Uint8Array.from(Buffer.from(jpegB64, "base64"));
     if (bytes.length < 100 || bytes.length > 2_000_000) return this.error("bad_message", "camera frame must be a JPEG under 2 MB");
+    void this.timeline?.frame(bytes, reason);
+    // A watched frame is evidence for the timeline, not a photo or an answer; onCameraSaw decides if it matters.
+    if (reason === "watch") return;
     const photoReq = requestId ? this.photoRequests.get(requestId) : undefined;
     const camReason = requestId ? this.cameraRequests.get(requestId) : undefined;
     if (requestId) {
@@ -716,9 +735,26 @@ export class Session {
     const targetStep = stepId ?? photoReq?.stepId ?? ledger.steps.at(-1)?.id ?? null;
     if (this.mode === "capture") await this.savePhoto(bytes, targetStep, photoReq?.caption ?? null, reason === "cook" ? "cook" : "agent");
     if (reason === "requested" || (reason === "cook" && this.mode === "guide")) {
-      this.enqueue(() => this.runTurn({ images: [bytes], event: camReason ? `She is showing the camera because you asked: ${camReason}.` : "She is showing you the camera." }));
+      this.enqueue(() => this.runTurn({ images: [bytes], event: camReason ? `The cook is showing the camera because you asked: ${camReason}.` : "The cook is showing you the camera." }));
     } else if (!this.speaking && !this.inflight) {
       this.setState(this.cameraRequests.size ? "watching" : "listening");
+    }
+  }
+
+  /**
+   * The camera noticed something by itself. An ingredient going in gets a brain
+   * turn (it may record a seen amount or ask about it); anything else joins the
+   * brain's context quietly so the next turn knows what the pan looks like.
+   */
+  private onCameraSaw(e: Parameters<NonNullable<ConstructorParameters<typeof LiveTimeline>[0]["onSeen"]>>[0]) {
+    if (!this.capture || this.ended || !e.obs.useful) return;
+    const note = cameraNote(e);
+    const now = performance.now();
+    if (worthATurn(e.obs) && now - this.lastCameraTurn > 8000) {
+      this.lastCameraTurn = now;
+      this.enqueue(() => this.runTurn({ event: note }));
+    } else {
+      this.capture.history.push({ who: "event", text: note });
     }
   }
 
@@ -785,6 +821,7 @@ export class Session {
 
   private recordTurn(who: "cook" | "svaad" | "event", text: string) {
     this.record?.turns.push({ at: new Date().toISOString(), who, text });
+    if (who === "cook") this.timeline?.heard(text, /[\u0900-\u097F]/.test(text) ? "hi" : "en");
   }
 
   private schedulePersist() {
@@ -807,6 +844,7 @@ export class Session {
         if (final) this.record.endedAt = new Date().toISOString();
         await store.putSession(this.record);
       }
+      if (this.timeline && !final) await this.timeline.save();
     } catch (e) {
       log("persist_failed", { session: this.id, error: String(e) });
     }
