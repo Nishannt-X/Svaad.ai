@@ -66,6 +66,18 @@ async function body<T>(c: Context, schema: { safeParse(v: unknown): { success: t
 
 const PLATFORM_SHARE = 0.2;
 
+/** Signed-out read-aloud: at most 40 newly spoken lines per address per hour. */
+const anonTts = new Map<string, number[]>();
+function anonTtsAllowed(ip: string, now = Date.now()) {
+  const hour = 3_600_000;
+  const recent = (anonTts.get(ip) ?? []).filter((t) => now - t < hour);
+  if (recent.length >= 40) return false;
+  recent.push(now);
+  anonTts.set(ip, recent);
+  if (anonTts.size > 5000) anonTts.delete(anonTts.keys().next().value!);
+  return true;
+}
+
 const readAloudCache = new Map<string, Uint8Array<ArrayBuffer>>();
 
 /** Wrap mono 16-bit PCM chunks in a WAV header so a browser can play them. */
@@ -183,16 +195,23 @@ export function restApi() {
   );
 
   // ------------------------------------------- read-aloud (walkthrough, guide, book)
-  // Same voice as the live conversation. Open only in dev auth mode; otherwise
-  // it needs a signed-in user, because every call costs speech credits.
+  // Same voice as the live conversation. The walkthrough plays before anyone
+  // signs in, so signed-out visitors may use it too, within limits, because
+  // every new line costs speech credits: cached lines are free, new ones must
+  // be short and are capped per address per hour. Signed-in users are not capped.
   api.post("/tts", async (c) => {
-    if (config.authMode !== "dev") requireUser(c);
+    const signedIn = config.authMode === "dev" || !!c.get("user");
     const raw = (await c.req.json().catch(() => null)) as { text?: unknown; lang?: unknown } | null;
     const text = typeof raw?.text === "string" ? raw.text.trim() : "";
     const lang = raw?.lang === "en" ? "en" : "hi";
     if (!text || text.length > 1000) throw bad("text must be 1 to 1000 characters");
     const key = `${lang}|${text}`;
     let wav = readAloudCache.get(key);
+    if (!wav && !signedIn) {
+      if (text.length > 400) return c.json({ error: { code: "auth_required", message: "sign in to hear longer text" } }, 401);
+      const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0]!.trim() || "unknown";
+      if (!anonTtsAllowed(ip)) return c.json({ error: { code: "rate_limited", message: "too many voice requests; sign in or try later" } }, 429);
+    }
     if (!wav) {
       const tts = ttsChain();
       if (tts.name === "none") return c.json({ error: { code: "tts_unavailable", message: "no speech provider" } }, 503);
