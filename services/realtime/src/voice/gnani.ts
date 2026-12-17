@@ -54,10 +54,14 @@ export class GnaniStt implements SttProvider {
   ) {}
 
   open(o: { lang: "hi" | "en" | "hinglish" | "auto" }, ev: SttEvents): Promise<SttStream> {
-    const language = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
+    // The service takes exactly one main locale; code-mixed speech is handled by
+    // `format: codemix` plus the parallel locales in `multi_lang_codes`.
+    const language = o.lang === "en" ? "en-IN" : "hi-IN";
+    const others = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
     const headers: Record<string, string> = {
       "x-api-key-id": this.apiKey,
       language_code: language,
+      multi_lang_codes: others,
       model: this.opts.model ?? "prisma-v3.0",
       "x-sample-rate": "16000",
       format: "codemix",
