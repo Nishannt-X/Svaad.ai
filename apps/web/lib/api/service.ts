@@ -24,10 +24,23 @@ import { demoClient, earningsFrom } from "./demo";
 import { load, save } from "./store";
 import type { AuthMode, KitchenClient, SignUpInput } from "./types";
 
-export const apiUrl = process.env.NEXT_PUBLIC_SVAAD_API_URL?.replace(/\/$/, "") || "";
+const configured = process.env.NEXT_PUBLIC_SVAAD_API_URL?.replace(/\/$/, "") || "";
+const onServer = typeof window === "undefined";
+/** True when the app talks to a real backend (set at build time). */
+export const serviceConfigured = !!configured;
+/**
+ * "self" means the API shares the web app's origin: one CloudFront domain
+ * serves the pages and /v1/*, so the build does not need to know its URL.
+ * Requests only run in the browser, where the origin is known.
+ */
+export const apiUrl = configured === "self" ? (onServer ? "" : window.location.origin) : configured;
 export const wsUrl =
   process.env.NEXT_PUBLIC_SVAAD_WS_URL ||
-  (apiUrl ? apiUrl.replace(/^http/, "ws") + "/v1/realtime" : "");
+  (configured === "self" && onServer
+    ? "wss://same-origin.invalid/v1/realtime" // placeholder so server and browser render alike; never dialled
+    : apiUrl
+      ? apiUrl.replace(/^http/, "ws") + "/v1/realtime"
+      : "");
 
 export class ApiError extends Error {
   constructor(

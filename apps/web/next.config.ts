@@ -5,5 +5,7 @@ const config: NextConfig = {
   turbopack: { root: path.resolve(process.cwd(), "../..") },
   outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
   devIndicators: false,
+  // Self-contained server bundle for the container image (infra: web service on Fargate).
+  output: "standalone",
 };
 export default config;

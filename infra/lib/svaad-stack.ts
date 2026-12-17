@@ -1,7 +1,8 @@
 /**
  * Svaad.ai on AWS (target architecture).
  *
- *   Browser ──HTTPS/WSS──▶ CloudFront ──▶ ALB ──▶ ECS Fargate (Bun: REST + realtime WS)
+ *   Browser ──HTTPS/WSS──▶ CloudFront ──▶ ALB ─┬─ /v1/*, /healthz ──▶ ECS Fargate (Bun: REST + realtime WS)
+ *                                               └─ everything else ─▶ ECS Fargate (Next.js web app)
  *                                                   │  Bedrock (brain, vision, scribe)
  *                                                   │  DynamoDB (users, recipes, sessions, listings, purchases)
  *                                                   │  S3 (photos, books)      Cognito (auth)
@@ -17,6 +18,7 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as ecsPatterns from "aws-cdk-lib/aws-ecs-patterns";
+import * as elbv2 from "aws-cdk-lib/aws-elasticloadbalancingv2";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
@@ -172,9 +174,45 @@ export class SvaadStack extends cdk.Stack {
     media.grantReadWrite(task);
     bookQueue.grantSendMessages(task);
 
+    // ------------------------------------------------------------ web app: Next.js on Fargate, same ALB and domain
+    // One origin for pages and API: no CORS, and the build needs no URL (NEXT_PUBLIC_SVAAD_API_URL=self).
+    const webTask = new ecs.FargateTaskDefinition(this, "WebTask", {
+      cpu: 256,
+      memoryLimitMiB: 512,
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.ARM64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+    });
+    webTask.addContainer("web", {
+      image: ecs.ContainerImage.fromAsset(REPO_ROOT, { file: "apps/web/Dockerfile", platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64, exclude: ["services", "infra", "**/node_modules", "**/.next", ".git"] }),
+      portMappings: [{ containerPort: 3000 }],
+      logging: ecs.LogDrivers.awsLogs({ streamPrefix: "web", logGroup: new logs.LogGroup(this, "WebLogs", { logGroupName: `/svaad/${props.stage}/web`, retention: logs.RetentionDays.ONE_MONTH, removalPolicy: removal }) }),
+    });
+    const web = new ecs.FargateService(this, "Web", {
+      cluster,
+      serviceName: `${prefix}-web`,
+      taskDefinition: webTask,
+      desiredCount: 1,
+      minHealthyPercent: 100,
+      assignPublicIp: true,
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+      circuitBreaker: { rollback: true },
+    });
+    web.connections.allowFrom(service.loadBalancer, ec2.Port.tcp(3000));
+    const webTarget = new elbv2.ApplicationTargetGroup(this, "WebTarget", {
+      vpc,
+      port: 3000,
+      protocol: elbv2.ApplicationProtocol.HTTP,
+      targetType: elbv2.TargetType.IP,
+      targets: [web],
+      healthCheck: { path: "/", healthyHttpCodes: "200" },
+      deregistrationDelay: cdk.Duration.seconds(15),
+    });
+    // API and WebSocket paths go to the realtime service; the web app takes the rest.
+    service.listener.addAction("Api", { priority: 10, conditions: [elbv2.ListenerCondition.pathPatterns(["/v1/*", "/healthz"])], action: elbv2.ListenerAction.forward([service.targetGroup]) });
+    service.listener.addAction("WebDefault", { action: elbv2.ListenerAction.forward([webTarget]) });
+
     // ------------------------------------------------------------ CloudFront: HTTPS + WSS in front of the ALB
     const cdn = new cloudfront.Distribution(this, "Edge", {
-      comment: `${prefix} realtime + API`,
+      comment: `${prefix} web + realtime + API`,
       defaultBehavior: {
         origin: new origins.LoadBalancerV2Origin(service.loadBalancer, { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY, readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60) }),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -208,7 +246,11 @@ export class SvaadStack extends cdk.Stack {
     new cloudwatch.Alarm(this, "SlowTurns", { metric: m("TotalMs", "p95", { Mode: "capture" }), threshold: 3000, evaluationPeriods: 3, alarmDescription: "p95 voice turn latency above 3 s" });
     new cloudwatch.Alarm(this, "BookFailures", { metric: dlq.metricApproximateNumberOfMessagesVisible(), threshold: 1, evaluationPeriods: 1, alarmDescription: "recipe books failing to render" });
 
+    // Browser uploads to S3 come from the app's own domain.
+    media.addCorsRule({ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: [`https://${cdn.distributionDomainName}`], allowedHeaders: ["*"], maxAge: 3000 });
+
     // ------------------------------------------------------------ outputs for the web app
+    new cdk.CfnOutput(this, "AppUrl", { value: `https://${cdn.distributionDomainName}` });
     new cdk.CfnOutput(this, "ApiBaseUrl", { value: `https://${cdn.distributionDomainName}/v1` });
     new cdk.CfnOutput(this, "RealtimeUrl", { value: `wss://${cdn.distributionDomainName}/v1/realtime` });
     new cdk.CfnOutput(this, "CognitoUserPoolId", { value: pool.userPoolId });

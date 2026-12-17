@@ -3,6 +3,7 @@
  * ordered TTS playback with barge-in, the camera, and the browser's own
  * speech engines for the demo and for voice commands.
  */
+import { apiUrl, serviceConfigured } from "../api/service";
 import type { ServerMessageOf } from "@svaad/contracts";
 import { load } from "../api/store";
 
@@ -220,7 +221,6 @@ export function grabJpeg(video: HTMLVideoElement, maxEdge = 1024, quality = 0.8)
   return canvas.toDataURL("image/jpeg", quality).split(",")[1];
 }
 
-const voiceApi = process.env.NEXT_PUBLIC_SVAAD_API_URL?.replace(/\/$/, "") || "";
 const spoken = new Map<string, string>(); // "lang|text" -> object URL
 let interruptCurrent: (() => void) | null = null;
 
@@ -229,7 +229,7 @@ async function svaadVoice(text: string, lang: "hi" | "en", signal: AbortSignal) 
   let url = spoken.get(key);
   if (!url) {
     const token = load<{ token?: string } | null>("user", null)?.token;
-    const res = await fetch(`${voiceApi}/v1/tts`, {
+    const res = await fetch(`${apiUrl}/v1/tts`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ text, lang }),
@@ -289,7 +289,7 @@ export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
     cancel();
     if (wasPlaying) onEnd?.();
   };
-  if (!voiceApi) {
+  if (!serviceConfigured) {
     stop = browserVoice(text, lang, finish);
   } else {
     void (async () => {
