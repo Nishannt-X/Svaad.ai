@@ -4,6 +4,7 @@
  * speech engines for the demo and for voice commands.
  */
 import type { ServerMessageOf } from "@svaad/contracts";
+import { load } from "../api/store";
 
 /** Start the microphone. Frames are 40 ms of 16 kHz Int16 PCM. */
 export async function startMic(
@@ -193,10 +194,31 @@ export function grabJpeg(video: HTMLVideoElement, maxEdge = 1024, quality = 0.8)
   return canvas.toDataURL("image/jpeg", quality).split(",")[1];
 }
 
-/** Speak with the browser voice (demo mode and the walkthrough). */
-export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-    onEnd?.();
+const voiceApi = process.env.NEXT_PUBLIC_SVAAD_API_URL?.replace(/\/$/, "") || "";
+const spoken = new Map<string, string>(); // "lang|text" -> object URL
+let interruptCurrent: (() => void) | null = null;
+
+async function svaadVoice(text: string, lang: "hi" | "en", signal: AbortSignal) {
+  const key = `${lang}|${text}`;
+  let url = spoken.get(key);
+  if (!url) {
+    const token = load<{ token?: string } | null>("user", null)?.token;
+    const res = await fetch(`${voiceApi}/v1/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ text, lang }),
+      signal,
+    });
+    if (!res.ok) throw Error(`tts ${res.status}`);
+    url = URL.createObjectURL(await res.blob());
+    spoken.set(key, url);
+  }
+  return url;
+}
+
+function browserVoice(text: string, lang: "hi" | "en", finish: () => void) {
+  if (!("speechSynthesis" in window)) {
+    finish();
     return () => {};
   }
   const synth = window.speechSynthesis;
@@ -206,24 +228,67 @@ export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
   const voice = synth.getVoices().find((v) => v.lang === u.lang) || synth.getVoices().find((v) => v.lang.startsWith(lang));
   if (voice) u.voice = voice;
   u.rate = 0.95;
+  u.onend = finish;
+  u.onerror = finish;
+  synth.speak(u);
+  return () => synth.cancel();
+}
+
+/**
+ * Read text aloud in Svaad's own voice through the backend. Demo mode, or a
+ * failed request, falls back to the browser voice. Returns a silent cancel.
+ */
+export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
+  if (typeof window === "undefined") {
+    onEnd?.();
+    return () => {};
+  }
+  hush();
+  const abort = new AbortController();
   let done = false;
+  let stop = () => {};
   const finish = () => {
     if (!done) {
       done = true;
       onEnd?.();
     }
   };
-  u.onend = finish;
-  u.onerror = finish;
-  synth.speak(u);
-  return () => {
+  const cancel = () => {
     done = true;
-    synth.cancel();
+    abort.abort();
+    stop();
   };
+  interruptCurrent = () => {
+    const wasPlaying = !done;
+    cancel();
+    if (wasPlaying) onEnd?.();
+  };
+  if (!voiceApi) {
+    stop = browserVoice(text, lang, finish);
+  } else {
+    void (async () => {
+      try {
+        const url = await svaadVoice(text, lang, abort.signal);
+        if (abort.signal.aborted) return;
+        const audio = new Audio(url);
+        audio.onended = finish;
+        audio.onerror = finish;
+        stop = () => audio.pause();
+        await audio.play();
+      } catch {
+        if (!abort.signal.aborted) stop = browserVoice(text, lang, finish);
+      }
+    })();
+  }
+  return cancel;
 }
 
 export function hush() {
-  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  if (typeof window === "undefined") return;
+  const interrupt = interruptCurrent;
+  interruptCurrent = null;
+  interrupt?.();
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
 interface RecognitionLike {

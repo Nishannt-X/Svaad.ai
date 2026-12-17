@@ -66,6 +66,35 @@ async function body<T>(c: Context, schema: { safeParse(v: unknown): { success: t
 
 const PLATFORM_SHARE = 0.2;
 
+const readAloudCache = new Map<string, Uint8Array<ArrayBuffer>>();
+
+/** Wrap mono 16-bit PCM chunks in a WAV header so a browser can play them. */
+function toWav(chunks: Uint8Array[], rate: number): Uint8Array<ArrayBuffer> {
+  const size = chunks.reduce((n, c) => n + c.length, 0);
+  const out = new Uint8Array(44 + size);
+  const view = new DataView(out.buffer);
+  const tag = (at: number, t: string) => [...t].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  tag(0, "RIFF");
+  view.setUint32(4, 36 + size, true);
+  tag(8, "WAVE");
+  tag(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  tag(36, "data");
+  view.setUint32(40, size, true);
+  let at = 44;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
 async function toRecipe(r: RecipeRecord, access: "owner" | "buyer" | "viewer"): Promise<Recipe> {
   const { media } = getApp();
   return {
@@ -152,6 +181,35 @@ export function restApi() {
       providers: { llm: config.turnModel, stt: pickStt()?.name ?? "none", tts: ttsChain().name },
     }),
   );
+
+  // ------------------------------------------- read-aloud (walkthrough, guide, book)
+  // Same voice as the live conversation. Open only in dev auth mode; otherwise
+  // it needs a signed-in user, because every call costs speech credits.
+  api.post("/tts", async (c) => {
+    if (config.authMode !== "dev") requireUser(c);
+    const raw = (await c.req.json().catch(() => null)) as { text?: unknown; lang?: unknown } | null;
+    const text = typeof raw?.text === "string" ? raw.text.trim() : "";
+    const lang = raw?.lang === "en" ? "en" : "hi";
+    if (!text || text.length > 1000) throw bad("text must be 1 to 1000 characters");
+    const key = `${lang}|${text}`;
+    let wav = readAloudCache.get(key);
+    if (!wav) {
+      const tts = ttsChain();
+      if (tts.name === "none") return c.json({ error: { code: "tts_unavailable", message: "no speech provider" } }, 503);
+      const chunks: Uint8Array[] = [];
+      let rate = 24000;
+      try {
+        await tts.synthesize(text, lang, (chunk) => ((rate = chunk.sampleRate), chunks.push(chunk.data)), AbortSignal.timeout(15_000));
+      } finally {
+        tts.close?.();
+      }
+      if (!chunks.length) return c.json({ error: { code: "tts_failed", message: "no audio" } }, 503);
+      wav = toWav(chunks, rate);
+      readAloudCache.set(key, wav);
+      if (readAloudCache.size > 100) readAloudCache.delete(readAloudCache.keys().next().value!);
+    }
+    return new Response(wav, { headers: { "Content-Type": "audio/wav" } });
+  });
 
   // ---------------------------------------------------------------- auth (built-in fallback)
   api.get("/auth/config", (c) => {
