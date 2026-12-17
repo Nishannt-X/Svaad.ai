@@ -15,7 +15,10 @@ const show = (who: string, o: Awaited<ReturnType<CaptureBrain["turn"]>>) =>
       (o.decision.camera ? `\n  camera: ${JSON.stringify(o.decision.camera)}` : ""),
   );
 show("[session start]", await brain.turn({ utterance: null, event: sessionStartEvent(lang) }));
-for (const u of process.argv.slice(2)) show(`Cook: ${u}`, await brain.turn({ utterance: u }));
+// "QUIET" stands for a pause while the food cooks (as the live session sends it).
+const quiet = "QUIET MOMENT: nobody has spoken for 25 s; the food is probably cooking. This is the time for your open doubts: ask the single most important one now, short and polite. If a question is WAITING FOR ANSWER, ask it again in other words. If nothing important is open, stay silent.";
+for (const u of process.argv.slice(2))
+  show(u === "QUIET" ? "[quiet 25 s]" : `Cook: ${u}`, await brain.turn(u === "QUIET" ? { utterance: null, event: quiet } : { utterance: u }));
 for (const st of brain.ledger.steps)
   console.log(`step ${st.order}: ${st.action.en} | cues ${st.sensoryCues.map((c) => c.en).join("; ")} | started ${st.startedAt ?? "-"} | timed ${st.timedSec ?? "-"}s`);
 console.log("ledger cook:", JSON.stringify(brain.ledger.cook), "dish:", JSON.stringify(brain.ledger.dish.name));

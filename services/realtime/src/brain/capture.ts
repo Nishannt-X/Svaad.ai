@@ -262,12 +262,20 @@ export class CaptureBrain {
     this.ledger = applied.ledger;
     this.settleWaiting();
 
-    // One photo per moment: the model sometimes repeats last turn's photo, which would
-    // catch whatever is in the pan now under the old caption.
+    // One clip per step, and only when asking to see is not already doing it: the model
+    // sometimes asks again under a new caption, which would film whatever is in the pan now.
+    // The finished dish (last step, at the end) can still get its own clip.
     if (decision.photo) {
-      const key = `${decision.photo.step_ref ?? ""}|${decision.photo.caption_en ?? decision.photo.caption_hi ?? ""}`;
-      if (this.photoKeys.has(key)) decision.photo = null;
-      else this.photoKeys.add(key);
+      const caption = `${decision.photo.caption_en ?? ""} ${decision.photo.caption_hi ?? ""}`;
+      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(caption);
+      const step = finished ? "finished-dish" : (decision.photo.step_ref ?? this.ledger.steps.at(-1)?.id ?? "");
+      if (decision.camera || this.photoKeys.has(step)) decision.photo = null;
+      else this.photoKeys.add(step);
+    }
+    // A look also saves its picture for the step, so it counts as that step's clip.
+    if (decision.camera) {
+      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(decision.camera.reason);
+      this.photoKeys.add(finished ? "finished-dish" : (decision.camera.step_ref ?? this.ledger.steps.at(-1)?.id ?? ""));
     }
     if (decision.camera) this.cameraPending = decision.camera.reason;
     else if (hasImage) this.cameraPending = null;
