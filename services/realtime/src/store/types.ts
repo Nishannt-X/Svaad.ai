@@ -14,6 +14,8 @@ export interface RecipeRecord {
   review?: Review | null;
   /** The session ended and its final write-up is still running. */
   finishing?: boolean;
+  /** Recording sessions of this recipe, oldest first (for "How Svaad understood it"). */
+  sessions?: { sessionId: string; startedAt: string }[];
   createdAt: string;
   updatedAt: string;
 }

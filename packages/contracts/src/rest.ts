@@ -400,3 +400,67 @@ export const Nutrition = z.object({
   computedAt: z.string(),
 });
 export type Nutrition = z.infer<typeof Nutrition>;
+
+// ---------------------------------------------------------------- how Svaad understood it
+
+/** One moment of a recording session, in order. */
+export const Moment = z.object({
+  /** Seconds into the session. */
+  t: z.number(),
+  /**
+   * cook   - what the cook said (speech recognition)
+   * svaad  - what Svaad said
+   * note   - a note of Svaad's thinking ("Remembering the question: ...")
+   * seen   - what Svaad saw in a camera picture
+   * looked - a second look at a picture after the call
+   * photo  - a picture kept for the book
+   */
+  kind: z.enum(["cook", "svaad", "note", "seen", "looked", "photo"]),
+  text: z.string(),
+  hi: z.string().nullable().default(null),
+  /** For notes: the note kind (asked, answered, filled, clock, ...). */
+  note: z.string().nullable().default(null),
+  /** Short-lived URL of the picture, for seen, looked and photo moments. */
+  imageUrl: z.string().nullable().default(null),
+});
+export type Moment = z.infer<typeof Moment>;
+
+export const ReviewRound = z.object({
+  round: z.number().int(),
+  issues: z.number().int(),
+  repairs: z.number().int(),
+  looks: z.number().int(),
+  passed: z.boolean(),
+  ms: z.number(),
+});
+export type ReviewRound = z.infer<typeof ReviewRound>;
+
+export const ReviewIssue = z.object({ kind: z.string(), where: z.string(), problem: z.string(), fix: z.string() });
+export type ReviewIssue = z.infer<typeof ReviewIssue>;
+
+export const SessionStory = z.object({
+  sessionId: z.string(),
+  startedAt: z.string().nullable(),
+  durationSec: z.number().nullable(),
+  moments: z.array(Moment),
+  counts: z.object({ heard: z.number().int(), said: z.number().int(), seen: z.number().int(), photos: z.number().int(), notes: z.number().int() }),
+  /** Svaad's second look after the call, when it ran for this session. */
+  review: z
+    .object({
+      status: z.enum(["running", "done", "failed"]),
+      rounds: z.array(ReviewRound),
+      /** What the auditor still flagged in the last round. */
+      issues: z.array(ReviewIssue),
+      fixes: z.array(z.string()),
+      passed: z.boolean().nullable(),
+    })
+    .nullable(),
+});
+export type SessionStory = z.infer<typeof SessionStory>;
+
+/** GET /v1/recipes/:id/understanding (owner): how Svaad built the recipe, session by session. */
+export const Understanding = z.object({
+  recipeId: z.string(),
+  sessions: z.array(SessionStory),
+});
+export type Understanding = z.infer<typeof Understanding>;

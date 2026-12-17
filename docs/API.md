@@ -188,6 +188,7 @@ Lists: `{ "items": [...], "nextCursor": string | null }`.
 | `POST /v1/recipes` | user | `CreateRecipeRequest` → `Recipe` (empty draft) |
 | `GET /v1/recipes/:id` | owner, buyer, or anyone if public/unlisted and free | → `Recipe` |
 | `GET /v1/recipes/:id/nutrition` | same as `GET /v1/recipes/:id` | → `Nutrition` (per serving as low–high ranges; computed once per ledger version) |
+| `GET /v1/recipes/:id/understanding` | owner | → `Understanding` (each session in order: the cook's words, Svaad's lines and notes, camera readings, kept pictures, and the after-call review rounds and fixes) |
 | `PATCH /v1/recipes/:id` | owner | `UpdateRecipeRequest` (`ledger.version` = current, else 409) → `Recipe` |
 | `DELETE /v1/recipes/:id` | owner | → 204 |
 | `POST /v1/recipes/:id/photos/upload-url` | owner | `PhotoUploadRequest` → `PhotoUploadResponse` (then `PUT` bytes to `uploadUrl`) |

@@ -321,7 +321,8 @@ function PhotoStrip({ ledger }: { ledger: RecipeLedger | null }) {
 }
 
 /** A step on Svaad's clock: how long since the cook did it, and the sign it is waiting for. */
-const NOTE_ICON: Record<LiveNote["kind"], typeof Clock> = {
+/** Icons for Svaad's thinking notes, shared with the "How Svaad understood it" page. */
+export const NOTE_ICON: Record<LiveNote["kind"], typeof Clock> = {
   asked: Brain,
   answered: Link2,
   reminder: Bell,

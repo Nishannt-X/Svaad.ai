@@ -352,6 +352,9 @@ export const demoClient: KitchenClient = {
   async nutrition() {
     return null;
   },
+  async understanding() {
+    return null;
+  },
   async pdf() {
     return null;
   },

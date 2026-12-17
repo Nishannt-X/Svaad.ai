@@ -17,6 +17,7 @@ import type {
   Purchase,
   Recipe,
   RecipeSummary,
+  Understanding,
   UserProfile,
 } from "@svaad/contracts";
 import { emptyLedger } from "@svaad/contracts";
@@ -482,6 +483,10 @@ export const serviceClient: KitchenClient = {
   async nutrition(id) {
     if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
     return request<Nutrition>("/v1/recipes/" + encodeURIComponent(id) + "/nutrition").catch(() => null);
+  },
+  async understanding(id) {
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
+    return request<Understanding>("/v1/recipes/" + encodeURIComponent(id) + "/understanding");
   },
   async pdf(id, onProgress) {
     if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;

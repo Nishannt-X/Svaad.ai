@@ -923,10 +923,12 @@ export class Session {
     photo.url = await media.getUrl(key).catch(() => null);
     this.send({ type: "photo.saved", photo });
     const order = l.steps.find((s) => s.photos.some((x) => x.id === photo.id))?.order;
-    this.note("clip", {
+    const kept = {
       en: `Picture kept${caption?.en ? `: ${caption.en}` : ""}${order ? ` (step ${order})` : ""}`,
       hi: `फ़ोटो रखी${caption?.hi ? `: ${caption.hi}` : ""}${order ? ` (चरण ${order})` : ""}`,
-    });
+    };
+    this.note("clip", kept, false);
+    this.timeline?.mark({ kind: "photo", text: kept.en, hi: kept.hi, key });
     this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, l), changes: ["Photo saved"] });
     this.schedulePersist();
     return photo;
@@ -966,6 +968,7 @@ export class Session {
   private recordTurn(who: "cook" | "svaad" | "event", text: string) {
     this.record?.turns.push({ at: new Date().toISOString(), who, text });
     if (who === "cook") this.timeline?.heard(text, /[\u0900-\u097F]/.test(text) ? "hi" : "en");
+    if (who === "svaad") this.timeline?.mark({ kind: "svaad", text });
   }
 
   private schedulePersist() {
@@ -982,7 +985,9 @@ export class Session {
     try {
       if (this.capture) {
         const fresh = (await store.getRecipe(this.recipe.recipeId)) ?? this.recipe;
-        await store.putRecipe({ ...fresh, ledger: this.capture.ledger, updatedAt: new Date().toISOString(), ...(finishing != null ? { finishing } : {}) });
+        const sessions = fresh.sessions ?? [];
+        if (this.record && !sessions.some((s) => s.sessionId === this.id)) sessions.push({ sessionId: this.id, startedAt: this.record.startedAt });
+        await store.putRecipe({ ...fresh, ledger: this.capture.ledger, sessions, updatedAt: new Date().toISOString(), ...(finishing != null ? { finishing } : {}) });
       }
       if (this.record) {
         if (final) this.record.endedAt = new Date().toISOString();
@@ -1020,9 +1025,10 @@ export class Session {
   // ------------------------------------------------------------ helpers
 
   /** A chip for the live "thinking" strip. */
-  private note(kind: Extract<ServerMessage, { type: "agent.note" }>["kind"], text: { en: string; hi: string }) {
+  private note(kind: Extract<ServerMessage, { type: "agent.note" }>["kind"], text: { en: string; hi: string }, keep = true) {
     if (this.ended) return;
     this.send({ type: "agent.note", id: newId("note"), kind, text });
+    if (keep) this.timeline?.mark({ kind: "note", note: kind, text: text.en, hi: text.hi });
   }
 
   private setState(state: AgentStateValue) {

@@ -1,4 +1,4 @@
-import type { Nutrition, RecipeLedger, Visibility } from "@svaad/contracts";
+import type { Nutrition, RecipeLedger, Understanding, Visibility } from "@svaad/contracts";
 import type {
   Bi,
   Book,
@@ -66,6 +66,8 @@ export interface KitchenClient {
   markCooked(id: string): Promise<number>;
   /** Estimated nutrition (Indian Food Composition Tables), or null when it cannot be computed here. */
   nutrition(id: string): Promise<Nutrition | null>;
+  /** How Svaad built the recipe, session by session (owner only), or null when not available. */
+  understanding(id: string): Promise<Understanding | null>;
   /** A URL for the PDF, or null when the browser should print the page. */
   pdf(id: string, onProgress?: (status: string) => void): Promise<string | null>;
 }

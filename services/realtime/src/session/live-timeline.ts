@@ -31,9 +31,27 @@ export interface LiveTimelineOptions {
 
 export type FrameReason = "watch" | "requested" | "photo" | "cook";
 
+/**
+ * Svaad's side of the session, for the "How Svaad understood it" page: what it
+ * said, the notes of its thinking, and the pictures it kept. Not read by the
+ * investigator; the cook's words and the camera stay in `events`.
+ */
+export interface TrailEntry {
+  t: number;
+  kind: "svaad" | "note" | "photo";
+  /** English text (Svaad's line as spoken, which may be Hindi). */
+  text: string;
+  hi?: string;
+  /** For notes: the note kind ("asked", "filled", "clock", ...). */
+  note?: string;
+  /** For photos: storage key of the picture. */
+  key?: string;
+}
+
 export class LiveTimeline {
   readonly events: TimelineEvent[] = [];
   readonly frames: { t: number; key: string; reason: FrameReason }[] = [];
+  readonly trail: TrailEntry[] = [];
   private readonly started: number;
   private readonly now: () => number;
   private prev: Uint8Array | null = null;
@@ -52,6 +70,11 @@ export class LiveTimeline {
   /** Seconds since cooking started. */
   at() {
     return Math.round(((this.now() - this.started) / 1000) * 10) / 10;
+  }
+
+  /** Add a line to Svaad's side of the session. */
+  mark(e: Omit<TrailEntry, "t">) {
+    this.trail.push({ t: this.at(), ...e });
   }
 
   get prefix() {
@@ -117,9 +140,19 @@ export class LiveTimeline {
 
   /** Save timeline.json when something changed since the last save. */
   async save(final = false) {
-    if (!final && this.events.length === this.savedCount) return;
-    this.savedCount = this.events.length;
-    const body = JSON.stringify({ recipeId: this.o.recipeId, sessionId: this.o.sessionId, startedAt: new Date(this.started).toISOString(), final, events: this.sorted(), frames: this.frames });
+    const count = this.events.length + this.trail.length;
+    if (!final && count === this.savedCount) return;
+    this.savedCount = count;
+    const body = JSON.stringify({
+      recipeId: this.o.recipeId,
+      sessionId: this.o.sessionId,
+      startedAt: new Date(this.started).toISOString(),
+      durationSec: this.at(),
+      final,
+      events: this.sorted(),
+      frames: this.frames,
+      trail: this.trail,
+    });
     await this.o.media.put(`${this.prefix}/timeline.json`, new TextEncoder().encode(body), "application/json");
   }
 }

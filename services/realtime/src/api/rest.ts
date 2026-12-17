@@ -28,6 +28,7 @@ import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
 import { nutritionFor } from "../health/service";
+import { understanding } from "../review/story";
 import { config } from "../config";
 import { pickStt, ttsChain } from "../voice";
 import type { ListingRecord, RecipeRecord } from "../store/types";
@@ -318,6 +319,11 @@ export function restApi() {
     if (!access) throw notFound("recipe not found");
     return c.json(await nutritionFor(media, r.recipeId, r.ledger));
   });
+  api.get("/recipes/:id/understanding", async (c) => {
+    const u = requireUser(c);
+    const r = await loadOwned(c.req.param("id"), u.userId);
+    return c.json(await understanding(getApp().media, r));
+  });
   api.patch("/recipes/:id", async (c) => {
     const u = requireUser(c);
     const { ledger } = await body(c, UpdateRecipeRequest);
@@ -540,7 +546,7 @@ export function restApi() {
   api.get("/media/*", async (c) => {
     // Unauthenticated local disk: only for AUTH_MODE=dev without a bucket.
     if (config.mediaBucket || config.authMode !== "dev") throw notFound();
-    const key = c.req.path.replace(/^\/v1\/media\//, "");
+    const key = c.req.path.replace(/^(\/v1)?\/media\//, "");
     const bytes = await getApp().media.get(key);
     if (!bytes) throw notFound();
     const type = key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".html") ? "text/html; charset=utf-8" : key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" : "image/jpeg";
@@ -549,7 +555,7 @@ export function restApi() {
   api.put("/media/*", async (c) => {
     // Unauthenticated local disk: only for AUTH_MODE=dev without a bucket.
     if (config.mediaBucket || config.authMode !== "dev") throw notFound();
-    const key = c.req.path.replace(/^\/v1\/media\//, "");
+    const key = c.req.path.replace(/^(\/v1)?\/media\//, "");
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.length > 8_000_000) throw bad("file too large");
     await getApp().media.put(key, bytes, c.req.header("Content-Type") ?? "application/octet-stream");

@@ -194,6 +194,10 @@ export function Review({ id }: { id: string }) {
             </section>
           )}
           {look && <LookBack look={look} />}
+          <Link href={`/understood/${id}`} className="rv-trace">
+            <Sparkles aria-hidden />
+            {t("How Svaad understood it: every moment, every check", "Svaad ने कैसे समझा: हर पल, हर जाँच")}
+          </Link>
           {(missing.length > 0 || openQs.length > 0) && (
             <section className="rv-missing" aria-label={t("Still missing", "अभी बाकी")}>
               <h2 className="display">{t("Still missing", "अभी बाकी")}</h2>
