@@ -297,7 +297,32 @@ export const collections: { id: string; title: { en: string; hi: string }; note:
   },
   {
     id: "summer",
-    title: bi("Summer jars", "गर्मियों की बरनियाँ"),
-    note: bi("Pickles and preserves that need the sun", "धूप वाले अचार और मुरब्बे"),
+    title: bi("For hot afternoons", "गर्म दोपहरों के लिए"),
+    note: bi("Pickles, sour curries and cooling drinks", "अचार, खट्टी सब्ज़ियाँ और ठंडे पेय"),
+  },
+  {
+    id: "rainy-day",
+    title: bi("When it rains", "जब बारिश हो"),
+    note: bi("Pots that come down from the loft at the first rain", "पहली बारिश में टांड से उतरने वाले बर्तन"),
+  },
+  {
+    id: "winter",
+    title: bi("Winter kitchens", "सर्दियों की रसोई"),
+    note: bi("Greens, ghee and long Sunday cooking", "साग, घी और इतवार की लंबी पकाई"),
+  },
+  {
+    id: "south",
+    title: bi("From southern kitchens", "दक्षिण की रसोई से"),
+    note: bi("Tava, tamarind and fresh coconut", "तवा, इमली और ताज़ा नारियल"),
+  },
+  {
+    id: "festival",
+    title: bi("For festival days", "त्योहार के दिनों के लिए"),
+    note: bi("Dishes made for forty, written down for four", "चालीस लोगों के लिए बनते पकवान, चार के लिए लिखे"),
+  },
+  {
+    id: "quick",
+    title: bi("Under twenty minutes", "बीस मिनट से कम"),
+    note: bi("For mornings when the bus is already at the corner", "उन सुबहों के लिए जब बस मोड़ पर आ चुकी हो"),
   },
 ];
