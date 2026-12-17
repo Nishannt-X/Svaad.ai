@@ -2,6 +2,8 @@
 
 The kitchen archive takes its visual language from a family cookbook. Large serif dish names, engraved food illustrations and paper-colored pages carry through from discovery to the printed book. A cook can begin recording from the first screen. The microphone and camera each require a deliberate action.
 
+When the realtime service is unconfigured, the session start screen offers a scripted Masala Maggi replay and a direct link to the Dal Tadka sample book. A fresh replay uses sample images and keeps both device sensors off. Continuing an existing demo draft can use browser speech recognition.
+
 ## Tokens
 
 | Role | Value | Use |
