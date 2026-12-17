@@ -120,6 +120,7 @@ export function sample(row: SampleRow): Book {
       mode: "named",
       name: row.cookName[0],
       addressAs: row.addressAs || row.cookName[0].split(" ")[0] + " ji",
+      gender: "unknown",
       userId: row.cookId,
     },
     language: row.language || "hinglish",
