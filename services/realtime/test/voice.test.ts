@@ -158,3 +158,13 @@ describe("photo safety", () => {
     expect(l.steps).toHaveLength(1);
   });
 });
+
+import { forSpeech } from "../src/voice/pronounce";
+describe("pronunciation", () => {
+  test("Svaad is said swaad in Hindi and English; other text is untouched", () => {
+    expect(forSpeech("Svaad asks only what is missing.", "en")).toBe("Swaad asks only what is missing.");
+    expect(forSpeech("नमस्ते, मैं Svaad AI हूँ", "hi")).toBe("नमस्ते, मैं स्वाद एआई हूँ");
+    expect(forSpeech("Welcome to Svaad.ai", "hi")).toBe("Welcome to स्वाद एआई");
+    expect(forSpeech("svaadish", "en")).toBe("svaadish");
+  });
+});

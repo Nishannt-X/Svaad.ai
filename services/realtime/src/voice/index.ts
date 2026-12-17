@@ -1,4 +1,5 @@
 import { config } from "../config";
+import { forSpeech } from "./pronounce";
 import { GnaniStt, GnaniTts, GnaniTtsWs } from "./gnani";
 import { SarvamStt, SarvamTts } from "./sarvam";
 import type { SttProvider, TtsChunk, TtsProvider } from "./types";
@@ -61,7 +62,8 @@ export class CachedTts implements TtsProvider {
   close() {
     this.inner.close?.();
   }
-  async synthesize(...[text, lang, onChunk, signal]: Parameters<TtsProvider["synthesize"]>) {
+  async synthesize(...[written, lang, onChunk, signal]: Parameters<TtsProvider["synthesize"]>) {
+    const text = forSpeech(written, lang);
     const key = `${this.inner.name}|${lang}|${text.trim()}`;
     const hit = phraseCache.get(key);
     if (hit) {

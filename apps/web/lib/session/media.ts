@@ -4,6 +4,7 @@
  * speech engines for the demo and for voice commands.
  */
 import { apiUrl, serviceConfigured } from "../api/service";
+import { forSpeech } from "./pronounce";
 import type { ServerMessageOf } from "@svaad/contracts";
 import { load } from "../api/store";
 
@@ -297,7 +298,7 @@ function browserVoice(text: string, lang: "hi" | "en", finish: () => void) {
   }
   const synth = window.speechSynthesis;
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(forSpeech(text, lang));
   u.lang = lang === "hi" ? "hi-IN" : "en-IN";
   const voice = synth.getVoices().find((v) => v.lang === u.lang) || synth.getVoices().find((v) => v.lang.startsWith(lang));
   if (voice) u.voice = voice;
