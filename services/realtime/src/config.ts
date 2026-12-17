@@ -3,6 +3,8 @@ const env = (k: string, d?: string) => process.env[k] ?? d;
 
 export const config = {
   port: Number(env("PORT", "8787")),
+  /** Interface to listen on. Loopback by default: dev tokens must not be reachable from the LAN. */
+  host: env("HOST", "127.0.0.1")!,
   stage: env("STAGE", "local")!,
   awsRegion: env("AWS_REGION", "ap-southeast-2")!,
   bedrockRegion: env("BEDROCK_REGION", env("AWS_REGION", "ap-southeast-2"))!,

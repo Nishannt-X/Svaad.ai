@@ -28,6 +28,7 @@ import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
 import { config } from "../config";
+import { pickStt, ttsChain } from "../voice";
 import type { ListingRecord, RecipeRecord } from "../store/types";
 
 type Env = { Variables: { user: AuthUser | null } };
@@ -148,7 +149,7 @@ export function restApi() {
     c.json({
       ok: true,
       version: process.env.APP_VERSION ?? "dev",
-      providers: { llm: config.turnModel, stt: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none", tts: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none" },
+      providers: { llm: config.turnModel, stt: pickStt()?.name ?? "none", tts: ttsChain().name },
     }),
   );
 

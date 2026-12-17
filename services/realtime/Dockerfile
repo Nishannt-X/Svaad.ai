@@ -4,7 +4,7 @@ FROM oven/bun:1-debian
 RUN apt-get update \
  && apt-get install -y --no-install-recommends chromium ca-certificates \
  && rm -rf /var/lib/apt/lists/*
-ENV CHROME_PATH=/usr/bin/chromium NODE_ENV=production PORT=8787
+ENV CHROME_PATH=/usr/bin/chromium NODE_ENV=production PORT=8787 HOST=0.0.0.0
 WORKDIR /app
 COPY packages/contracts packages/contracts
 COPY services/realtime/package.json services/realtime/bun.lock services/realtime/

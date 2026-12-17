@@ -16,6 +16,7 @@ Wants=network-online.target
 [Service]
 User=svaad
 WorkingDirectory=/opt/svaad/current/services/realtime
+Environment=HOST=0.0.0.0
 EnvironmentFile=/etc/svaad.env
 ExecStart=/home/svaad/.bun/bin/bun src/server.ts
 Restart=always

@@ -18,6 +18,7 @@ export function startServer(port = config.port, sessionDeps: () => SessionDeps =
   const app = restApi();
   const server = Bun.serve<WsData>({
     port,
+    hostname: config.host,
     idleTimeout: 120,
     async fetch(req, srv) {
       const url = new URL(req.url);
@@ -53,7 +54,7 @@ export function startServer(port = config.port, sessionDeps: () => SessionDeps =
       },
     },
   });
-  log("server_start", { port: server.port, stage: config.stage, model: config.turnModel, store: config.store });
+  log("server_start", { host: config.host, port: server.port, stage: config.stage, model: config.turnModel, store: config.store });
   return server;
 }
 
