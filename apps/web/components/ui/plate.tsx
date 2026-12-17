@@ -45,9 +45,16 @@ const looks: Record<string, Look> = {
   breakfast: { food: "#e9c46e", deep: "#c79a3c", fleck: "#4f7a32", vessel: "thali", garnish: "leaves" },
   fish: { food: "#c46a2a", deep: "#8e4416", fleck: "#4f7a32", vessel: "leaf", garnish: "lime" },
   egg: { food: "#f0c24a", deep: "#d29a1e", fleck: "#4f7a32", vessel: "tava", garnish: "leaves" },
+  haak: { food: "#3f6a2e", deep: "#284a1c", fleck: "#9a2a14", vessel: "katori", garnish: "chilli" },
+  solkadhi: { food: "#e7a3b4", deep: "#c97a8f", fleck: "#4f7a32", vessel: "glass", garnish: "leaves" },
+  gatte: { food: "#d9902e", deep: "#a8641a", fleck: "#f2d9a0", vessel: "katori", garnish: "leaves" },
 };
 
 const photoArt = new Set(["dal", "dosa", "achar", "kitchen", "leela"]);
+
+/* Rounded trig: engines differ in the last bits of cos/sin, which breaks hydration. */
+const cos = (x: number) => Math.round(Math.cos(x) * 1e4) / 1e4;
+const sin = (x: number) => Math.round(Math.sin(x) * 1e4) / 1e4;
 
 function seeded(key: string) {
   let s = [...key].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 5381);
@@ -61,7 +68,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
   const specks = Array.from({ length: 34 }, () => {
     const a = r() * Math.PI * 2;
     const d = Math.sqrt(r()) * 62;
-    return { x: 160 + Math.cos(a) * d, y: 160 + Math.sin(a) * d, s: 1.2 + r() * 2.4, o: 0.35 + r() * 0.5 };
+    return { x: 160 + cos(a) * d, y: 160 + sin(a) * d, s: 1.2 + r() * 2.4, o: 0.35 + r() * 0.5 };
   });
   const hatch = Array.from({ length: 22 }, (_, i) => i);
   const id = "p" + key;
@@ -116,7 +123,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
         hatch.map((i) => (
           <path
             key={i}
-            d={`M${160 + Math.cos((i / 22) * Math.PI * 2) * 104} ${160 + Math.sin((i / 22) * Math.PI * 2) * 104} L${160 + Math.cos((i / 22) * Math.PI * 2) * 122} ${160 + Math.sin((i / 22) * Math.PI * 2) * 122}`}
+            d={`M${160 + cos((i / 22) * Math.PI * 2) * 104} ${160 + sin((i / 22) * Math.PI * 2) * 104} L${160 + cos((i / 22) * Math.PI * 2) * 122} ${160 + sin((i / 22) * Math.PI * 2) * 122}`}
             stroke="rgb(40 30 10 / 0.18)"
             strokeWidth="1"
           />
@@ -149,8 +156,8 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
           {[0, 1, 2, 3, 4].map((i) => {
             const a = r() * Math.PI * 2;
             const d = 20 + r() * 34;
-            const x = 160 + Math.cos(a) * d;
-            const y = 160 + Math.sin(a) * d;
+            const x = 160 + cos(a) * d;
+            const y = 160 + sin(a) * d;
             return (
               <path
                 key={i}
@@ -165,7 +172,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
         <g transform="translate(206 112)">
           <circle r="18" fill="#c9d65a" stroke="#6b7a1e" strokeWidth="2" />
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <path key={i} d={`M0 0L${Math.cos((i * Math.PI) / 3) * 15} ${Math.sin((i * Math.PI) / 3) * 15}`} stroke="#e8eeb0" strokeWidth="1.5" />
+            <path key={i} d={`M0 0L${cos((i * Math.PI) / 3) * 15} ${sin((i * Math.PI) / 3) * 15}`} stroke="#e8eeb0" strokeWidth="1.5" />
           ))}
         </g>
       )}
@@ -174,7 +181,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
           {[0, 1, 2, 3, 4, 5].map((i) => {
             const a = r() * Math.PI * 2;
             const d = 10 + r() * 40;
-            return <ellipse key={i} cx={160 + Math.cos(a) * d} cy={160 + Math.sin(a) * d} rx="6" ry="3.5" transform={`rotate(${r() * 180} ${160 + Math.cos(a) * d} ${160 + Math.sin(a) * d})`} />;
+            return <ellipse key={i} cx={160 + cos(a) * d} cy={160 + sin(a) * d} rx="6" ry="3.5" transform={`rotate(${r() * 180} ${160 + cos(a) * d} ${160 + sin(a) * d})`} />;
           })}
         </g>
       )}
@@ -183,7 +190,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
           {Array.from({ length: 26 }, (_, i) => {
             const a = r() * Math.PI * 2;
             const d = Math.sqrt(r()) * 60;
-            return <circle key={i} cx={160 + Math.cos(a) * d} cy={160 + Math.sin(a) * d} r="1.8" />;
+            return <circle key={i} cx={160 + cos(a) * d} cy={160 + sin(a) * d} r="1.8" />;
           })}
         </g>
       )}

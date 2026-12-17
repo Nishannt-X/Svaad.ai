@@ -264,7 +264,8 @@ export function listen(
       onText(e.results[i][0].transcript, e.results[i].isFinal);
   };
   r.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+    // Permission, device and network failures will not fix themselves on restart.
+    if (["not-allowed", "service-not-allowed", "audio-capture", "network", "language-not-supported"].includes(e.error)) {
       stopped = true;
       onStop?.(e.error);
     }
