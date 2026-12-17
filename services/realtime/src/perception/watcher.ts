@@ -45,7 +45,7 @@ export async function observe(prev: Uint8Array | null, cur: Uint8Array, model = 
 }
 
 /** Runs the watcher over keyframes with bounded parallelism; order of results follows the input. */
-export async function watch(frames: { t: number; file: string }[], opts: WatchOptions = {}): Promise<TimelineEvent[]> {
+export async function watch(frames: { t: number; file?: string; ref?: string; bytes?: Uint8Array }[], opts: WatchOptions = {}): Promise<TimelineEvent[]> {
   const out: (TimelineEvent | null)[] = new Array(frames.length).fill(null);
   let next = 0;
   let done = 0;
@@ -53,12 +53,13 @@ export async function watch(frames: { t: number; file: string }[], opts: WatchOp
     while (next < frames.length) {
       const i = next++;
       const f = frames[i]!;
-      const cur = new Uint8Array(await Bun.file(f.file).arrayBuffer());
-      const prev = i > 0 ? new Uint8Array(await Bun.file(frames[i - 1]!.file).arrayBuffer()) : null;
+      const bytesOf = async (x: (typeof frames)[number]) => x.bytes ?? new Uint8Array(await Bun.file(x.file!).arrayBuffer());
+      const cur = await bytesOf(f);
+      const prev = i > 0 ? await bytesOf(frames[i - 1]!) : null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const obs = await observe(prev, cur, opts.model);
-          if (obs) out[i] = { kind: "seen", t: f.t, frame: f.file, obs };
+          if (obs) out[i] = { kind: "seen", t: f.t, frame: f.ref ?? f.file ?? "", obs };
           break;
         } catch (e) {
           if (attempt === 1) console.warn(JSON.stringify({ event: "watch_error", t: f.t, error: String(e).slice(0, 200) }));

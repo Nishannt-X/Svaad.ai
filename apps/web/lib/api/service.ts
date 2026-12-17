@@ -118,6 +118,7 @@ function fromRecipe(r: Recipe, listing?: Listing): Book {
     access: r.access,
     unlocked: true,
     remote: true,
+    review: r.review,
   };
 }
 

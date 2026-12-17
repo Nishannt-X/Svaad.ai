@@ -80,7 +80,7 @@ export const AUDITOR_PROMPT = `You are the auditor for Svaad's recipe pipeline. 
 Check:
 1. unsupported: a fact (ingredient, amount, step, heat, duration, cue) that nothing in the timeline supports, or that contradicts it.
 2. missing_cue: visual doneness cues that were SEEN (oil shimmering, seeds spluttering, onions golden, dal thick and creamy) but are not on the matching step. A cook's eye is the most valuable part of the recipe.
-3. wasted_doubt: a question for the cook that the timeline already answers.
+3. wasted_doubt: a doubt that the timeline already answers.
 4. missing_step: an action seen or heard that is not in the steps, or steps out of order.
 5. clash: heard and seen disagree and the report does not say so.
 Code checks (evidence times, seen amounts, provenance and identity rules) are given to you already; do not repeat them, but you may add to them.

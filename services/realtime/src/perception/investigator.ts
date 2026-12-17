@@ -4,16 +4,15 @@
  * what was seen, notices where they disagree or where something is uncertain,
  * and chooses moments to look at again (a sharper frame at that exact second,
  * with a specific question). Each fact it records names its provenance and
- * the times it came from. Whatever it cannot settle becomes a question for the
- * cook, because only she can answer it.
+ * the times it came from. Whatever it cannot settle is recorded as a doubt:
+ * questions only happen live, so nobody asks the cook afterwards.
  */
 import { Agent, BedrockModel, tool } from "@strands-agents/sdk";
-import { join } from "node:path";
 import { z } from "zod";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
 import type { Issue } from "./auditor";
-import { frameAt, keyframes } from "./media";
+import { videoFrames, type FrameSource } from "./frames";
 import { parseTime, ruleErrors } from "./rules";
 import { describe, fmtTime, sortTimeline, type TimelineEvent } from "./timeline";
 import { watch } from "./watcher";
@@ -68,20 +67,22 @@ How to work:
 3. If a fast stretch was sampled too thinly (a tadka, spices going in one after another, a colour change), call watch_closely on that window, times as m:ss (at most 40 s, up to 3 windows) to see it frame by frame.
    For the doubts that a picture could settle, call look_again with the exact moment (m:ss) and one precise question ("Is this whole black urad or green moong?", "How many spoons of butter are added?"). Choose moments carefully; each look costs time. Up to 12 looks.
 4. Decide. Rules for provenance (checked in code; a report that breaks them is rejected):
-   - "said": the cook stated a real amount (a number or a measure such as "एक कटोरी", "a pinch"); keep her words and cite the HEARD time. "To taste", "थोड़ा सा", "इतना" are NOT stated amounts.
+   - "said": the cook stated a real amount (a number or a measure such as "एक कटोरी", "a pinch"); keep their words and cite the HEARD time. "To taste", "थोड़ा सा", "इतना" are NOT stated amounts.
    - "seen": the amount is visible on camera (say "approx." and what was seen; cite the SEEN or LOOKED time).
-   - "estimated": only a vague amount exists ("taste ke according", "thoda sa", "itna"); keep her words, and if the camera showed an amount add it ("to taste; approx. 1 spoon seen") with that seen evidence.
+   - "estimated": only a vague amount exists ("taste ke according", "thoda sa", "itna"); keep their words, and if the camera showed an amount add it ("to taste; approx. 1 spoon seen") with that seen evidence.
    - "missing": nobody said it and it was not visible.
    Never invent an amount, a heat level or a duration. Cooking times and whistles count only when said or shown.
 5. Record every mismatch you found, its kind and how it was settled:
-   - kind "identity": speech and camera name different things (heard "उड़द", seen "moong"), or a heard name looks garbled or unlikely for the dish. Settle it ONLY by a look_again answer with confidence ≥ 0.75 (settled_by {how:"look", t: that look's time}) or by asking the cook (settled_by {how:"doubt"} plus a doubt at about the same time). Speech alone does not settle it.
+   - kind "identity": speech and camera name different things (heard "उड़द", seen "moong"), or a heard name looks garbled or unlikely for the dish. Settle it ONLY by a look_again answer with confidence ≥ 0.75 (settled_by {how:"look", t: that look's time}) or by recording it as a doubt (settled_by {how:"doubt"} plus a doubt at about the same time). Speech alone does not settle it.
    - kind "amount" or "other": settled by "speech", "context", "look" or "doubt".
-6. Whatever you still cannot settle becomes a doubt: a short polite question for the cook, in Hindi and English, with the time it is about. Never drop a doubt to make the report look finished; an honest question is better than a guess.
-7. Evidence times must be the exact times of the timeline events you rely on (the seconds shown in each line). Use visual cues that were SEEN (shimmering oil, spluttering seeds, golden garlic, thick dal) on the matching steps, with source "seen". Every cue has "hi" (natural Hindi) and "en" (simple English). Only ask the cook what the timeline cannot answer.
-8. Call submit_report with the full report. If it returns errors, fix every one and submit again. Steps in cooking order, each with the time it starts, the vessel, heat, duration, the sensory cues (her words or what was seen) and the best moment for a photo (photo_t). Bilingual text: "hi" natural Devanagari Hindi, "en" simple English.`;
+6. Whatever you still cannot settle becomes a doubt: what is uncertain, phrased as a short question in Hindi and English, with the time it is about. The session is over and nobody will ask the cook, so a doubt simply marks the fact as uncertain in the recipe. Never drop a doubt to make the report look finished; honest uncertainty is better than a guess.
+7. Evidence times must be the exact times of the timeline events you rely on (the seconds shown in each line). Use visual cues that were SEEN (shimmering oil, spluttering seeds, golden garlic, thick dal) on the matching steps, with source "seen". Every cue has "hi" (natural Hindi) and "en" (simple English). Record a doubt only for what the timeline cannot answer.
+8. Call submit_report with the full report. If it returns errors, fix every one and submit again. Steps in cooking order, each with the time it starts, the vessel, heat, duration, the sensory cues (the cook's words or what was seen) and the best moment for a photo (photo_t). Bilingual text: "hi" natural Devanagari Hindi, "en" simple English.`;
 
 export interface InvestigateInput {
-  video: string;
+  /** A recorded video; or give `frames` for a live session's saved frames. */
+  video?: string;
+  frames?: FrameSource;
   timeline: TimelineEvent[];
   outDir: string;
   model?: string;
@@ -116,6 +117,8 @@ export async function investigate(input: InvestigateInput): Promise<InvestigateR
   const timeline = [...input.timeline];
   const end = timeline.at(-1)?.t ?? 0;
   const closeWatches: InvestigateResult["closeWatches"] = [];
+  if (!input.frames && !input.video) throw new Error("investigate needs a video or saved frames");
+  const pictures = input.frames ?? videoFrames(input.video!, input.outDir);
 
   const watchClosely = tool({
     name: "watch_closely",
@@ -135,8 +138,8 @@ export async function investigate(input: InvestigateInput): Promise<InvestigateR
       }
       if (z2 <= a) return `"to" (${to}) must be after "from" (${from}). Use m:ss.`;
       const b = Math.min(end, a + 40, Math.max(z2, a + 4));
-      const dir = join(input.outDir, "frames", `close_r${round}_${a.toFixed(0)}-${b.toFixed(0)}`);
-      const frames = (await keyframes(input.video, dir, { start: a, end: b, threshold: 0.02, maxGapSec: 1, width: 640 })).filter((f) => f.t >= a && f.t <= b);
+      const frames = await pictures.between(a, b, `close_r${round}`);
+      if (!frames.length) return `No saved pictures between ${fmtTime(a)} and ${fmtTime(b)}. Decide from the timeline, or record a doubt.`;
       const seen = await watch(frames, { concurrency: 6 });
       closeWatches.push({ from: a, to: b, frames: seen.length });
       timeline.push(...seen);
@@ -153,21 +156,24 @@ export async function investigate(input: InvestigateInput): Promise<InvestigateR
       question: z.string().describe("One precise question about what is visible"),
     }),
     callback: async ({ at: when, question }) => {
-      if (lookCount >= maxLooks) return `Look limit reached (${maxLooks}). Decide with what you have; ask the cook what is still unclear.`;
+      if (lookCount >= maxLooks) return `Look limit reached (${maxLooks}). Decide with what you have; record a doubt for what is still unclear.`;
       let t: number;
       try {
         t = parseTime(when);
       } catch (e) {
         return String(e);
       }
-      const at = Math.max(0, Math.min(t, end));
+      const wanted = Math.max(0, Math.min(t, end));
       const n = ++lookCount;
-      const file = await frameAt(input.video, at, join(input.outDir, "frames", `look_r${round}_${String(n).padStart(2, "0")}_${at.toFixed(1)}s.jpg`));
+      const frame = await pictures.at(wanted, `look_r${round}_${String(n).padStart(2, "0")}`);
+      if (!frame) return `No picture was kept near ${fmtTime(wanted)}. Decide from the timeline, or record a doubt.`;
+      const at = frame.t;
+      const file = frame.ref;
       const res = await streamJson({
         modelId: config.visionModel,
         system: "You are a careful witness looking at one frame of an Indian home-cooking video. Answer the question from what is visible only. If it cannot be told from the image, say so. Reply as JSON: {\"answer\": string, \"confidence\": number}",
         user: question,
-        images: [new Uint8Array(await Bun.file(file).arrayBuffer())],
+        images: [frame.bytes],
         maxTokens: 300,
         temperature: 0.1,
         timeoutMs: 45000,
@@ -204,7 +210,7 @@ export async function investigate(input: InvestigateInput): Promise<InvestigateR
     printer: false,
   });
 
-  const base = `TIMELINE (${timeline.length} events, ${fmtTime(end)} long):\n${sortTimeline(timeline).map(describe).join("\n")}`;
+  const base = `${pictures.note}\n\nTIMELINE (${timeline.length} events, ${fmtTime(end)} long):\n${sortTimeline(timeline).map(describe).join("\n")}`;
   const prompt = input.previous
     ? `${base}\n\nYOUR PREVIOUS REPORT:\n${JSON.stringify(input.previous)}\n\nTHE AUDITOR FOUND THESE PROBLEMS (fix every one; look again or watch closely where needed):\n${(input.issues ?? []).map((i, n) => `${n + 1}. [${i.kind}] ${i.where}: ${i.problem} FIX: ${i.fix}`).join("\n")}\n\nSubmit the corrected full report with submit_report.`
     : `${base}\n\nInvestigate, watch closely and look again where it matters, then call submit_report.`;

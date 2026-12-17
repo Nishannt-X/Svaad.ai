@@ -57,6 +57,24 @@ export type Visibility = z.infer<typeof Visibility>;
 
 export const BookStatus = z.enum(["none", "pending", "ready", "failed"]);
 
+/**
+ * Svaad's review of a finished session: agents re-read everything heard and
+ * seen, check it, and fix the recipe from that evidence. Nobody is asked
+ * anything afterwards; questions only happen live.
+ */
+export const Review = z.object({
+  status: z.enum(["running", "done", "failed"]),
+  sessionId: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable().default(null),
+  /** What it changed, in plain words ("Added hing, heard at 4:12"). */
+  fixes: z.array(z.string()).default([]),
+  rounds: z.number().int().default(0),
+  /** Whether the auditor passed the final report. */
+  passed: z.boolean().nullable().default(null),
+});
+export type Review = z.infer<typeof Review>;
+
 export const RecipeSummary = z.object({
   recipeId: z.string(),
   ownerId: z.string(),
@@ -87,6 +105,8 @@ export const Recipe = z.object({
   listingId: z.string().nullable(),
   bookStatus: BookStatus,
   bookUrl: z.string().nullable(),
+  /** The latest review, shown to the owner only. */
+  review: Review.nullable().default(null),
   /** "owner" | "buyer" | "viewer" */
   access: z.enum(["owner", "buyer", "viewer"]),
   createdAt: z.string(),

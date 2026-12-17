@@ -26,6 +26,8 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as secrets from "aws-cdk-lib/aws-secretsmanager";
 import * as sqs from "aws-cdk-lib/aws-sqs";
+import * as sfn from "aws-cdk-lib/aws-stepfunctions";
+import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import type { Construct } from "constructs";
 import { join } from "node:path";
 
@@ -120,6 +122,10 @@ export class SvaadStack extends cdk.Stack {
     const cluster = new ecs.Cluster(this, "Cluster", { vpc, clusterName: prefix, containerInsightsV2: ecs.ContainerInsights.DISABLED /* cost: custom metrics */ });
     const logGroup = new logs.LogGroup(this, "ServiceLogs", { logGroupName: `/svaad/${props.stage}/realtime`, retention: logs.RetentionDays.ONE_MONTH, removalPolicy: removal });
 
+    const realtimeImage = ecs.ContainerImage.fromAsset(REPO_ROOT, { file: "services/realtime/Dockerfile", platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64, exclude: ["apps", "**/node_modules", "infra/cdk.out", ".git"] });
+    const reviewMachineName = `${prefix}-review`;
+    const reviewMachineArn = `arn:aws:states:${this.region}:${this.account}:stateMachine:${reviewMachineName}`;
+
     const service = new ecsPatterns.ApplicationLoadBalancedFargateService(this, "Realtime", {
       cluster,
       serviceName: `${prefix}-realtime`,
@@ -133,7 +139,7 @@ export class SvaadStack extends cdk.Stack {
       taskSubnets: { subnetType: ec2.SubnetType.PUBLIC },
       runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.ARM64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
       taskImageOptions: {
-        image: ecs.ContainerImage.fromAsset(REPO_ROOT, { file: "services/realtime/Dockerfile", platform: cdk.aws_ecr_assets.Platform.LINUX_ARM64, exclude: ["apps", "**/node_modules", "infra/cdk.out", ".git"] }),
+        image: realtimeImage,
         containerPort: 8787,
         logDriver: ecs.LogDrivers.awsLogs({ streamPrefix: "realtime", logGroup }),
         environment: {
@@ -151,6 +157,7 @@ export class SvaadStack extends cdk.Stack {
           VISION_MODEL: props.visionModel,
           EMIT_METRICS: "true",
           METRICS_NAMESPACE: "Svaad",
+          REVIEW_STATE_MACHINE_ARN: reviewMachineArn,
         },
         secrets: {
           GNANI_API_KEY: ecs.Secret.fromSecretsManager(providerSecret, "GNANI_API_KEY"),
@@ -173,6 +180,91 @@ export class SvaadStack extends cdk.Stack {
     for (const t of tables) t.grantReadWriteData(task);
     media.grantReadWrite(task);
     bookQueue.grantSendMessages(task);
+    task.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["states:StartExecution"], resources: [reviewMachineArn] }));
+
+    // ------------------------------------------------------------ after-session review: Step Functions + Fargate tasks
+    // After each live session, the investigator and auditor look over the saved
+    // timeline and frames again (never the recording) and propose fixes. Each
+    // stage is a Fargate task from the realtime image, so a long session is not
+    // bound by Lambda's 15 minutes. The state machine owns the loop:
+    //   Round → (passed or out of rounds?) → Apply; any failure → mark the review failed.
+    const reviewTask = new ecs.FargateTaskDefinition(this, "ReviewTask", {
+      cpu: 512,
+      memoryLimitMiB: 1024,
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.ARM64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+    });
+    const reviewContainer = reviewTask.addContainer("review", {
+      image: realtimeImage,
+      logging: ecs.LogDrivers.awsLogs({ streamPrefix: "review", logGroup }),
+      environment: {
+        STAGE: props.stage,
+        AWS_REGION: this.region,
+        STORE: "dynamo",
+        TABLE_PREFIX: prefix,
+        MEDIA_BUCKET: media.bucketName,
+        SCRIBE_MODEL: props.scribeModel,
+        VISION_MODEL: props.visionModel,
+      },
+    });
+    const reviewRole = reviewTask.taskRole;
+    reviewRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:Converse", "bedrock:ConverseStream"], resources: ["arn:aws:bedrock:*::foundation-model/*", `arn:aws:bedrock:*:${this.account}:inference-profile/*`] }));
+    recipes.grantReadWriteData(reviewRole);
+    media.grantReadWrite(reviewRole);
+    reviewRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["states:SendTaskSuccess", "states:SendTaskFailure", "states:SendTaskHeartbeat"], resources: [reviewMachineArn] }));
+
+    const stage = (name: string, command: "round" | "apply", timeout: cdk.Duration, resultPath: string) =>
+      new tasks.EcsRunTask(this, name, {
+        integrationPattern: sfn.IntegrationPattern.WAIT_FOR_TASK_TOKEN,
+        cluster,
+        taskDefinition: reviewTask,
+        launchTarget: new tasks.EcsFargateLaunchTarget({ platformVersion: ecs.FargatePlatformVersion.LATEST }),
+        assignPublicIp: true,
+        subnets: { subnetType: ec2.SubnetType.PUBLIC },
+        containerOverrides: [
+          {
+            containerDefinition: reviewContainer,
+            command: ["bun", "src/review/task.ts", command],
+            environment: [
+              { name: "TASK_TOKEN", value: sfn.JsonPath.taskToken },
+              { name: "REVIEW_STATE", value: sfn.JsonPath.jsonToString(sfn.JsonPath.objectAt("$")) },
+            ],
+          },
+        ],
+        // The task beats every minute while it works; a silent task is gone.
+        heartbeatTimeout: sfn.Timeout.duration(cdk.Duration.minutes(5)),
+        taskTimeout: sfn.Timeout.duration(timeout),
+        resultPath,
+      }).addRetry({ errors: ["States.HeartbeatTimeout", "ECS.AmazonECSException", "ECS.ServerException"], maxAttempts: 1, interval: cdk.Duration.seconds(20) });
+
+    const markFailed = new tasks.DynamoUpdateItem(this, "MarkReviewFailed", {
+      table: recipes,
+      key: { recipeId: tasks.DynamoAttributeValue.fromString(sfn.JsonPath.stringAt("$.recipeId")) },
+      updateExpression: "SET review.#s = :failed, review.finishedAt = :at",
+      // Only this session's review; a newer one may have started.
+      conditionExpression: "review.sessionId = :sid",
+      expressionAttributeNames: { "#s": "status" },
+      expressionAttributeValues: {
+        ":failed": tasks.DynamoAttributeValue.fromString("failed"),
+        ":at": tasks.DynamoAttributeValue.fromString(sfn.JsonPath.stateEnteredTime),
+        ":sid": tasks.DynamoAttributeValue.fromString(sfn.JsonPath.stringAt("$.sessionId")),
+      },
+      resultPath: sfn.JsonPath.DISCARD,
+    }).next(new sfn.Fail(this, "ReviewFailed"));
+
+    const round = stage("Round", "round", cdk.Duration.minutes(30), "$");
+    const apply = stage("Apply", "apply", cdk.Duration.minutes(5), "$.applied");
+    round.addCatch(markFailed, { resultPath: "$.error" });
+    apply.addCatch(markFailed, { resultPath: "$.error" });
+    const reviewLogs = new logs.LogGroup(this, "ReviewLogs", { logGroupName: `/svaad/${props.stage}/review-machine`, retention: logs.RetentionDays.ONE_MONTH, removalPolicy: removal });
+    const reviewMachine = new sfn.StateMachine(this, "ReviewMachine", {
+      stateMachineName: reviewMachineName,
+      definitionBody: sfn.DefinitionBody.fromChainable(
+        round.next(new sfn.Choice(this, "Done?").when(sfn.Condition.booleanEquals("$.done", true), apply).otherwise(round)),
+      ),
+      timeout: cdk.Duration.hours(2),
+      logs: { destination: reviewLogs, level: sfn.LogLevel.ERROR },
+    });
+    new cdk.CfnOutput(this, "ReviewMachineArn", { value: reviewMachine.stateMachineArn });
 
     // ------------------------------------------------------------ web app: Next.js on Fargate, same ALB and domain
     // One origin for pages and API: no CORS, and the build needs no URL (NEXT_PUBLIC_SVAAD_API_URL=self).

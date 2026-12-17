@@ -1,4 +1,4 @@
-import type { Bilingual, Listing, Purchase, RecipeLedger, UserProfile, Visibility } from "@svaad/contracts";
+import type { Bilingual, Listing, Purchase, RecipeLedger, Review, UserProfile, Visibility } from "@svaad/contracts";
 
 export interface RecipeRecord {
   recipeId: string;
@@ -10,6 +10,8 @@ export interface RecipeRecord {
   bookKey: string | null;
   bookError: string | null;
   bookGeneratedAt: string | null;
+  /** The latest after-session review, if any. */
+  review?: Review | null;
   createdAt: string;
   updatedAt: string;
 }

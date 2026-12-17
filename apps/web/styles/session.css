@@ -1355,6 +1355,50 @@
 .rv-card h2 {
   margin: 0 0 12px;
 }
+.rv-look {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-turmeric-wash);
+  border: 1px solid var(--color-rule);
+}
+.rv-look > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 3px;
+  color: var(--color-turmeric);
+}
+.rv-look h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+}
+.rv-look p,
+.rv-look ul {
+  margin: 0;
+  color: var(--color-ink-2);
+  font-size: 0.92rem;
+}
+.rv-look ul {
+  padding-left: 18px;
+  display: grid;
+  gap: 2px;
+}
+.rv-look-spin {
+  animation: rv-look-pulse 1.6s ease-in-out infinite;
+}
+@keyframes rv-look-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv-look-spin {
+    animation: none;
+  }
+}
 .rv-missing {
   padding: 16px;
   border: 1.5px dashed rgb(168 58 34 / 0.5);

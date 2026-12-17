@@ -8,6 +8,7 @@ import type {
   Bilingual,
   Provenance,
   RecipeLedger,
+  Review,
   Visibility,
 } from "@svaad/contracts";
 export { honestProvenance } from "@svaad/contracts";
@@ -73,6 +74,8 @@ export interface Book {
   unlocked: boolean;
   /** From the realtime service, not the sample archive. */
   remote?: boolean;
+  /** Svaad's look back over the last session (owner only). */
+  review?: Review | null;
   /** Sample archive entry (fictional). */
   sample?: boolean;
 }

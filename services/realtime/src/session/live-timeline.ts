@@ -119,7 +119,7 @@ export class LiveTimeline {
   async save(final = false) {
     if (!final && this.events.length === this.savedCount) return;
     this.savedCount = this.events.length;
-    const body = JSON.stringify({ recipeId: this.o.recipeId, sessionId: this.o.sessionId, final, events: this.sorted(), frames: this.frames });
+    const body = JSON.stringify({ recipeId: this.o.recipeId, sessionId: this.o.sessionId, startedAt: new Date(this.started).toISOString(), final, events: this.sorted(), frames: this.frames });
     await this.o.media.put(`${this.prefix}/timeline.json`, new TextEncoder().encode(body), "application/json");
   }
 }

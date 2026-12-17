@@ -7,8 +7,8 @@ import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Mic, RotateCcw, Square } from "lucide-react";
-import type { RecipeLedger } from "@svaad/contracts";
+import { Mic, RotateCcw, Sparkles, Square } from "lucide-react";
+import type { RecipeLedger, Review as ReviewInfo } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { canListen, listen } from "@/lib/session/media";
@@ -16,17 +16,68 @@ import type { Book } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
 import { Khata } from "./khata";
 
+/** What Svaad's second look at the session found and fixed. */
+function LookBack({ look }: { look: ReviewInfo }) {
+  const { t } = useApp();
+  if (look.status === "failed") return null;
+  if (look.status === "running")
+    return (
+      <section className="rv-look" role="status">
+        <Sparkles aria-hidden className="rv-look-spin" />
+        <div>
+          <h2 className="display">{t("Svaad is reviewing your session…", "Svaad आपका सत्र दोबारा देख रहा है…")}</h2>
+          <p>{t("It is listening and looking again for anything it missed. You can keep checking meanwhile.", "जो छूट गया हो, उसे फिर से सुनकर और देखकर ढूँढ रहा है। तब तक आप जाँचती रहिए।")}</p>
+        </div>
+      </section>
+    );
+  return (
+    <section className="rv-look done">
+      <Sparkles aria-hidden />
+      <div>
+        <h2 className="display">
+          {look.fixes.length
+            ? t(`Svaad's second look: ${look.fixes.length} fix${look.fixes.length > 1 ? "es" : ""}`, `Svaad की दूसरी नज़र: ${look.fixes.length} सुधार`)
+            : t("Svaad looked again: nothing to fix", "Svaad ने दोबारा देखा: कुछ सुधारना नहीं")}
+        </h2>
+        {look.fixes.length > 0 && (
+          <ul>
+            {look.fixes.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function Review({ id }: { id: string }) {
   const { t, b, user } = useApp();
   const router = useRouter();
   const book = useLoad(() => client.book(id), [id, user?.id]);
   const [ledger, setLedger] = useState<RecipeLedger | null>(null);
   const [busy, setBusy] = useState(false);
+  const [look, setLook] = useState<ReviewInfo | null>(null);
 
   useEffect(() => {
+    if (!book.data) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (book.data) setLedger(book.data.ledger);
+    setLedger(book.data.ledger);
+    setLook(book.data.review ?? null);
   }, [book.data]);
+
+  // While Svaad looks over the session again, check back for its fixes.
+  const running = look?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(async () => {
+      const fresh = await client.book(id).catch(() => null);
+      if (!fresh || fresh.review?.status === "running") return;
+      setLook(fresh.review ?? null);
+      setLedger(fresh.ledger);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [running, id]);
 
   useEffect(() => {
     if (book.data && book.data.access !== "owner") router.replace(`/book/${id}`);
@@ -119,6 +170,7 @@ export function Review({ id }: { id: string }) {
 
       <div className="rv-grid">
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          {look && <LookBack look={look} />}
           {(missing.length > 0 || openQs.length > 0) && (
             <section className="rv-missing" aria-label={t("Still missing", "अभी बाकी")}>
               <h2 className="display">{t("Still missing", "अभी बाकी")}</h2>

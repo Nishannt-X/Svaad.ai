@@ -32,6 +32,7 @@ import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
 import { GuideBrain } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
 import { config } from "../config";
+import { startReview } from "../review/start";
 import { getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { warmBedrock } from "../llm/bedrock";
 import { log, metric } from "../metrics";
@@ -369,7 +370,16 @@ export class Session {
     if (this.timeline) {
       // Let the last watched frame finish (bounded), then store the final timeline.
       await Promise.race([this.timeline.settled(), new Promise((r) => setTimeout(r, 15000))]);
-      await this.timeline.save(true).catch((e) => log("timeline_save_failed", { session: this.id, error: String(e) }));
+      const saved = await this.timeline
+        .save(true)
+        .then(() => true)
+        .catch((e) => (log("timeline_save_failed", { session: this.id, error: String(e) }), false));
+      // Look over the whole session again, after the call, and fix what the live pass missed.
+      if (saved && this.recipe) {
+        await startReview({ recipeId: this.recipe.recipeId, sessionId: this.id, durationSec: this.timeline.at() }).catch((e) =>
+          log("review_start_failed", { session: this.id, error: String(e) }),
+        );
+      }
     }
     if (notify && this.recipe) {
       const { media } = getApp();

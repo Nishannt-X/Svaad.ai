@@ -40,6 +40,17 @@ export const config = {
   speechHoldMs: Number(env("SPEECH_HOLD_MS", "1800")),
   sarvamApiKey: env("SARVAM_API_KEY", ""),
 
+  /**
+   * The after-session review (investigator ⇄ auditor). "inline" runs it in this
+   * process (local dev); with REVIEW_STATE_MACHINE_ARN set it runs on AWS Step
+   * Functions instead; "off" disables it.
+   */
+  reviewMode: env("REVIEW_MODE", "inline") as "inline" | "off",
+  reviewStateMachineArn: env("REVIEW_STATE_MACHINE_ARN", ""),
+  /** Sessions shorter than this have too little to review. */
+  reviewMinSec: Number(env("REVIEW_MIN_SEC", "120")),
+  reviewMaxRounds: Number(env("REVIEW_MAX_ROUNDS", "3")),
+
   metricsNamespace: env("METRICS_NAMESPACE", "Svaad"),
   emitMetrics: env("EMIT_METRICS", "false") === "true",
 };

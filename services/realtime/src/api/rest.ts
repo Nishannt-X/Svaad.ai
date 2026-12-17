@@ -118,6 +118,8 @@ async function toRecipe(r: RecipeRecord, access: "owner" | "buyer" | "viewer"): 
     bookStatus: r.bookStatus,
     bookUrl: r.bookStatus === "ready" && r.bookKey ? await media.getUrl(r.bookKey) : null,
     access,
+    // Only the cook sees the after-session review.
+    review: access === "owner" ? (r.review ?? null) : null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
