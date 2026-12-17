@@ -71,7 +71,7 @@ export async function applyReview(state: ReviewState, d: StageDeps): Promise<{ f
   const now = new Date().toISOString();
   let fixes: string[] = [];
   if (work.report) {
-    const merged = mergeReview(rec.ledger, work.report, { edited: rec.ledger.version !== state.baseVersion, photoKeyAt, now });
+    const merged = mergeReview(rec.ledger, work.report, { edited: rec.ledger.version !== state.baseVersion, photoKeyAt, now, sessionId: state.sessionId });
     fixes = merged.fixes;
     if (fixes.length) {
       rec.ledger = merged.ledger;

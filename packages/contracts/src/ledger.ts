@@ -26,6 +26,26 @@ export type Bilingual = z.infer<typeof Bilingual>;
 export const Provenance = z.enum(["said", "seen", "estimated", "missing"]);
 export type Provenance = z.infer<typeof Provenance>;
 
+/**
+ * Where a value came from: the cook's own words at a moment of a session, or
+ * the camera picture it was seen in. Shown when someone taps the value.
+ */
+export const Evidence = z.object({
+  sessionId: z.string().nullable().default(null),
+  /** Seconds into that session. */
+  t: z.number().nullable().default(null),
+  /** What the cook said, verbatim from speech recognition. */
+  words: z.string().default(""),
+  /** The camera picture it was seen in (storage key), when there is one. */
+  frameKey: z.string().nullable().default(null),
+  /** Short-lived URL for that picture. */
+  frameUrl: z.string().nullish(),
+  /** live = during the call; review = Svaad's second look after it; cook = the cook's own edit. */
+  via: z.enum(["live", "review", "cook"]).default("live"),
+  at: z.string(),
+});
+export type Evidence = z.infer<typeof Evidence>;
+
 export const Quantity = z.object({
   /** Numeric amount when one exists (0.5 for "aadha"). */
   amount: z.number().nullable().default(null),
@@ -36,6 +56,7 @@ export const Quantity = z.object({
   provenance: Provenance,
   /** Free note, e.g. "as per taste", "seen on camera: about 2 tbsp". */
   note: z.string().nullable().default(null),
+  evidence: Evidence.nullish(),
 });
 export type Quantity = z.infer<typeof Quantity>;
 
@@ -99,6 +120,8 @@ export const Step = z.object({
   cueAt: z.string().nullable().default(null),
   /** Seconds between the two, measured by the clock, never guessed. Separate from what the cook said. */
   timedSec: z.number().nullable().default(null),
+  /** Where the step's details came from (the latest change). */
+  evidence: Evidence.nullish(),
 });
 export type Step = z.infer<typeof Step>;
 

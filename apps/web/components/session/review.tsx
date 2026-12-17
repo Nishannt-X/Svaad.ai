@@ -129,7 +129,7 @@ export function Review({ id }: { id: string }) {
     const i = next.ingredients.find((x) => x.id === ingredientId);
     if (!i) return;
     // Her words, marked as said. No number is guessed from them.
-    i.quantity = { ...i.quantity, text, provenance: "said" };
+    i.quantity = { ...i.quantity, text, provenance: "said", evidence: { sessionId: null, t: null, words: text, frameKey: null, via: "cook", at: new Date().toISOString() } };
     for (const q of next.openQuestions) if (q.refId === ingredientId) q.status = "answered";
     await persist(next);
   };

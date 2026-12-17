@@ -102,8 +102,16 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
 
   const state = (s: ServerMessageOf<"agent.state">["state"]) => emit({ type: "agent.state", state: s });
 
+  // What the cook said last and when, so values can show where they came from.
+  const began = Date.now();
+  let heard = { words: "", t: 0 };
+  const proof = () => ({ sessionId: "demo", t: heard.t, words: heard.words, frameKey: null, via: "live" as const, at: now() });
+  /** A chip for the "thinking" strip. */
+  const note = (kind: ServerMessageOf<"agent.note">["kind"], en: string, hi: string) => emit({ type: "agent.note", id: uid(), kind, text: { en, hi } });
+
   /** The cook speaks: partial captions word by word, then the final. */
   const cook = async (text: string, gloss?: string) => {
+    heard = { words: text, t: Math.round((Date.now() - began) / 1000) };
     const utteranceId = uid();
     if (gloss) glosses.set(utteranceId, gloss);
     state("listening");
@@ -177,7 +185,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     const next: Ingredient = {
       id: key,
       name: { en, hi },
-      quantity: { amount, unit, text: words, provenance, note: null },
+      quantity: { amount, unit, text: words, provenance, note: null, evidence: provenance === "missing" ? null : proof() },
       prep: prep ? { en: prep[0], hi: prep[1] } : null,
       optional: false,
     };
@@ -208,6 +216,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
       startedAt: null,
       cueAt: null,
       timedSec: null,
+      evidence: proof(),
       ...extra,
     };
     ledger.steps.push(s);
@@ -309,6 +318,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
       heat: "medium",
     });
     update(["Added oil · cook's estimate", "Added cumin · ½ tsp", "Step 1"]);
+    note("estimate", "Kept as an estimate: “थोड़ा सा” (Oil)", "अंदाज़ा माना: “थोड़ा सा” (तेल)");
     state("listening");
     await wait(900);
     await cook(
@@ -319,6 +329,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     ing("onion", "Onion", "प्याज़", "एक", "said", 1, "piece", ["finely chopped", "बारीक कटा"]);
     const s2 = step("s2", "Add the chopped onion and fry it.", "कटा प्याज़ डालकर भूनें।", { ingredientIds: ["onion"], heat: "medium" });
     update(["Added onion · 1, finely chopped", "Step 2"]);
+    note("clock", "Clock started: Fry the onion", "घड़ी शुरू: प्याज़ भूनना");
     await wait(500);
 
     // The look that matters: Svaad asks once to see the onion colour.
@@ -334,6 +345,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
       s2.sensoryCues.push({ en: "Onions golden brown, edges a little darker", hi: "प्याज़ सुनहरा भूरा, किनारे थोड़े गहरे" });
       savePhoto(jpeg, s2, "Onions at the right colour", "सही रंग पर प्याज़");
       update(["Seen on camera: golden brown onions", "Photo added to step 2"]);
+      note("clip", "Picture kept: golden brown onions (step 2)", "फ़ोटो रखी: सुनहरा प्याज़ (चरण 2)");
       await svaad(
         "सुनहरा भूरा, बिल्कुल सही। ये फ़ोटो किताब में लगा दूँगा।",
         "Golden brown, just right. I'll put this photo in the book.",
@@ -371,6 +383,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     ing("water", "Water", "पानी", "इतना", "missing");
     ask("q-water", "water", "How much water?", "कितना पानी?");
     update(["Water · amount missing"]);
+    note("asked", "Remembering the question: how much: Water", "सवाल याद रखा: पानी कितना");
     asked("q-water");
     await svaad("इतना मतलब कितना? एक कप, दो कप?", "'This much' meaning how much? One cup, two cups?", "ask", 600);
     await wait(300);
@@ -380,6 +393,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     const s4 = step("s4", "Pour in the water and bring it to a boil.", "पानी डालकर उबाल आने दें।", { ingredientIds: ["water"], heat: "high" });
     s4.sensoryCues.push({ en: "Water at a rolling boil", hi: "पानी में तेज़ उबाल" });
     update(["Water · 1½ cups", "Step 4"]);
+    note("filled", "Filled a gap: Water, डेढ़ कप", "खाली जगह भरी: पानी, डेढ़ कप");
     await wait(700);
     await cook(
       "उबाल आए तो मैगी तोड़ के डालो, और मसाला।",
@@ -398,6 +412,7 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     ing("tastemaker", "Maggi masala", "मैगी मसाला", "दोनों पैकेट", "said", 2, "sachet");
     answered("q-masala");
     update(["Maggi masala · 2 sachets"]);
+    note("filled", "Filled a gap: Maggi masala, दोनों पैकेट", "खाली जगह भरी: मैगी मसाला, दोनों पैकेट");
     await wait(500);
     await cook("बस दो मिनट पकने दो।", "Just let it cook for two minutes.");
     Object.assign(s5, { durationSec: 120, durationText: "दो मिनट", durationProvenance: "said" as const });

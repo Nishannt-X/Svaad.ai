@@ -90,7 +90,15 @@ export async function withPhotoUrls(media: MediaStore, ledger: RecipeLedger): Pr
     p.url = await media.getUrl(p.key).catch(() => null);
     if (p.clipKey) p.clipUrl = await media.getUrl(p.clipKey).catch(() => null);
   };
-  await Promise.all(l.steps.flatMap((s) => s.photos.map(sign)));
+  // Pictures that values were seen in, for "where did this come from?".
+  const signEvidence = async (e: { frameKey: string | null; frameUrl?: string | null } | null | undefined) => {
+    if (e?.frameKey) e.frameUrl = await media.getUrl(e.frameKey).catch(() => null);
+  };
+  await Promise.all([
+    ...l.steps.flatMap((s) => s.photos.map(sign)),
+    ...l.ingredients.map((i) => signEvidence(i.quantity.evidence)),
+    ...l.steps.map((s) => signEvidence(s.evidence)),
+  ]);
   return l;
 }
 

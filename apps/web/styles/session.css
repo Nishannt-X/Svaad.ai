@@ -400,6 +400,66 @@
     transform: translateY(-8px);
   }
 }
+/* Svaad's reasoning, as it happens. */
+.live-thinking {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 68px);
+  left: 12px;
+  max-width: min(62%, 420px);
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  z-index: 2;
+}
+.think-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgb(14 18 15 / 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgb(255 255 255 / 0.1);
+  color: rgb(255 255 255 / 0.92);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  animation: think 14s var(--ease-out) forwards;
+}
+.think-chip svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-turmeric);
+}
+.think-chip.answered svg,
+.think-chip.filled svg {
+  color: var(--color-leaf-2, #8fc59a);
+}
+.think-chip.estimate svg,
+.think-chip.reminder svg {
+  color: var(--color-brass);
+}
+@keyframes think {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  4%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .think-chip {
+    animation: none;
+  }
+}
 .live-presence {
   position: absolute;
   left: 12px;
@@ -811,8 +871,8 @@
   left: 12px;
   right: 12px;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 6px;
   pointer-events: none;
 }
@@ -852,7 +912,8 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 20px);
-  background: rgb(10 14 11 / 0.92);
+  /* Solid: the busy live screen must not show through the camera card. */
+  background: rgb(10 14 11);
   animation: ask-in 420ms var(--ease-out);
 }
 .ask-view {
@@ -1249,6 +1310,7 @@
 }
 .khata-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
@@ -1271,6 +1333,16 @@
   font-size: 0.85rem;
 }
 .khata-qty {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  max-width: 60%;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -1356,6 +1428,77 @@
   display: flex;
   gap: 8px;
   margin-top: 8px;
+}
+.khata-qty:hover,
+.khata-qty[aria-expanded="true"],
+.khata-step-text:hover,
+.khata-step-text[aria-expanded="true"] {
+  background: var(--color-turmeric-wash);
+}
+.khata-step-text {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* Where a value came from. */
+.why {
+  flex-basis: 100%;
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-turmeric);
+  border-radius: 0 8px 8px 0;
+  background: var(--color-turmeric-wash);
+  font-size: 0.88rem;
+  animation: ask-in 240ms var(--ease-out);
+}
+.why p {
+  margin: 0;
+}
+.why-how {
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+.why-words {
+  quotes: "“" "”";
+  font-family: var(--font-hindi);
+  color: var(--color-ink);
+}
+.why-note {
+  color: var(--color-ink-3);
+}
+.why-frame {
+  width: 140px;
+  height: 105px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.khata-clip {
+  position: relative;
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+.khata-clip-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
 }
 .khata-photo {
   width: 96px;

@@ -191,6 +191,18 @@ export const AgentState = z.object({
   state: AgentStateValue,
 });
 
+/**
+ * What Svaad just noticed or decided, shown as a small chip during the call:
+ * a question it is holding on to, a late answer it matched, a step clock, a
+ * clip it kept, a tidy-up, a quiet-moment question.
+ */
+export const AgentNote = z.object({
+  type: z.literal("agent.note"),
+  id: z.string(),
+  kind: z.enum(["asked", "answered", "reminder", "quiet", "clock", "clip", "tidy", "estimate", "filled", "check", "memory"]),
+  text: Bilingual,
+});
+
 export const AgentSay = z.object({
   type: z.literal("agent.say"),
   utteranceId: z.string(),
@@ -308,6 +320,7 @@ export const Pong = z.object({ type: z.literal("pong"), t: z.number().optional()
 
 export const ServerMessage = z.discriminatedUnion("type", [
   SessionReady,
+  AgentNote,
   SttPartial,
   SttFinal,
   AgentState,

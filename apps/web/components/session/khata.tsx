@@ -3,8 +3,9 @@
  * The recipe khata: the ledger as a cream notebook page that fills in while
  * she talks. Rows ink in as they arrive; each quantity carries its stamp.
  */
-import type { AgentStateValue, RecipeLedger } from "@svaad/contracts";
-import { Clock, Eye, Flame, Lightbulb } from "lucide-react";
+import type { AgentStateValue, Evidence, Photo, Provenance, RecipeLedger } from "@svaad/contracts";
+import { Clock, Eye, Flame, Lightbulb, Play } from "lucide-react";
+import { useState } from "react";
 import { useApp } from "@/lib/app";
 import { clockText, minutes, quantityText } from "@/lib/model";
 import { Stamp } from "@/components/ui/stamp";
@@ -20,6 +21,79 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
         </p>
       </div>
     );
+  return <Notebook ledger={ledger} compact={compact} />;
+}
+
+/** "4:12" into the session. */
+const at = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/** Where a value came from: the cook's words and when, the picture it was seen in, or why it is only an estimate. */
+function Why({ ev, p, words }: { ev: Evidence | null | undefined; p?: Provenance; words?: string }) {
+  const { t } = useApp();
+  const when = ev?.t != null ? at(ev.t) : null;
+  const how =
+    ev?.via === "review"
+      ? t("Found in Svaad's second look at the session", "Svaad ने सत्र दोबारा देखकर पाया")
+      : ev?.via === "cook"
+        ? t("You added this yourself", "यह आपने खुद जोड़ा")
+        : p === "seen" || ev?.frameKey
+          ? when
+            ? t(`Seen on camera at ${when}`, `${when} पर कैमरे में देखा`)
+            : t("Seen on camera", "कैमरे में देखा")
+          : when
+            ? t(`Said at ${when} into the session`, `सत्र के ${when} पर कहा`)
+            : t("Said during the session", "सत्र में कहा");
+  return (
+    <div className="why" role="note">
+      {p === "missing" ? (
+        <p>{t("Not said yet. Svaad asks for it during the call.", "अभी बताया नहीं गया। Svaad बातचीत में पूछता है।")}</p>
+      ) : (
+        <>
+          <p className="why-how">{how}</p>
+          {ev?.words && <q className="why-words">{ev.words}</q>}
+          {ev?.frameUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={ev.frameUrl} alt={t("What the camera saw", "कैमरे ने क्या देखा")} className="why-frame" />
+          )}
+          {p === "estimated" && (
+            <p className="why-note">
+              {t(
+                `Kept as an estimate${words ? `: the cook said “${words}”` : ""}. No number was made up.`,
+                `अंदाज़ा माना${words ? `: बताया गया “${words}”` : ""}। कोई संख्या अपने से नहीं जोड़ी गई।`,
+              )}
+            </p>
+          )}
+          {!ev && p !== "estimated" && <p className="why-note">{t("From an earlier session.", "पिछले सत्र से।")}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A step picture; when Svaad kept the clip it was taken from, tapping plays it. */
+function StepPicture({ p }: { p: Photo }) {
+  const { t, b } = useApp();
+  const [play, setPlay] = useState(false);
+  if (!p.url) return null;
+  if (p.clipUrl && play)
+    return <video src={p.clipUrl} poster={p.url} className="khata-photo" autoPlay muted playsInline loop onClick={() => setPlay(false)} aria-label={b(p.caption) || t("Step clip", "चरण की वीडियो")} />;
+  return p.clipUrl ? (
+    <button className="khata-clip" onClick={() => setPlay(true)} aria-label={t("Play the clip", "वीडियो चलाएँ")}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={p.url} alt={b(p.caption) || t("Step photo", "चरण की फ़ोटो")} className="khata-photo" />
+      <Play aria-hidden className="khata-clip-play" />
+    </button>
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={p.url} alt={b(p.caption) || t("Step photo", "चरण की फ़ोटो")} className="khata-photo" />
+  );
+}
+
+function Notebook({ ledger, compact }: { ledger: RecipeLedger; compact: boolean }) {
+  const { t, b, lang } = useApp();
+  // One value's story open at a time.
+  const [why, setWhy] = useState<string | null>(null);
+  const toggle = (id: string) => setWhy((w) => (w === id ? null : id));
   const other = lang === "hi" ? ledger.dish.name.en : ledger.dish.name.hi;
   const open = ledger.openQuestions.filter((q) => q.status === "open" || q.status === "asked");
   return (
@@ -59,16 +133,23 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
             const q = quantityText(i.quantity);
             const missing = i.quantity.provenance === "missing";
             return (
-              <li key={i.id} className={"khata-row ink-in" + (missing ? " missing" : "")}>
+              <li key={i.id} className={"khata-row ink-in" + (missing ? " missing" : "") + (why === i.id ? " open" : "")}>
                 <span className="khata-name">
                   {b(i.name)}
                   {i.prep && <small>{b(i.prep)}</small>}
                 </span>
-                <span className="khata-qty" key={i.quantity.provenance + q.words}>
+                <button
+                  className="khata-qty"
+                  key={i.quantity.provenance + q.words}
+                  onClick={() => toggle(i.id)}
+                  aria-expanded={why === i.id}
+                  title={t("Where did this come from?", "यह कहाँ से आया?")}
+                >
                   {q.words ? <q>{q.words}</q> : <em>{t("Svaad will ask", "Svaad पूछेगा")}</em>}
                   {q.norm && !missing && <small className="num">{q.norm}</small>}
                   <Stamp p={i.quantity.provenance} className="stamp-in" />
-                </span>
+                </button>
+                {why === i.id && <Why ev={i.quantity.evidence} p={i.quantity.provenance} words={i.quantity.text} />}
               </li>
             );
           })}
@@ -83,7 +164,10 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
               <li key={s.id} className="khata-step ink-in">
                 <span className="khata-step-n num">{s.order}</span>
                 <div>
-                  <p>{b(s.action)}</p>
+                  <button className="khata-step-text" onClick={() => toggle(s.id)} aria-expanded={why === s.id} title={t("Where did this come from?", "यह कहाँ से आया?")}>
+                    {b(s.action)}
+                  </button>
+                  {why === s.id && <Why ev={s.evidence} />}
                   <div className="khata-step-meta">
                     {s.durationSec ? (
                       <span>
@@ -116,12 +200,9 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
                   ))}
                   {s.photos.length > 0 && (
                     <div className="khata-photos">
-                      {s.photos.map((p) =>
-                        p.url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img key={p.id} src={p.url} alt={b(p.caption) || t("Step photo", "चरण की फ़ोटो")} className="khata-photo" />
-                        ) : null,
-                      )}
+                      {s.photos.map((p) => (
+                        <StepPicture key={p.id} p={p} />
+                      ))}
                     </div>
                   )}
                 </div>

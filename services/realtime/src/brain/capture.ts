@@ -7,6 +7,7 @@
  * The whole recent conversation and the current ledger go into every call, so
  * the model never needs to re-ask something it already knows.
  */
+import { stampEvidence, turnNotes, type Note } from "./notes";
 import type { RecipeLedger } from "@svaad/contracts";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
@@ -23,6 +24,8 @@ export interface TurnInput {
   utterance?: string | null;
   event?: string | null;
   images?: Uint8Array[];
+  /** Where in the session this turn happens, so new values can say where they came from. */
+  at?: { sessionId: string; t: number | null; frameKey?: string | null };
 }
 
 export interface TurnOutcome {
@@ -34,6 +37,8 @@ export interface TurnOutcome {
   timings: { firstTokenMs: number | null; sayMs: number | null; totalMs: number };
   model: string;
   failed?: string;
+  /** What changed, for the live "thinking" strip. */
+  notes: Note[];
 }
 
 export interface BrainOptions {
@@ -233,7 +238,7 @@ export class CaptureBrain {
       failed = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       if (hooks.signal?.aborted) {
         // Superseded by a newer utterance: leave all state untouched.
-        return { decision: Decision.parse({ action: "silent" }), ops: [], opErrors: [], ledger: this.ledger, changes: [], timings, model, failed: "aborted" };
+        return { decision: Decision.parse({ action: "silent" }), ops: [], opErrors: [], ledger: this.ledger, changes: [], timings, model, failed: "aborted", notes: [] };
       }
       // Fail quiet: never hang the turn and never say something wrong.
       decision = Decision.parse({ heard: "", action: "silent", say: "", ops: [] });
@@ -258,9 +263,23 @@ export class CaptureBrain {
       }
     }
 
+    const before = this.ledger;
+    const waitingBefore = this.waiting.map((w) => ({ ...w }));
     const applied = applyOps(this.ledger, ops);
     this.ledger = applied.ledger;
+    if (input.at) {
+      const words = input.utterance ?? "";
+      this.ledger = stampEvidence(before, this.ledger, {
+        sessionId: input.at.sessionId,
+        t: input.at.t,
+        words,
+        frameKey: input.at.frameKey ?? null,
+        via: "live",
+        at: new Date(this.now()).toISOString(),
+      });
+    }
     this.settleWaiting();
+    let reminded: { about: string; ref: string | null } | null = null;
 
     // One clip per step, and only when asking to see is not already doing it: the model
     // sometimes asks again under a new caption, which would film whatever is in the pan now.
@@ -287,12 +306,14 @@ export class CaptureBrain {
       if (r) {
         decision.say = `${decision.say.trim()} ${r.text}`;
         decision.asks = { about: r.about as AskTopic, ref: r.ref };
+        reminded = { about: r.about, ref: r.ref };
       }
     }
     if (decision.say) this.recordSvaad(decision.say, decision.asks);
     else if (decision.asks) this.markAsked(decision.asks.about, decision.asks.ref);
     if (decision.end_session) this.ledger = { ...this.ledger, status: "complete" };
 
-    return { decision, ops, opErrors: errors, ledger: this.ledger, changes: applied.changes, timings, model, failed };
+    const notes = turnNotes(before, this.ledger, waitingBefore, this.waiting, { reminded, cookTurns: this.cookTurns });
+    return { decision, ops, opErrors: errors, ledger: this.ledger, changes: applied.changes, timings, model, failed, notes };
   }
 }

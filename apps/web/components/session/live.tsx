@@ -8,7 +8,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, ChevronUp, Clock, Hand, Keyboard, Mic, MicOff, RotateCcw, Send, SwitchCamera, Timer, X } from "lucide-react";
+import { Bell, Brain, Camera, Check, ChevronUp, Clock, Hand, Hourglass, Keyboard, Link2, Mic, MicOff, RotateCcw, Scale, ShieldCheck, Sparkles, SwitchCamera, Timer, X } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
@@ -16,7 +16,7 @@ import { serviceSessions } from "@/lib/session/link";
 import { firstFrame, recordClip, type Clip } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
 import { Khata, Presence } from "./khata";
-import { shutter, useLive, type CameraAsk as Ask, type Line, type LiveTimer } from "./use-live";
+import { shutter, useLive, type CameraAsk as Ask, type Line, type LiveNote, type LiveTimer } from "./use-live";
 
 type Lang = "hi" | "hinglish" | "en";
 
@@ -163,6 +163,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
               ))}
             </div>
           )}
+          <Thinking notes={s.notes} now={now} />
           <div className="live-presence">
             <Presence state={s.agent} level={s.level} />
           </div>
@@ -237,7 +238,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
           <ChevronUp aria-hidden className="live-sheet-chev" />
         </button>
         <div className="live-changes" aria-live="polite">
-          {s.changes.map((c) => (
+          {s.changes.slice(-2).map((c) => (
             <span key={c.id} className="live-change">
               {c.text}
             </span>
@@ -320,6 +321,40 @@ function PhotoStrip({ ledger }: { ledger: RecipeLedger | null }) {
 }
 
 /** A step on Svaad's clock: how long since the cook did it, and the sign it is waiting for. */
+const NOTE_ICON: Record<LiveNote["kind"], typeof Clock> = {
+  asked: Brain,
+  answered: Link2,
+  reminder: Bell,
+  quiet: Hourglass,
+  clock: Clock,
+  clip: Camera,
+  tidy: Sparkles,
+  estimate: Scale,
+  filled: Check,
+  check: ShieldCheck,
+  memory: Brain,
+};
+
+/** Svaad's reasoning as it happens: the newest few notes, each fading after a while. */
+function Thinking({ notes, now }: { notes: LiveNote[]; now: number }) {
+  const { t } = useApp();
+  const fresh = notes.filter((n) => now - n.at < 14000).slice(-3);
+  if (!fresh.length) return null;
+  return (
+    <ul className="live-thinking" aria-live="polite" aria-label={t("What Svaad is noticing", "Svaad क्या समझ रहा है")}>
+      {fresh.map((n) => {
+        const Icon = NOTE_ICON[n.kind];
+        return (
+          <li key={n.id} className={"think-chip " + n.kind}>
+            <Icon aria-hidden size={14} />
+            <span>{t(n.text.en, n.text.hi)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function StepClock({ step, now }: { step: RecipeLedger["steps"][number]; now: number }) {
   const { b, t } = useApp();
   const sec = Math.max(0, Math.floor((now - Date.parse(step.startedAt!)) / 1000));

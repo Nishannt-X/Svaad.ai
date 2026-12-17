@@ -500,7 +500,7 @@ export class Session {
 
   // ------------------------------------------------------------ turns
 
-  private async runTurn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[] }) {
+  private async runTurn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[]; frameKey?: string | null }) {
     if (this.ended) return;
     const turnId = newId("turn");
     const abort = new AbortController();
@@ -563,8 +563,11 @@ export class Session {
 
     try {
       if (this.capture) {
-        const out = await this.capture.turn(input, { onSayDelta, signal: abort.signal });
+        // Where in the session this happens, so each new value can show where it came from.
+        const at = { sessionId: this.id, t: this.timeline?.at() ?? null, frameKey: input.frameKey ?? null };
+        const out = await this.capture.turn({ ...input, at }, { onSayDelta, signal: abort.signal });
         if (out.failed === "aborted") return;
+        for (const n of out.notes) this.note(n.kind, n.text);
         inflight.committed = true;
         firstTokenMs = out.timings.firstTokenMs;
         if (input.utterance) this.recordTurn("cook", input.utterance);
@@ -804,13 +807,16 @@ export class Session {
     }
     const ledger = this.currentLedger();
     const targetStep = stepId ?? photoReq?.stepId ?? ledger.steps.at(-1)?.id ?? null;
+    let frameKey: string | null = null;
     if (this.mode === "capture") {
       const saving = this.savePhoto(bytes, targetStep, photoReq?.caption ?? null, reason === "cook" ? "cook" : "agent").then((p) => p ?? null);
       if (requestId) this.photoFor.set(requestId, saving);
-      await saving;
+      frameKey = (await saving)?.key ?? null;
     }
     if (reason === "requested" || (reason === "cook" && this.mode === "guide")) {
-      this.enqueue(() => this.runTurn({ images: [bytes], event: camReason ? `The cook is showing the camera because you asked: ${camReason}.` : "The cook is showing you the camera." }));
+      this.enqueue(() =>
+        this.runTurn({ images: [bytes], frameKey, event: camReason ? `The cook is showing the camera because you asked: ${camReason}.` : "The cook is showing you the camera." }),
+      );
     } else if (!this.speaking && !this.inflight) {
       this.setState(this.cameraRequests.size ? "watching" : "listening");
     }
@@ -853,6 +859,7 @@ export class Session {
     const p = l.steps.flatMap((s) => s.photos).find((x) => x.id === photo.id);
     if (!p) return;
     p.clipKey = key;
+    this.note("clip", { en: "Clip kept with the picture", hi: "वीडियो फ़ोटो के साथ रखा" });
     l.version += 1;
     l.updatedAt = new Date().toISOString();
     this.capture.ledger = l;
@@ -879,6 +886,7 @@ export class Session {
     if (!open) return;
     this.lastQuietAsk = now;
     this.quietAsksUnanswered++;
+    this.note("quiet", { en: "Quiet moment: time for an open doubt", hi: "शांत पल: एक बाकी सवाल पूछने का समय" });
     const secs = Math.round((now - this.lastVoiceAt) / 1000);
     this.enqueue(() =>
       this.runTurn({
@@ -914,6 +922,11 @@ export class Session {
     this.recipe.ledger = l;
     photo.url = await media.getUrl(key).catch(() => null);
     this.send({ type: "photo.saved", photo });
+    const order = l.steps.find((s) => s.photos.some((x) => x.id === photo.id))?.order;
+    this.note("clip", {
+      en: `Picture kept${caption?.en ? `: ${caption.en}` : ""}${order ? ` (step ${order})` : ""}`,
+      hi: `फ़ोटो रखी${caption?.hi ? `: ${caption.hi}` : ""}${order ? ` (चरण ${order})` : ""}`,
+    });
     this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, l), changes: ["Photo saved"] });
     this.schedulePersist();
     return photo;
@@ -994,6 +1007,7 @@ export class Session {
         this.recipe!.ledger = res.ledger;
         const { media } = getApp();
         this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, res.ledger), changes: res.changes });
+        this.note("tidy", { en: `Tidied the notebook: ${res.changes.slice(0, 2).join("; ")}`, hi: `नोटबुक सँवारी: ${res.changes.slice(0, 2).join("; ")}` });
         this.schedulePersist();
       }
     } catch (e) {
@@ -1004,6 +1018,12 @@ export class Session {
   }
 
   // ------------------------------------------------------------ helpers
+
+  /** A chip for the live "thinking" strip. */
+  private note(kind: Extract<ServerMessage, { type: "agent.note" }>["kind"], text: { en: string; hi: string }) {
+    if (this.ended) return;
+    this.send({ type: "agent.note", id: newId("note"), kind, text });
+  }
 
   private setState(state: AgentStateValue) {
     if (this.state === state) return;

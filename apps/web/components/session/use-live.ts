@@ -23,6 +23,8 @@ export type Line = {
 };
 /** Svaad asking the cook to show something (look) or for a step photo (photo). Either way the cook takes or picks the picture. */
 export type CameraAsk = { kind: "look" | "photo"; requestId: string; prompt: string; reason: string; stepId: string | null };
+/** Something Svaad just noticed or decided, for the "thinking" strip. */
+export type LiveNote = ServerMessageOf<"agent.note"> & { at: number };
 export type LiveTimer = { id: string; label: { en: string; hi: string }; seconds: number; endsAt: number; done?: boolean };
 export type Change = { id: number; text: string };
 export type Phase = "gate" | "connecting" | "live" | "ending" | "error";
@@ -45,6 +47,7 @@ export function useLive(o: LiveOptions) {
   const askRef = useRef<CameraAsk | null>(null);
   const [flash, setFlash] = useState(0);
   const [timers, setTimers] = useState<LiveTimer[]>([]);
+  const [notes, setNotes] = useState<LiveNote[]>([]);
   const [changes, setChanges] = useState<Change[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
@@ -179,6 +182,9 @@ export function useLive(o: LiveOptions) {
             startTextFallback();
             setError("Live speech recognition is unavailable. Svaad will use this device's speech engine.");
           } else if (!m.retryable) setError(m.message);
+          break;
+        case "agent.note":
+          setNotes((n) => [...n.slice(-29), { ...m, at: Date.now() }]);
           break;
         case "guide.step":
         case "pong":
@@ -330,6 +336,7 @@ export function useLive(o: LiveOptions) {
     lines,
     ledger,
     ask,
+    notes,
     flash,
     timers,
     changes,

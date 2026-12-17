@@ -50,12 +50,16 @@ export interface MergeOptions {
   /** Storage key of the saved frame nearest a moment, for step photos. */
   photoKeyAt: (t: number) => string | null;
   now?: string;
+  sessionId?: string;
 }
 
 export function mergeReview(live: RecipeLedger, report: Report, o: MergeOptions): { ledger: RecipeLedger; fixes: string[] } {
   const l = structuredClone(live);
   const fixes: string[] = [];
   const now = o.now ?? new Date().toISOString();
+  // Fixes carry the moment of the session they were found at, like live values do.
+  const proof = (e: { t: number; source: string; detail: string } | undefined, frameKey: string | null = null) =>
+    e || frameKey ? { sessionId: o.sessionId ?? null, t: e?.t ?? null, words: e?.source === "heard" ? e.detail : "", frameKey, via: "review" as const, at: now } : null;
 
   for (const ri of report.ingredients) {
     const name = { hi: ri.hi, en: ri.en };
@@ -69,7 +73,7 @@ export function mergeReview(live: RecipeLedger, report: Report, o: MergeOptions)
       l.ingredients.push({
         id: nextId("ing", l.ingredients),
         name,
-        quantity: { amount: null, unit: null, text: provenance === "missing" ? "" : text, provenance, note: null },
+        quantity: { amount: null, unit: null, text: provenance === "missing" ? "" : text, provenance, note: null, evidence: proof(ev, ev && ev.source !== "heard" ? o.photoKeyAt(ev.t) : null) },
         prep: null,
         optional: false,
       });
@@ -78,7 +82,13 @@ export function mergeReview(live: RecipeLedger, report: Report, o: MergeOptions)
     }
     // An amount the live recipe did not have.
     if (li.quantity.provenance === "missing" && ri.provenance !== "missing" && text) {
-      li.quantity = { ...li.quantity, text, provenance: honestProvenance(ri.provenance, text, li.quantity.amount), note: li.quantity.note };
+      li.quantity = {
+        ...li.quantity,
+        text,
+        provenance: honestProvenance(ri.provenance, text, li.quantity.amount),
+        note: li.quantity.note,
+        evidence: proof(ev, ev && ev.source !== "heard" ? o.photoKeyAt(ev.t) : null),
+      };
       fixes.push(`${li.name.en || li.name.hi}: "${text}" (${where(ev)})`);
       continue;
     }
