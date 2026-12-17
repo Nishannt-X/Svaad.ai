@@ -80,7 +80,11 @@ export class Speaker {
   /** The server sent tts.end: report "ended" once the last chunk finishes. */
   end(utteranceId: string) {
     this.ended.add(utteranceId);
-    if (!this.live.size && this.current === utteranceId) this.finish(utteranceId);
+    // Chunks can still be queued for decoding; drain() finishes after the last one.
+    this.chain = this.chain.then(() => {
+      if (!this.live.size && this.current === utteranceId && !this.pending.get(utteranceId)?.size)
+        this.finish(utteranceId);
+    });
   }
 
   private async drain(id: string) {

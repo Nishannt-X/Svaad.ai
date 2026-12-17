@@ -323,10 +323,17 @@ function Guide({ book }: { book: Book }) {
         setCaption(e.text);
         if (e.intent === "answer")
           setQa((l) => {
+            // A repeated utteranceId is the same reply growing sentence by sentence.
+            const same = l.findIndex((x) => x.id === e.utteranceId);
+            if (same >= 0) {
+              const next = [...l];
+              next[same] = { ...next[same], a: bi(e.text, e.text) };
+              return next;
+            }
             const i = l.findIndex((x) => x.pending);
             if (i < 0) return [{ id: e.utteranceId, q: t("Svaad", "Svaad"), a: bi(e.text, e.text) }, ...l].slice(0, 4);
             const next = [...l];
-            next[i] = { ...next[i], a: bi(e.text, e.text), pending: false };
+            next[i] = { ...next[i], id: e.utteranceId, a: bi(e.text, e.text), pending: false };
             return next;
           });
         break;
