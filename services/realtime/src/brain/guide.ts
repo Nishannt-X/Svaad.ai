@@ -78,7 +78,14 @@ export class GuideBrain {
     else if (goto === "previous") this.stepIndex = Math.max(0, this.stepIndex - 1);
   }
 
-  async turn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[] }, onSay?: (say: string, action: string | null) => void) {
+  async turn(
+    input: { utterance?: string | null; event?: string | null; images?: Uint8Array[] },
+    hooks: {
+      onSay?: (say: string, action: string | null) => void;
+      onSayDelta?: (sayPrefix: string, closed: boolean, action: string | null) => void;
+      signal?: AbortSignal;
+    } = {},
+  ) {
     const hasImage = !!input.images?.length;
     const current = this.stepIndex < 0 ? "Not started (introduce the dish and the ingredients to gather, then ask if ready)." : `Step ${this.stepIndex + 1} of ${this.total}.`;
     const user = [
@@ -93,18 +100,30 @@ export class GuideBrain {
     ]
       .filter(Boolean)
       .join("\n");
-    if (input.utterance) this.history.push({ who: "learner", text: input.utterance });
-    if (input.event) this.history.push({ who: "event", text: input.event });
     let decision: GuideDecision;
     let failed: string | undefined;
     const t0 = performance.now();
     try {
-      const r = await streamJson({ modelId: hasImage ? this.visionModel : this.model, system: GUIDE_SYSTEM_PROMPT, user, images: input.images, onSay, timeoutMs: config.turnTimeoutMs, maxTokens: 400 });
+      const r = await streamJson({
+        modelId: hasImage ? this.visionModel : this.model,
+        system: GUIDE_SYSTEM_PROMPT,
+        user,
+        images: input.images,
+        onSay: hooks.onSay,
+        onSayDelta: hooks.onSayDelta,
+        signal: hooks.signal,
+        timeoutMs: config.turnTimeoutMs,
+        maxTokens: 400,
+      });
       decision = GuideDecision.parse(r.json);
     } catch (e) {
       failed = String(e);
       decision = GuideDecision.parse({ action: "silent" });
     }
+    // Superseded by a newer utterance: leave history and step untouched.
+    if (hooks.signal?.aborted) return { decision: GuideDecision.parse({ action: "silent" }), stepChanged: false, failed: "aborted", ms: performance.now() - t0 };
+    if (input.utterance) this.history.push({ who: "learner", text: input.utterance });
+    if (input.event) this.history.push({ who: "event", text: input.event });
     if (decision.action === "silent") decision.say = "";
     const before = this.stepIndex;
     this.apply(decision.goto);

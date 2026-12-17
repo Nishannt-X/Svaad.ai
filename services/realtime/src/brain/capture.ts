@@ -102,7 +102,20 @@ export class CaptureBrain {
     }
   }
 
-  async turn(input: TurnInput, hooks: { onSay?: (say: string, action: string | null) => void; signal?: AbortSignal } = {}): Promise<TurnOutcome> {
+  /** Removes Svaad's last line when a reply was superseded before she heard it. */
+  forgetUnsaid(say: string) {
+    const last = this.history[this.history.length - 1];
+    if (last?.who === "svaad" && last.text === say) this.history.pop();
+  }
+
+  async turn(
+    input: TurnInput,
+    hooks: {
+      onSay?: (say: string, action: string | null) => void;
+      onSayDelta?: (sayPrefix: string, closed: boolean, action: string | null) => void;
+      signal?: AbortSignal;
+    } = {},
+  ): Promise<TurnOutcome> {
     const hasImage = !!input.images?.length;
     const model = hasImage ? this.visionModel : this.model;
     const user = buildTurnPrompt({
@@ -126,6 +139,7 @@ export class CaptureBrain {
         images: input.images,
         timeoutMs: this.timeoutMs,
         onSay: hooks.onSay,
+        onSayDelta: hooks.onSayDelta,
         signal: hooks.signal,
       });
       timings = { firstTokenMs: res.firstTokenMs, sayMs: res.sayMs, totalMs: res.totalMs };

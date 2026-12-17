@@ -35,6 +35,10 @@ export interface TtsProvider {
   readonly name: string;
   /** Streams audio chunks for `text`. Resolves when synthesis is complete or aborted. */
   synthesize(text: string, lang: "hi" | "en" | "hinglish", onChunk: (c: TtsChunk) => void, signal?: AbortSignal): Promise<void>;
+  /** Optional: open connections ahead of the first reply. Never throws. */
+  warm?(): Promise<void>;
+  /** Optional: release per-session connections. */
+  close?(): void;
 }
 
 /** Re-chunks an arbitrary PCM byte stream into fixed-size frames. */

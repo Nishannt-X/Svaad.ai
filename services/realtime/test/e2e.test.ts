@@ -206,7 +206,7 @@ d("realtime + REST end to end", () => {
     const intro = await c.wait("agent.say");
     expect(intro.text.length).toBeGreaterThan(0);
     c.send({ type: "guide.control", action: "next" });
-    const step = await c.wait("guide.step");
+    const step = await c.wait("guide.step").catch((e) => (console.log(JSON.stringify(c.msgs.map((m) => [m.type, (m as any).text ?? (m as any).message ?? (m as any).state]))), Promise.reject(e)));
     expect(step.stepIndex).toBe(0);
     c.ws.close();
   }, 60000);

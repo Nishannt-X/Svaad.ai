@@ -200,6 +200,12 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
       case "remove_step": {
         const s = findStep(ledger, op.ref);
         if (s) {
+          // Never lose her photos: move them to the neighbouring step, and keep
+          // a photo-only step when it is the last one left.
+          const i = ledger.steps.indexOf(s);
+          const heir = ledger.steps[i - 1] ?? ledger.steps[i + 1];
+          if (s.photos.length && !heir) break;
+          if (heir) for (const ph of s.photos) heir.photos.push({ ...ph, stepId: heir.id });
           ledger.steps = ledger.steps.filter((x) => x.id !== s.id).map((x, i) => ({ ...x, order: i + 1 }));
           changes.push(`Removed step: ${label(s.action)}`);
         }

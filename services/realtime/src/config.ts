@@ -30,6 +30,12 @@ export const config = {
   sttProvider: env("STT_PROVIDER", "auto") as "auto" | "gnani" | "sarvam" | "none",
   ttsProvider: env("TTS_PROVIDER", "auto") as "auto" | "gnani" | "sarvam" | "none",
   gnaniApiKey: env("GNANI_API_KEY", ""),
+  /** "ws" keeps one warm TTS socket per session (SSE stays as the fallback); "sse" uses SSE only. */
+  gnaniTtsTransport: env("GNANI_TTS_TRANSPORT", "ws") as "ws" | "sse",
+  /** Silence that ends an utterance in the STT VAD. Lower = faster replies, more split sentences (merged by the session). */
+  sttMinSilenceMs: Number(env("STT_MIN_SILENCE_MS", "350")),
+  /** After she pauses, hold a ready reply this long if she starts talking again before it plays. */
+  speechHoldMs: Number(env("SPEECH_HOLD_MS", "1800")),
   sarvamApiKey: env("SARVAM_API_KEY", ""),
 
   metricsNamespace: env("METRICS_NAMESPACE", "Svaad"),

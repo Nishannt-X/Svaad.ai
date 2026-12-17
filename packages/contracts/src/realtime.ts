@@ -264,6 +264,8 @@ export const TurnMetrics = z.object({
   /** Cook stopped speaking -> first TTS audio sent. */
   totalMs: z.number().nullable(),
   model: z.string(),
+  /** Added in v1.1 (optional): brain request -> first model token. */
+  firstTokenMs: z.number().nullable().optional(),
 });
 
 export const SessionEnded = z.object({
