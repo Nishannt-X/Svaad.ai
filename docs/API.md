@@ -24,6 +24,35 @@ Local dev without Cognito: the token `dev:<anyUserId>` is accepted when the
 server runs with `AUTH_MODE=dev` (the default locally). Example:
 `Authorization: Bearer dev:dadi1`.
 
+### Choosing the sign-in method
+
+`GET /v1/auth/config` (no auth) tells the web app which method the server uses:
+
+```json
+{ "mode": "cognito", "cognito": { "region": "us-east-1", "userPoolId": "...", "clientId": "..." } }
+{ "mode": "local", "cognito": null }
+{ "mode": "dev", "cognito": null }
+```
+
+- `cognito`: sign in with Amplify Auth and send the ID token.
+- `local`: built-in accounts, for deployments without Cognito.
+- `dev`: send `dev:<anyUserId>`.
+
+`cognito` is `null` unless a user pool is configured.
+
+### Built-in accounts (`mode: "local"`)
+
+- `POST /v1/auth/signup` with `{ "email", "password", "displayName", "language"? }`.
+  Password is at least 8 characters. Returns `201` with
+  `{ "idToken", "expiresAt", "user": UserProfile }`. An email that already exists
+  returns `409`.
+- `POST /v1/auth/login` with `{ "email", "password" }`. Returns `200` with the same
+  shape, or `401` for a wrong email or password.
+
+`idToken` is a signed HS256 JWT valid for 30 days. Send it exactly like a Cognito ID
+token (Bearer header for REST, `?token=` for the WebSocket). In `dev` mode the server
+also accepts these tokens.
+
 ## Recipe ledger
 
 `RecipeLedger` (in `ledger.ts`) is the structured recipe the agent builds while

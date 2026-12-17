@@ -1,6 +1,6 @@
 # Backend status (Opus)
 
-Updated 17 Dec 2026. Owner: backend agent. Paths: `services/**`, `packages/contracts/**`,
+Updated 17 Dec 2026 (evening). Owner: backend agent. Paths: `services/**`, `packages/contracts/**`,
 `infra/**`, `docs/ARCHITECTURE.md`, `docs/API.md`.
 
 ## What works (verified locally against real Amazon Bedrock)
@@ -14,12 +14,16 @@ Updated 17 Dec 2026. Owner: backend agent. Paths: `services/**`, `packages/contr
   camera, photo, timer, ledger ops). The whole recent conversation, the ledger and an
   already-asked list go into every call. No regex for meaning. Both prototype failures
   are fixed and covered by tests.
-- **Evaluation suite** (`services/realtime/eval/`): 24 scripted Hindi, Hinglish and
-  English conversations with structured checks.
+- **Evaluation suite** (`services/realtime/eval/`): 25 scripted Hindi, Hinglish and
+  English conversations with structured checks. The latest full run (25 cases, 2 runs)
+  passed every check except two that hit Bedrock `ServiceUnavailableException`. Both
+  passed on rerun, and the call now retries such errors once if no text has arrived.
   - Kimi K2.5 (chosen): **100% of checks**. 210/210 over 3 runs of the first 20 cases,
     then 158/158 over 2 runs of all 24 cases.
   - Reply ready (complete `say` string): **p50 1.04-1.18 s, p95 1.7-2.9 s**, measured
     from India to us-east-1 (about 270 ms round trip included).
+  - A manual chat session found the brain recording "high" heat for "ghee garam karo".
+    Fixed in the prompt, and the case "heat-not-guessed" covers it now.
   - Comparison of 9 models is in `docs/ARCHITECTURE.md`. Nova 2 Lite scores 94%: it
     answers English speakers in Hindi and misses Hindi number words.
 - **Scribe agent** (Strands Agents TS SDK on Bedrock, tools `view_ledger` /
@@ -44,6 +48,9 @@ Updated 17 Dec 2026. Owner: backend agent. Paths: `services/**`, `packages/contr
   CloudFront, DynamoDB, S3, Cognito, SQS + container Lambda for books, Secrets
   Manager, CloudWatch dashboard and alarms. Dockerfiles for the service and the book
   Lambda.
+- **Terminal chat client**: `bun scripts/chat.ts ws://localhost:8787` runs a text-mode
+  session against the local server (also accepts piped lines for scripted runs).
+  Smoke-tested: name, dish, three quantities and two steps were captured correctly.
 - **Tests**: `bun test test` gives 13 unit tests and the auth flow. With `RUN_E2E=1`,
   4 more WebSocket + REST end-to-end tests run against real Bedrock: audio-injected
   capture, typed turn, photo, session end, barge-in, publish → buy → earnings, and
@@ -88,14 +95,19 @@ See `services/realtime/.env.example`. The important ones:
 
 ## Blockers
 
-1. **AWS SCP.** Account 873166718544 explicitly denies CloudFormation (so no CDK),
-   DynamoDB, Lambda, ECS, ECR, ELB, EC2, Cognito, SQS, Secrets Manager, SSM, API
-   Gateway, App Runner, Amplify, EventBridge and X-Ray. Allowed: Bedrock (us-east-1),
-   S3, CloudFront, IAM, CloudWatch and Lightsail. Bedrock in ap-south-1 reports
-   "account being verified", so this may be temporary.
-   **Route:** check account verification in the console. If it lifts, run
-   `cd infra && bun x cdk deploy`. If it does not, use the fallback deploy (Lightsail
-   + S3 + CloudFront + IAM user for Bedrock) described in `docs/ARCHITECTURE.md`.
+1. **AWS SCP: no AWS compute or new storage in this account.** Account 873166718544
+   is under organisation policy `p-mz4g098s`. It explicitly denies CloudFormation (so
+   no CDK), DynamoDB, Lambda, ECS, ECR, ELB, EC2, Cognito, SQS, Secrets Manager, SSM,
+   API Gateway, App Runner, Amplify, EventBridge and X-Ray. It also denies
+   `s3:CreateBucket`, `lightsail:CreateInstances`, `lightsail:CreateContainerService`,
+   `lightsail:CreateBucket` and `cloudwatch:PutMetricData`, so the Lightsail fallback
+   in `infra/fallback/` is blocked too. Still allowed: Bedrock in us-east-1, IAM user
+   creation, S3 reads, CloudFront and CloudWatch Logs. Bedrock in ap-south-1 reports
+   "account is being verified", so the policy may be temporary.
+   **Routes:** (a) finish account verification or lift the policy, then
+   `cd infra && bun x cdk deploy` (start Docker Desktop first, for the image assets);
+   (b) deploy the same stack to another AWS account; (c) host the service outside AWS
+   for the demo with Bedrock as the brain. Nothing has been provisioned while waiting.
 2. **Gnani key.** Please provide it in `services/realtime/.env.local` as
    `GNANI_API_KEY=...`, or through the secret prompt.
 3. **Claude models on Bedrock** are "not available for this account". Not needed; Kimi
@@ -120,7 +132,11 @@ See `services/realtime/.env.example`. The important ones:
   - If you want a different visual design for the PDF book, send the HTML/CSS. The
     template is in `services/realtime/src/book/template.ts`.
 - **Orchestrator:**
-  - Decide the deploy route (wait for the SCP to lift, or fallback now).
+  - Decide the deploy route: (a), (b) or (c) under Blockers.
+  - My latest commit (`37e9e5d`, brain heat fix, Bedrock retry, chat client) landed on
+    `feat/web-app-shell`, because the shared checkout had been switched to that branch.
+    Earlier backend commits are on `main`. It touches only `services/realtime/**`, so it
+    merges cleanly, but please keep it in mind when you push.
   - Root `.gitignore` already covers `.env*`, `cdk.out/` and media. No changes needed.
   - Credits for the writeup:
     - Noto Sans/Serif Devanagari (SIL OFL, Google Fonts / Noto project);

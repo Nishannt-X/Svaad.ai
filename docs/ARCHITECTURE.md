@@ -25,7 +25,7 @@ flowchart LR
   end
 
   SESS <-- stream --> GNANI[Gnani STT/TTS\nSarvam fallback]
-  BRAIN -- ConverseStream --> BR[Amazon Bedrock\nKimi K2.5, Nova 2 Lite vision]
+  BRAIN -- ConverseStream --> BR[Amazon Bedrock\nKimi K2.5 turn, scribe, vision]
   SCRIBE -- Converse + tools --> BR
   API --> DDB[(Amazon DynamoDB)]
   SESS --> DDB
@@ -85,8 +85,10 @@ from step durations, asks for the camera to check a sensory cue, and answers dou
 from the recipe only.
 
 **Vision**: when she shows the camera, the frame goes into the same turn call as an
-image (Nova 2 Lite by default, `VISION_MODEL`). The model can then mark quantities as
-`seen` or add sensory cues.
+image (Kimi K2.5 by default, `VISION_MODEL`). The model can then mark quantities as
+`seen` or add sensory cues. On a CC-licensed dal photo, Nova 2 Lite answered in 3.6 s
+with a shallow description; Kimi K2.5 took 4.8 s and named the tadka, the consistency
+and the garnish correctly, so Kimi is the default.
 
 ### Model choice (measured 17 Dec 2026, us-east-1, from a laptop in India)
 
@@ -111,6 +113,19 @@ servings with preparation, a family story, wrap-up, and a full 8-turn Maggi sess
 laptop with about 270 ms round trip to us-east-1. Inside the region the network share
 drops to about 1 ms. Reports are written to `services/realtime/eval/reports/` (gitignored).
 Re-run with `bun run eval -- --model <id> --repeat 3`.
+
+The suite has since grown to 25 cases (English quantities, dish corrections, answering
+her question, an interruption, and "heat is never guessed"). Kimi K2.5 passes every
+check over 2 runs; the only failures seen were two Bedrock `ServiceUnavailableException`
+responses, which `streamJson` now retries once when no text has arrived yet.
+
+Tried and rejected: putting `say` first in the JSON so speech starts earlier. It saved
+about 60 ms and dropped the pass rate to 98.1%, because the model commits to a reply
+before it has worked out what she said.
+
+Manual testing: `bun scripts/chat.ts ws://localhost:8787` opens a text-mode session
+against the running server, prints each reply with the ledger changes, and accepts
+piped input for scripted runs.
 
 ## Realtime voice loop
 
@@ -210,6 +225,18 @@ Account 873166718544 is under an organisation service control policy
 EC2, Cognito, SQS, Secrets Manager, SSM, API Gateway, App Runner, Amplify, EventBridge
 and X-Ray. Allowed: Bedrock (us-east-1), S3, CloudFront, IAM, CloudWatch and Logs, and
 Lightsail. Bedrock in ap-south-1 reports "account is being verified", so this may lift.
-Until it does, the fallback deployment uses only allowed services: S3 store, built-in
-auth (`AUTH_MODE=local`), Lightsail for compute, CloudFront for HTTPS/WSS, and Bedrock
-through an IAM user.
+Later probing found that the policy also denies `s3:CreateBucket`,
+`lightsail:CreateInstances`, `lightsail:CreateContainerService`,
+`lightsail:CreateBucket` and `cloudwatch:PutMetricData`. That means there is no AWS
+compute or new storage available in this account at the moment. The fallback
+deployment in `infra/fallback/` (S3 store, built-in auth, Lightsail, CloudFront,
+Bedrock through an IAM user) is blocked as well and stays as a reference only.
+
+What does work today: Bedrock in us-east-1 (all brain, scribe and vision calls), IAM
+user creation, and CloudWatch Logs. Metrics use the Embedded Metric Format, written as
+log lines, so they still reach CloudWatch through Logs once the service runs on AWS.
+
+Routes, in order of preference: (a) the account verification completes or the policy is
+lifted, then `cd infra && bun x cdk deploy`; (b) deploy the same CDK stack to a
+different AWS account; (c) host the service outside AWS for the demo, keeping Bedrock as
+the brain, and deploy to AWS as soon as (a) or (b) is possible.
