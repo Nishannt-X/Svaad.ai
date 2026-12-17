@@ -1812,7 +1812,7 @@
     "cup": 80,
     "piece": 397
    },
-   "gPerMl": null
+   "gPerMl": 0.4
   },
   {
    "key": "dry_coconut",
@@ -3558,6 +3558,58 @@
     "piece": 200
    },
    "gPerMl": 0.6
+  },
+  {
+   "key": "collard_greens",
+   "names": [
+    "haak",
+    "हाक",
+    "collard greens",
+    "collard"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "C014",
+    "description": "Cabbage, collard greens"
+   },
+   "per100g": {
+    "kcal": 34,
+    "protein": 3.63,
+    "fat": 0.27,
+    "satFat": 0.06187,
+    "carbs": 2.79,
+    "fibre": 2.98,
+    "sugar": 0.76,
+    "sodium": 23
+   },
+   "grams": {},
+   "gPerMl": 0.15
+  },
+  {
+   "key": "sattu",
+   "names": [
+    "sattu",
+    "सत्तू",
+    "roasted gram flour"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B001",
+    "description": "Bengal gram, dal",
+    "approx": "sattu is roasted chana dal, ground; counted as chana dal"
+   },
+   "per100g": {
+    "kcal": 353,
+    "protein": 21.55,
+    "fat": 5.31,
+    "satFat": 0.469,
+    "carbs": 46.72,
+    "fibre": 15.15,
+    "sugar": 1.03,
+    "sodium": 20.8
+   },
+   "grams": {},
+   "gPerMl": 0.45
   },
   {
    "key": "mace",

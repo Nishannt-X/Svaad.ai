@@ -97,3 +97,30 @@ describe("demo capture replay", () => {
     expect(oil.quantity.amount).toBeNull();
   }, 30000);
 });
+
+describe("demo session story", () => {
+  test("a demo recording keeps its moments for 'How Svaad understood it'", async () => {
+    const mem = new Map<string, string>();
+    (globalThis as { localStorage?: unknown }).localStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+    };
+    try {
+      const seen = await run((m, link) => {
+        if (m.type === "agent.request_camera" || m.type === "agent.capture_photo") link.send({ type: "camera.unavailable", requestId: m.requestId });
+      });
+      const end = seen.find((m) => m.type === "session.ended");
+      if (end?.type !== "session.ended") throw Error("no end");
+      const { load } = await import("../lib/api/store");
+      const { demoStoryKey } = await import("../lib/session/replay");
+      const story = load<{ sessions: { moments: { kind: string }[]; counts: { heard: number; said: number } }[] } | null>(demoStoryKey(end.recipeId), null);
+      expect(story?.sessions).toHaveLength(1);
+      const kinds = new Set(story!.sessions[0]!.moments.map((m) => m.kind));
+      expect(kinds.has("cook") && kinds.has("svaad") && kinds.has("note")).toBe(true);
+      expect(story!.sessions[0]!.counts.heard).toBe(seen.filter((m) => m.type === "stt.final").length);
+    } finally {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  }, 30000);
+});

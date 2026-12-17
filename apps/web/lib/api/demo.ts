@@ -11,6 +11,7 @@ import {
   type PurchaseRecord,
   type User,
 } from "../model";
+import { localNutrition, localUnderstanding } from "../health";
 import { cookById, cooks, samples } from "../seeds";
 import { load, save, uid } from "./store";
 import type { KitchenClient, ListingFilter } from "./types";
@@ -349,11 +350,13 @@ export const demoClient: KitchenClient = {
     save("cooked", marks);
     return (await this.book(id))?.cookedCount || marks[id];
   },
-  async nutrition() {
-    return null;
+  async nutrition(id) {
+    const b = await this.book(id);
+    return b?.unlocked ? localNutrition(b) : null;
   },
-  async understanding() {
-    return null;
+  async understanding(id) {
+    const b = await this.book(id);
+    return b?.unlocked ? localUnderstanding(b) : null;
   },
   async pdf() {
     return null;

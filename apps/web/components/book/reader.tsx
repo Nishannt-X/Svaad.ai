@@ -16,6 +16,7 @@ import {
   PencilLine,
   Send,
   Share2,
+  Sparkles,
   X,
 } from "lucide-react";
 import { client } from "@/lib/api";
@@ -255,6 +256,12 @@ function Reader({ book, title }: { book: Book; title: string }) {
             <Download />
             PDF
           </Button>
+        )}
+        {book.unlocked && (owner || book.sample) && (
+          <ButtonLink href={`/understood/${book.id}`} variant="secondary" size="big">
+            <Sparkles />
+            {t("How it was made", "कैसे बनी")}
+          </ButtonLink>
         )}
         {owner && !book.sample && (
           <>

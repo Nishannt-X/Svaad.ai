@@ -9,12 +9,14 @@
 import {
   emptyLedger,
   type ClientMessageInput,
+  type Moment,
   type Photo,
   type RecipeLedger,
   type ServerMessage,
   type ServerMessageOf,
 } from "@svaad/contracts";
 import type { Emit, Link } from "./link";
+import { load, save } from "../api/store";
 
 type Ledger = RecipeLedger;
 type Ingredient = Ledger["ingredients"][number];
@@ -47,10 +49,43 @@ const uid = () =>
 
 class Cancelled extends Error {}
 
+/** Where a demo session's moments are kept, for "How Svaad understood it". */
+export const demoStoryKey = (recipeId: string) => "story." + recipeId;
+
 export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
   let closed = false;
+  // Keep the session's moments as they happen, the way the service keeps its timeline.
+  const started = Date.now();
+  const moments: Moment[] = [];
+  const mark = (m: Omit<Moment, "t" | "hi" | "note" | "imageUrl"> & Partial<Moment>) =>
+    moments.push({ hi: null, note: null, imageUrl: null, ...m, t: Math.round((Date.now() - started) / 100) / 10 });
+  const record = (m: ServerMessage) => {
+    if (m.type === "stt.final") mark({ kind: "cook", text: m.text });
+    else if (m.type === "agent.say") mark({ kind: "svaad", text: m.text });
+    else if (m.type === "agent.note") mark({ kind: "note", note: m.kind, text: m.text.en, hi: m.text.hi });
+    else if (m.type === "photo.saved") mark({ kind: "photo", text: m.photo.caption?.en ? `Picture kept: ${m.photo.caption.en}` : "Picture kept", hi: m.photo.caption?.hi ? `फ़ोटो रखी: ${m.photo.caption.hi}` : null, imageUrl: m.photo.url });
+    else if (m.type === "session.ended") {
+      const sessions = load<{ sessions: unknown[] }>(demoStoryKey(m.recipeId), { sessions: [] }).sessions;
+      const n = (k: Moment["kind"]) => moments.filter((x) => x.kind === k).length;
+      sessions.push({
+        sessionId: "demo-" + started,
+        startedAt: new Date(started).toISOString(),
+        durationSec: Math.round((Date.now() - started) / 1000),
+        moments,
+        counts: { heard: n("cook"), said: n("svaad"), seen: n("seen") + n("looked"), photos: n("photo"), notes: n("note") },
+        review: null,
+      });
+      const story = { recipeId: m.recipeId, sessions: sessions.slice(-3) };
+      save(demoStoryKey(m.recipeId), story);
+      // Pictures can be too big for browser storage; keep the moments without them then.
+      if (!load(demoStoryKey(m.recipeId), null))
+        save(demoStoryKey(m.recipeId), JSON.parse(JSON.stringify(story, (k, v) => (k === "imageUrl" ? null : v))));
+    }
+  };
   const emit: Emit = (m) => {
-    if (!closed) raw(m);
+    if (closed) return;
+    record(m);
+    raw(m);
   };
   const speed = opts.speed ?? 1;
   const glosses = new Map<string, string>();

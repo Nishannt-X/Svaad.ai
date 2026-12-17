@@ -481,11 +481,11 @@ export const serviceClient: KitchenClient = {
   cooks: demoClient.cooks,
   markCooked: demoClient.markCooked,
   async nutrition(id) {
-    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return demoClient.nutrition(id);
     return request<Nutrition>("/v1/recipes/" + encodeURIComponent(id) + "/nutrition").catch(() => null);
   },
   async understanding(id) {
-    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return demoClient.understanding(id);
     return request<Understanding>("/v1/recipes/" + encodeURIComponent(id) + "/understanding");
   },
   async pdf(id, onProgress) {

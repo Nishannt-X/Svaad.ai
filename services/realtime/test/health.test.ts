@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { emptyLedger, type RecipeLedger } from "@svaad/contracts";
 import { applyOps } from "../src/brain/ledger-ops";
-import { byKey, matchByName } from "../src/health/foods";
-import { computeNutrition, gramsFor } from "../src/health/nutrition";
+import { byKey, computeNutrition, gramsFor, matchByName, measureFromWords } from "@svaad/contracts/health";
 import { mapFoods, nutritionFor } from "../src/health/service";
 
 const ing = (o: Record<string, unknown>) => ({ op: "ingredient", ref: null, hi: null, en: null, amount: null, unit: null, qty_text: null, provenance: null, qty_note: null, prep_hi: null, prep_en: null, optional: null, ...o }) as any;
@@ -174,4 +173,24 @@ describe("matching and keeping", () => {
 test("raw mango is not ripe mango", () => {
   expect(matchByName({ en: "Raw mango", hi: "कच्ची कैरी" })).toBe("raw_mango");
   expect(matchByName({ en: "Mango", hi: "आम" })).toBe("mango");
+});
+
+describe("home measures in words", () => {
+  test("a fistful, mutthi bhar, do chammach and a lemon-sized ball are read; vague words are not", () => {
+    expect(measureFromWords("a fistful")).toEqual({ amount: 1, unit: "handful" });
+    expect(measureFromWords("mutthi bhar")).toEqual({ amount: 1, unit: "handful" });
+    expect(measureFromWords("do chammach")).toEqual({ amount: 2, unit: "spoon" });
+    expect(measureFromWords("आधा कटोरी")).toEqual({ amount: 0.5, unit: "katori" });
+    expect(measureFromWords("chhota chammach")).toEqual({ amount: 1, unit: "tsp" });
+    expect(measureFromWords("a small lemon-sized ball")).toMatchObject({ grams: { lo: 15, hi: 25 } });
+    expect(measureFromWords("jitna ghar mein ho")).toBeNull();
+    expect(measureFromWords("swaad anusaar")).toBeNull();
+  });
+
+  test("an amount in words is counted, widened like an estimate", () => {
+    const g = gramsFor(one({ en: "Raw peanuts", qty_text: "a fistful", provenance: "estimated" }), byKey.get("peanuts")!);
+    expect("basis" in g && g.basis).toBe("household");
+    expect(g.range!.lo).toBeGreaterThan(10);
+    expect(g.why).toContain("a fistful");
+  });
 });

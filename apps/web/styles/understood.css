@@ -312,3 +312,10 @@
   height: 18px;
   flex: none;
 }
+.us-sample {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-turmeric-wash);
+  font-size: 0.92rem;
+}

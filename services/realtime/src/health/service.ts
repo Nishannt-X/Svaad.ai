@@ -6,8 +6,7 @@
 import type { Nutrition, RecipeLedger } from "@svaad/contracts";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
-import { FOODS, byKey, matchByName, nameKey } from "./foods";
-import { computeNutrition } from "./nutrition";
+import { FOODS, byKey, computeNutrition, matchByName, nameKey } from "@svaad/contracts/health";
 
 interface Files {
   get(key: string): Promise<Uint8Array | null>;

@@ -5,8 +5,8 @@
  * anusaar") get a usual home range that is labelled as such, and amounts that
  * were never given are left out and listed.
  */
-import type { Bilingual, Ingredient, NutritionItem, NutritionNote, Nutrients, Range, RecipeLedger, Nutrition } from "@svaad/contracts";
-import { NUTRIENTS } from "@svaad/contracts";
+import type { Bilingual, Ingredient, RecipeLedger } from "../ledger";
+import { NUTRIENTS, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type Range } from "../rest";
 import { byKey, FOOD_SOURCE, type Food, type NutrientKey } from "./foods";
 
 type Grams = { range: Range; basis: NutritionItem["basis"]; why: string };
@@ -30,6 +30,7 @@ const UNIT_ALIAS: Record<string, string> = {
   cups: "cup", katoris: "katori", glasses: "glass", mutthi: "handful", handfuls: "handful",
   gram: "g", grams: "g", gm: "g", gms: "g", kilo: "kg", litre: "l", liter: "l", pieces: "piece", pc: "piece", nos: "piece",
   cloves: "clove", packets: "packet", pinches: "pinch", chutki: "pinch", inches: "inch",
+  bunches: "bunch", gaddi: "bunch", "गड्डी": "bunch", sprig: "bunch", sprigs: "bunch",
 };
 
 /** Usual home amounts for a family-size dish, used only when the cook gave no number. */
@@ -95,6 +96,13 @@ function measured(f: Food, amount: number, unit: string | null): Grams | null {
       const g = scale(ml, f.gPerMl);
       return { range: g, basis: "household", why: `${a} ${u} ≈ ${fmt(ml, "ml")} ≈ ${fmt(g)}` };
     }
+    case "bunch": {
+      // A market bunch: leafy greens are sold by the gaddi, herbs in small bunches.
+      const per = ["spinach", "methi_leaves", "mustard_greens", "collard_greens"].includes(f.key) ? r(200, 350) : ["coriander_leaves", "mint"].includes(f.key) ? r(30, 80) : f.key === "curry_leaves" ? r(1, 3) : null;
+      if (!per) return null;
+      const g = scale(per, a);
+      return { range: g, basis: "household", why: `${a} bunch ≈ ${fmt(g)}` };
+    }
     case "pinch":
       return { range: r(0.2 * a, 0.5 * a), basis: "household", why: `${a} pinch ≈ ${fmt(r(0.2 * a, 0.5 * a))}` };
     case "inch":
@@ -115,6 +123,41 @@ function measured(f: Food, amount: number, unit: string | null): Grams | null {
     default:
       return null;
   }
+}
+
+const NUM: [RegExp, number][] = [
+  [/(dedh|डेढ़|one and a half|1\.5)/i, 1.5],
+  [/(dhai|ढाई|two and a half|2\.5)/i, 2.5],
+  [/(aadh[aie]|आधा|आधी|half|½|0\.5)/i, 0.5],
+  [/(^|\s)(do|दो|two|2)(\s|$)/i, 2],
+  [/(^|\s)(teen|तीन|three|3)(\s|$)/i, 3],
+  [/(^|\s)(char|chaar|चार|four|4)(\s|$)/i, 4],
+];
+const UNIT_WORDS: [RegExp, string][] = [
+  [/(fistful|handful|mutth?i|मुट्ठी)/i, "handful"],
+  [/(katori|कटोरी|bowl)/i, "katori"],
+  [/(glass|gilas|गिलास)/i, "glass"],
+  [/(chhot[aie]\s*(chamm?ach|चम्मच)|छोटा चम्मच|chai\s*(ka|wala)\s*chamm?ach|teaspoon|\btsp\b)/i, "tsp"],
+  [/(bad[aie]\s*(chamm?ach|चम्मच)|बड़ा चम्मच|tablespoon|\btbsp\b)/i, "tbsp"],
+  [/(chamm?ach|चम्मच|spoon)/i, "spoon"],
+  [/(\bcup\b|कप)/i, "cup"],
+  [/(pinch|chutki|चुटकी)/i, "pinch"],
+  [/(bunch|gaddi|गड्डी)/i, "bunch"],
+];
+
+/**
+ * A home measure read from the cook's words when no number was recorded:
+ * "a fistful", "mutthi bhar", "do chammach", "a lemon-sized ball".
+ */
+export function measureFromWords(text: string): { amount: number; unit: string } | { grams: Range; say: string } | null {
+  const t = text.trim();
+  if (!t) return null;
+  if (/(lemon|nimbu|नींबू)[-\s]*(sized|size|jitn[aie]|जितना|जितनी|bhar)/i.test(t) || /size of a (small )?lemon/i.test(t)) return { grams: r(15, 25), say: "a lemon-sized ball" };
+  const unit = UNIT_WORDS.find(([re]) => re.test(t))?.[1];
+  if (!unit) return null;
+  const digits = /(\d+(?:\.\d+)?)/.exec(t);
+  const amount = digits ? Number(digits[1]) : (NUM.find(([re]) => re.test(t))?.[1] ?? 1);
+  return { amount, unit };
 }
 
 function typical(f: Food): Grams | null {
@@ -139,6 +182,12 @@ export function gramsFor(ing: Ingredient, f: Food): Grams | { range: null; why: 
     const t = typical(f);
     if (t) return { ...t, why: `"${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}" has no known weight; counted as a usual amount (${fmt(t.range)})` };
     return { range: null, why: `no known weight for "${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}"` };
+  }
+  const w = q.text ? measureFromWords(q.text) : null;
+  if (w) {
+    const m = "grams" in w ? { range: w.grams, basis: "household" as const, why: `${w.say} ≈ ${fmt(w.grams)}` } : measured(f, w.amount, w.unit);
+    // A measure in words is never exact: widened like an estimate.
+    if (m) return { ...m, range: scale(m.range, 0.7, 1.3), why: `"${q.text}": ${m.why} (±30%)` };
   }
   const t = typical(f);
   if (t) return q.text ? { ...t, why: `"${q.text}": ${t.why.replace(/^no amount given; /, "")}` } : t;

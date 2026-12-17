@@ -13,6 +13,7 @@ import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { TopBar } from "@/components/shell/app-shell";
 import { Stamp } from "@/components/ui/stamp";
+import { SAMPLE_SESSION } from "@/lib/health";
 import { NOTE_ICON } from "./live";
 
 const at = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
@@ -57,7 +58,7 @@ export function Understood({ id }: { id: string }) {
 
   return (
     <div className="us">
-      <TopBar title={t("How Svaad understood it", "Svaad ने कैसे समझा")} back={`/review/${id}`} />
+      <TopBar title={t("How Svaad understood it", "Svaad ने कैसे समझा")} back={book.data?.access === "owner" && !book.data.sample ? `/review/${id}` : `/book/${id}`} />
       <header className="us-head">
         <p className="label">{t("Behind the recipe", "रेसिपी के पीछे")}</p>
         <h1 className="display h1">{ledger ? b(ledger.dish.name) || t("Your recipe", "आपकी रेसिपी") : t("Your recipe", "आपकी रेसिपी")}</h1>
@@ -69,6 +70,15 @@ export function Understood({ id }: { id: string }) {
         </p>
       </header>
 
+      {sessions.some((s) => s.sessionId === SAMPLE_SESSION) && (
+        <p className="us-sample" role="note">
+          {t(
+            "Sample book: this walkthrough is rebuilt from the book, step by step. A recipe you record shows the real moments of your session, and Svaad's review after the call.",
+            "नमूना किताब: यह झलक किताब से ही, चरण-दर-चरण बनाई गई है। आप जो रेसिपी रिकॉर्ड करेंगी, उसमें आपके सत्र के असली पल और कॉल के बाद Svaad की जाँच दिखेगी।",
+          )}
+        </p>
+      )}
+
       {sessions.length === 0 ? (
         <section className="card us-empty">
           <p>{story.error ? t("This could not be loaded right now.", "अभी यह खुल नहीं पाया।") : t("There is no recorded session for this recipe yet.", "इस रेसिपी का अभी कोई रिकॉर्ड किया हुआ सत्र नहीं है।")}</p>
@@ -79,7 +89,7 @@ export function Understood({ id }: { id: string }) {
       ) : (
         <>
           <section className="us-stats" aria-label={t("At a glance", "एक नज़र में")}>
-            <Stat n={minutes} en="minutes recorded" hi="मिनट रिकॉर्ड" />
+            {!sessions.some((s) => s.sessionId === SAMPLE_SESSION) && <Stat n={minutes} en="minutes recorded" hi="मिनट रिकॉर्ड" />}
             <Stat n={all.filter((m) => m.kind === "cook").length} en="things you said" hi="बातें आपने कहीं" />
             <Stat n={asked} en="questions Svaad held" hi="सवाल Svaad ने रखे" />
             <Stat n={filled} en="values filled" hi="मात्राएँ भरीं" />
@@ -146,7 +156,7 @@ function SessionBlock({ s, index, many }: { s: SessionStory; index: number; many
     <section className="card us-session">
       <header className="us-session-head">
         <h2 className="display h3">
-          {many ? t(`Session ${index}`, `सत्र ${index}`) : t("The session", "सत्र")}
+          {s.sessionId === SAMPLE_SESSION ? t("Step by step", "चरण-दर-चरण") : many ? t(`Session ${index}`, `सत्र ${index}`) : t("The session", "सत्र")}
           {when && <small> · {when}</small>}
           {s.durationSec ? <small> · {at(s.durationSec)}</small> : null}
         </h2>

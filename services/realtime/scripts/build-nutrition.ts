@@ -1,5 +1,5 @@
 /**
- * Builds src/health/foods.json: nutrients per 100 g and household portion
+ * Builds packages/contracts/src/health/foods.json: nutrients per 100 g and household portion
  * weights for the ingredients of an Indian home kitchen.
  *
  * Nutrients come from the Indian Food Composition Tables 2017 (Longvah T. et
@@ -104,7 +104,7 @@ const KITCHEN: Kitchen[] = [
   { key: "sweet_potato", names: ["sweet potato", "शकरकंद", "shakarkandi"], ifct: "Sweet potato, brown skin", sr: "Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)" },
   { key: "methi_leaves", names: ["methi", "मेथी", "fenugreek leaves"], ifct: "Fenugreek leaves", sr: "Spinach, raw" },
   { key: "lemon", names: ["lemon", "नींबू", "nimbu", "lime", "lemon juice"], ifct: "Lemon, juice", sr: "Lemon juice, raw", pieceG: 30 },
-  { key: "coconut", names: ["coconut", "नारियल", "nariyal", "fresh coconut", "grated coconut"], ifct: "Coconut, kernel, fresh", sr: "Nuts, coconut meat, raw" },
+  { key: "coconut", names: ["coconut", "नारियल", "nariyal", "fresh coconut", "grated coconut"], ifct: "Coconut, kernel, fresh", sr: "Nuts, coconut meat, raw", gPerMl: 0.4 },
   { key: "dry_coconut", names: ["dry coconut", "desiccated coconut", "copra", "सूखा नारियल"], ifct: "Coconut, kernal, dry", sr: "Nuts, coconut meat, dried (desiccated), not sweetened", gPerMl: 0.35 },
   { key: "coconut_milk", names: ["coconut milk", "नारियल का दूध"], sr: "Nuts, coconut milk, canned (liquid expressed from grated meat and water)" },
   { key: "tamarind", names: ["tamarind", "इमली", "imli"], ifct: "Tamarind, pulp", sr: "Tamarinds, raw" },
@@ -174,6 +174,8 @@ const KITCHEN: Kitchen[] = [
   { key: "black_cardamom", names: ["black cardamom", "बड़ी इलायची", "badi elaichi"], ifct: "Cardamom, black", pieceG: 1.5, gPerMl: 0.4 },
   { key: "nutmeg", names: ["nutmeg", "जायफल", "jaiphal"], ifct: "Nutmeg", gPerMl: 0.45 },
   { key: "raw_mango", names: ["raw mango", "कच्ची कैरी", "कैरी", "kairi", "keri", "कच्चा आम", "kachcha aam", "green mango"], ifct: "Mango, green, raw", pieceG: 200, gPerMl: 0.6 },
+  { key: "collard_greens", names: ["haak", "हाक", "collard greens", "collard"], ifct: "Cabbage, collard greens", gPerMl: 0.15 },
+  { key: "sattu", names: ["sattu", "सत्तू", "roasted gram flour"], ifct: "Bengal gram, dal", approx: "sattu is roasted chana dal, ground; counted as chana dal", gPerMl: 0.45 },
   { key: "mace", names: ["mace", "जावित्री", "javitri"], ifct: "Mace", gPerMl: 0.35 },
 ];
 
@@ -301,7 +303,7 @@ const foods = KITCHEN.map((k) => {
     gPerMl: k.gPerMl ?? density(p),
   };
 });
-const out = join(import.meta.dir, "../src/health/foods.json");
+const out = join(import.meta.dir, "../../../packages/contracts/src/health/foods.json");
 writeFileSync(
   out,
   JSON.stringify(
