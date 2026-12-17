@@ -1,0 +1,183 @@
+/**
+ * Recipe ledger: the structured recipe state that the agent builds during a
+ * capture session and that every other surface (review, book, marketplace,
+ * cook-along) reads.
+ *
+ * Rule: a quantity is never invented. Every quantity carries a provenance:
+ *   said      - the cook said it ("do chammach")
+ *   seen      - read from a camera frame
+ *   estimated - the cook gave an approximation ("andaaz se", "thoda sa") or the
+ *               agent derived it from something she said; `text` keeps her words
+ *   missing   - not known yet
+ */
+import { z } from "zod";
+
+export const LANGS = ["hi", "en", "hinglish"] as const;
+export const Lang = z.enum(LANGS);
+export type Lang = z.infer<typeof Lang>;
+
+/** Text in both languages. Either side can be empty while a session is live. */
+export const Bilingual = z.object({
+  hi: z.string().default(""),
+  en: z.string().default(""),
+});
+export type Bilingual = z.infer<typeof Bilingual>;
+
+export const Provenance = z.enum(["said", "seen", "estimated", "missing"]);
+export type Provenance = z.infer<typeof Provenance>;
+
+export const Quantity = z.object({
+  /** Numeric amount when one exists (0.5 for "aadha"). */
+  amount: z.number().nullable().default(null),
+  /** Unit as a short English token: "tsp", "tbsp", "cup", "g", "ml", "piece", "pinch", "katori", ... */
+  unit: z.string().nullable().default(null),
+  /** The cook's own words for the quantity, verbatim where possible ("ek mutthi", "andaaz se"). */
+  text: z.string().default(""),
+  provenance: Provenance,
+  /** Free note, e.g. "as per taste", "seen on camera: about 2 tbsp". */
+  note: z.string().nullable().default(null),
+});
+export type Quantity = z.infer<typeof Quantity>;
+
+export const Ingredient = z.object({
+  id: z.string(),
+  name: Bilingual,
+  quantity: Quantity,
+  /** Preparation: "barik kata hua" / "finely chopped". */
+  prep: Bilingual.nullable().default(null),
+  optional: z.boolean().default(false),
+});
+export type Ingredient = z.infer<typeof Ingredient>;
+
+export const Utensil = z.object({
+  id: z.string(),
+  name: Bilingual,
+});
+export type Utensil = z.infer<typeof Utensil>;
+
+export const PhotoSource = z.enum(["agent", "cook", "upload"]);
+
+export const Photo = z.object({
+  id: z.string(),
+  /** S3 object key; resolve to a URL through the API (presigned GET). */
+  key: z.string(),
+  /** Short-lived URL, present when the server includes one. */
+  url: z.string().nullable().default(null),
+  stepId: z.string().nullable().default(null),
+  caption: Bilingual.nullable().default(null),
+  source: PhotoSource.default("agent"),
+  takenAt: z.string(), // ISO-8601
+});
+export type Photo = z.infer<typeof Photo>;
+
+export const Heat = z.enum(["low", "medium", "high", "off"]);
+
+export const Step = z.object({
+  id: z.string(),
+  /** 1-based position. The server keeps steps sorted by order. */
+  order: z.number().int().min(1),
+  /** What to do, as an instruction. */
+  action: Bilingual,
+  ingredientIds: z.array(z.string()).default([]),
+  utensilIds: z.array(z.string()).default([]),
+  durationSec: z.number().nullable().default(null),
+  /** Her words for the time ("5-7 minute", "jab tak gulabi na ho jaye"). */
+  durationText: z.string().nullable().default(null),
+  durationProvenance: Provenance.default("missing"),
+  heat: Heat.nullable().default(null),
+  /** How to know the step is done: "jab tak tel chhod de" / "until the oil separates". */
+  sensoryCues: z.array(Bilingual).default([]),
+  photos: z.array(Photo).default([]),
+  tips: z.array(Bilingual).default([]),
+});
+export type Step = z.infer<typeof Step>;
+
+export const OpenQuestionStatus = z.enum(["open", "asked", "answered", "dismissed"]);
+export const OpenQuestion = z.object({
+  id: z.string(),
+  about: z.enum(["dish", "servings", "ingredient", "step", "utensil", "other"]),
+  /** Id of the ingredient/step this question is about, when there is one. */
+  refId: z.string().nullable().default(null),
+  question: Bilingual,
+  status: OpenQuestionStatus.default("open"),
+  /** How many times it has been asked. The agent asks at most once unless the cook invites it. */
+  askedCount: z.number().int().default(0),
+});
+export type OpenQuestion = z.infer<typeof OpenQuestion>;
+
+export const Tip = z.object({
+  id: z.string(),
+  text: Bilingual,
+  stepId: z.string().nullable().default(null),
+});
+export type Tip = z.infer<typeof Tip>;
+
+export const Cook = z.object({
+  /** "anonymous" when she declined or did not give a name. Never ask again. */
+  mode: z.enum(["unknown", "named", "anonymous"]).default("unknown"),
+  name: z.string().nullable().default(null),
+  /** How the agent addresses her: "Sharda ji", "Dadi ji", "aap". */
+  addressAs: z.string().default("aap"),
+  /** Owning Svaad user, when signed in. */
+  userId: z.string().nullable().default(null),
+});
+export type Cook = z.infer<typeof Cook>;
+
+export const Diet = z.enum(["veg", "egg", "nonveg", "vegan", "jain"]);
+
+export const Dish = z.object({
+  name: Bilingual,
+  /** Region or community, if mentioned ("Punjabi", "Awadhi"). */
+  region: z.string().nullable().default(null),
+  /** Short English category: "snack", "curry", "dal", "sweet", "bread", "rice", "drink", ... */
+  category: z.string().nullable().default(null),
+  diet: Diet.nullable().default(null),
+  description: Bilingual.nullable().default(null),
+});
+export type Dish = z.infer<typeof Dish>;
+
+export const Servings = z.object({
+  count: z.number().nullable().default(null),
+  text: z.string().nullable().default(null),
+  provenance: Provenance.default("missing"),
+});
+export type Servings = z.infer<typeof Servings>;
+
+export const LedgerStatus = z.enum(["draft", "complete"]);
+
+export const RecipeLedger = z.object({
+  /** Recipe id (same as the recipe resource id). */
+  id: z.string(),
+  /** Increments on every change. Clients replace their copy when a higher version arrives. */
+  version: z.number().int(),
+  status: LedgerStatus.default("draft"),
+  dish: Dish,
+  servings: Servings,
+  cook: Cook,
+  /** The language the cook mostly speaks. */
+  language: Lang.default("hinglish"),
+  ingredients: z.array(Ingredient).default([]),
+  utensils: z.array(Utensil).default([]),
+  steps: z.array(Step).default([]),
+  openQuestions: z.array(OpenQuestion).default([]),
+  tips: z.array(Tip).default([]),
+  /** A family story or memory she shares about the dish. */
+  story: Bilingual.nullable().default(null),
+  totalTimeMin: z.number().nullable().default(null),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type RecipeLedger = z.infer<typeof RecipeLedger>;
+
+/** An empty ledger for a new recipe. */
+export function emptyLedger(id: string, now: string = new Date().toISOString()): RecipeLedger {
+  return RecipeLedger.parse({
+    id,
+    version: 0,
+    dish: { name: { hi: "", en: "" } },
+    servings: {},
+    cook: {},
+    createdAt: now,
+    updatedAt: now,
+  });
+}

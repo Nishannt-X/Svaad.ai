@@ -1,0 +1,271 @@
+/**
+ * REST API (JSON over HTTPS). Base path: `/v1`.
+ *
+ * Auth: `Authorization: Bearer <Cognito ID token>`. In local dev the server
+ * also accepts `Bearer dev:<userId>`. Public endpoints are marked.
+ *
+ * Errors: non-2xx responses carry `ApiError`.
+ * Lists: `{ items, nextCursor }`; pass `cursor` to get the next page.
+ */
+import { z } from "zod";
+import { Bilingual, Diet, Lang, Photo, RecipeLedger } from "./ledger";
+
+export const ApiError = z.object({
+  error: z.object({
+    code: z.string(), // bad_request | unauthorized | forbidden | not_found | conflict | internal
+    message: z.string(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+export const page = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+// ---------------------------------------------------------------- users
+
+export const UserProfile = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  /** How Svaad addresses her in sessions ("Sharda ji"). */
+  addressAs: z.string().nullable().default(null),
+  language: Lang.default("hinglish"),
+  region: z.string().nullable().default(null),
+  bio: Bilingual.nullable().default(null),
+  avatarKey: z.string().nullable().default(null),
+  avatarUrl: z.string().nullable().default(null),
+  onboarded: z.boolean().default(false),
+  createdAt: z.string(),
+});
+export type UserProfile = z.infer<typeof UserProfile>;
+
+/** GET /v1/me -> UserProfile (created on first call). PATCH /v1/me body: */
+export const UpdateProfileRequest = UserProfile.pick({
+  displayName: true,
+  addressAs: true,
+  language: true,
+  region: true,
+  bio: true,
+  avatarKey: true,
+  onboarded: true,
+}).partial();
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequest>;
+
+// ---------------------------------------------------------------- recipes
+
+export const Visibility = z.enum(["private", "unlisted", "public"]);
+export type Visibility = z.infer<typeof Visibility>;
+
+export const BookStatus = z.enum(["none", "pending", "ready", "failed"]);
+
+export const RecipeSummary = z.object({
+  recipeId: z.string(),
+  ownerId: z.string(),
+  title: Bilingual,
+  status: z.enum(["draft", "complete"]),
+  coverPhoto: Photo.nullable().default(null),
+  ingredientCount: z.number().int(),
+  stepCount: z.number().int(),
+  openQuestionCount: z.number().int(),
+  visibility: Visibility.default("private"),
+  listingId: z.string().nullable().default(null),
+  bookStatus: BookStatus.default("none"),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type RecipeSummary = z.infer<typeof RecipeSummary>;
+
+/** GET /v1/recipes -> RecipeList (mine, newest first) */
+export const RecipeList = page(RecipeSummary);
+export type RecipeList = z.infer<typeof RecipeList>;
+
+/** GET /v1/recipes/:id -> Recipe. Readable by the owner, by buyers, and by anyone if public/unlisted (purchase still required for paid listings). */
+export const Recipe = z.object({
+  recipeId: z.string(),
+  ownerId: z.string(),
+  ledger: RecipeLedger,
+  visibility: Visibility,
+  listingId: z.string().nullable(),
+  bookStatus: BookStatus,
+  bookUrl: z.string().nullable(),
+  /** "owner" | "buyer" | "viewer" */
+  access: z.enum(["owner", "buyer", "viewer"]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Recipe = z.infer<typeof Recipe>;
+
+/** POST /v1/recipes -> Recipe (new empty draft; realtime capture usually creates it instead) */
+export const CreateRecipeRequest = z.object({
+  title: Bilingual.optional(),
+  language: Lang.optional(),
+});
+
+/**
+ * PATCH /v1/recipes/:id -> Recipe. Replace the ledger after edits on the review
+ * screen. `ledger.version` must equal the current version (optimistic lock,
+ * 409 conflict otherwise); the server increments it.
+ */
+export const UpdateRecipeRequest = z.object({
+  ledger: RecipeLedger,
+});
+
+/** DELETE /v1/recipes/:id -> 204. Also unpublishes its listing. */
+
+// ---------------------------------------------------------------- photos
+
+/** POST /v1/recipes/:id/photos/upload-url */
+export const PhotoUploadRequest = z.object({
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  stepId: z.string().nullable().optional(),
+  caption: Bilingual.nullable().optional(),
+});
+export const PhotoUploadResponse = z.object({
+  photo: Photo,
+  /** PUT the bytes here with header Content-Type = contentType. Expires in 10 minutes. */
+  uploadUrl: z.string(),
+  headers: z.record(z.string(), z.string()),
+});
+export type PhotoUploadResponse = z.infer<typeof PhotoUploadResponse>;
+/** After the PUT succeeds the photo is attached to the ledger (step or cover). No confirm call needed. */
+
+// ---------------------------------------------------------------- recipe book
+
+/** POST /v1/recipes/:id/book -> BookResponse (202, starts generation). */
+export const BookRequest = z.object({
+  /** "bilingual" (Hindi + English side by side), "hi" or "en". */
+  language: z.enum(["bilingual", "hi", "en"]).default("bilingual"),
+});
+/** GET /v1/recipes/:id/book -> BookResponse. Poll every ~2 s while pending. */
+export const BookResponse = z.object({
+  status: BookStatus,
+  /** Presigned PDF URL when ready (valid ~1 hour). */
+  url: z.string().nullable(),
+  /** HTML preview the web app can embed while the PDF renders. */
+  previewUrl: z.string().nullable().default(null),
+  generatedAt: z.string().nullable(),
+  error: z.string().nullable().default(null),
+});
+export type BookResponse = z.infer<typeof BookResponse>;
+
+// ---------------------------------------------------------------- marketplace
+
+export const Price = z.object({
+  /** Whole rupees. 0 = free. */
+  amountInr: z.number().int().min(0),
+});
+export type Price = z.infer<typeof Price>;
+
+export const CookProfile = z.object({
+  cookId: z.string(), // = userId
+  displayName: z.string(),
+  region: z.string().nullable(),
+  bio: Bilingual.nullable(),
+  avatarUrl: z.string().nullable(),
+  recipeCount: z.number().int(),
+  totalSales: z.number().int(),
+  joinedAt: z.string(),
+});
+export type CookProfile = z.infer<typeof CookProfile>;
+
+export const Listing = z.object({
+  listingId: z.string(),
+  recipeId: z.string(),
+  cookId: z.string(),
+  cookName: z.string(),
+  title: Bilingual,
+  description: Bilingual.nullable(),
+  region: z.string().nullable(),
+  category: z.string().nullable(),
+  diet: Diet.nullable(),
+  coverPhotoUrl: z.string().nullable(),
+  price: Price,
+  visibility: Visibility,
+  ingredientCount: z.number().int(),
+  stepCount: z.number().int(),
+  totalTimeMin: z.number().nullable(),
+  salesCount: z.number().int(),
+  publishedAt: z.string(),
+});
+export type Listing = z.infer<typeof Listing>;
+
+/** Listing detail adds a free preview: ingredient names (no quantities) and the first step. */
+export const ListingDetail = Listing.extend({
+  cook: CookProfile,
+  previewIngredients: z.array(Bilingual),
+  previewSteps: z.array(Bilingual),
+  /** True when the caller owns or bought it (or it is free). */
+  unlocked: z.boolean(),
+});
+export type ListingDetail = z.infer<typeof ListingDetail>;
+
+/**
+ * POST /v1/recipes/:id/publish -> Listing. Re-posting updates the listing.
+ * visibility "private" unpublishes (listing hidden, purchases keep access).
+ */
+export const PublishRequest = z.object({
+  visibility: Visibility,
+  price: Price,
+  description: Bilingual.optional(),
+});
+export type PublishRequest = z.infer<typeof PublishRequest>;
+
+/** GET /v1/marketplace/listings (public) query params */
+export const ListingQuery = z.object({
+  q: z.string().optional(),
+  region: z.string().optional(),
+  category: z.string().optional(),
+  diet: Diet.optional(),
+  free: z.coerce.boolean().optional(),
+  sort: z.enum(["new", "popular", "price_asc", "price_desc"]).default("new"),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const ListingList = page(Listing);
+export type ListingList = z.infer<typeof ListingList>;
+
+/** GET /v1/marketplace/listings/:listingId (public) -> ListingDetail */
+/** GET /v1/cooks/:cookId (public) -> CookProfile & { listings: Listing[] } */
+export const CookPage = z.object({ cook: CookProfile, listings: z.array(Listing) });
+export type CookPage = z.infer<typeof CookPage>;
+
+// ---------------------------------------------------------------- purchases
+
+export const Purchase = z.object({
+  purchaseId: z.string(),
+  listingId: z.string(),
+  recipeId: z.string(),
+  buyerId: z.string(),
+  cookId: z.string(),
+  title: Bilingual,
+  amountInr: z.number().int(),
+  /** Demo only: no real payment is taken. */
+  demo: z.literal(true),
+  purchasedAt: z.string(),
+});
+export type Purchase = z.infer<typeof Purchase>;
+
+/** POST /v1/marketplace/listings/:listingId/purchase -> Purchase (idempotent per buyer+listing) */
+/** GET /v1/purchases -> page(Purchase) */
+export const PurchaseList = page(Purchase);
+
+/** GET /v1/me/earnings -> Earnings */
+export const Earnings = z.object({
+  totalInr: z.number().int(),
+  salesCount: z.number().int(),
+  /** Cook's share after platform fee (demo: 80%). */
+  payoutInr: z.number().int(),
+  byListing: z.array(
+    z.object({ listingId: z.string(), title: Bilingual, salesCount: z.number().int(), totalInr: z.number().int() }),
+  ),
+  recentSales: z.array(Purchase),
+});
+export type Earnings = z.infer<typeof Earnings>;
+
+// ---------------------------------------------------------------- misc
+
+/** GET /v1/health (public) */
+export const Health = z.object({
+  ok: z.boolean(),
+  version: z.string(),
+  providers: z.object({ llm: z.string(), stt: z.string(), tts: z.string() }),
+});

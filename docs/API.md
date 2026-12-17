@@ -1,0 +1,180 @@
+# Svaad.ai API
+
+The typed source of truth is [`packages/contracts`](../packages/contracts/src)
+(TypeScript types and zod schemas). This page explains it. If the two ever
+disagree, the code wins and this page has a bug.
+
+- Contract version: **1** (`PROTOCOL_VERSION`). Changes after 17 Dec are additive only.
+- Base URL (local): `http://localhost:8787`. Deployed: see `docs/ARCHITECTURE.md`.
+- Using it from the web app: add `"@svaad/contracts": "file:../../packages/contracts"`
+  to `apps/web/package.json` and list it in `transpilePackages` in `next.config`.
+  It ships TypeScript source; it depends only on `zod` (v4).
+
+## Auth
+
+The web app signs users in with Amazon Cognito (user pool + app client; IDs are
+in the deployed stack outputs). Every authenticated request sends the Cognito
+**ID token**:
+
+- REST: `Authorization: Bearer <idToken>`
+- WebSocket: `wss://<host>/v1/realtime?token=<idToken>` (browsers cannot set
+  headers on WebSocket upgrades)
+
+Local dev without Cognito: the token `dev:<anyUserId>` is accepted when the
+server runs with `AUTH_MODE=dev` (the default locally). Example:
+`Authorization: Bearer dev:dadi1`.
+
+## Recipe ledger
+
+`RecipeLedger` (in `ledger.ts`) is the structured recipe the agent builds while
+she talks. Review, book, marketplace and cook-along all read it.
+
+| Field | Notes |
+|---|---|
+| `id`, `version` | `version` increments on every change. Replace your copy when a higher one arrives. |
+| `status` | `draft` or `complete` |
+| `dish` | `name {hi,en}`, `region`, `category` (`snack`, `curry`, `dal`, `sweet`...), `diet`, `description` |
+| `servings` | `count`, `text` (her words), `provenance` |
+| `cook` | `mode` = `unknown` / `named` / `anonymous`, `name`, `addressAs` ("Sharda ji", "aap") |
+| `language` | `hi` / `en` / `hinglish`: what she mostly speaks |
+| `ingredients[]` | `id`, `name {hi,en}`, `quantity`, `prep`, `optional` |
+| `ingredients[].quantity` | `amount`, `unit`, `text` (her words), `provenance`, `note` |
+| `utensils[]` | `id`, `name` |
+| `steps[]` | `id`, `order` (1-based), `action {hi,en}`, `ingredientIds`, `utensilIds`, `durationSec`, `durationText`, `durationProvenance`, `heat`, `sensoryCues[]`, `photos[]`, `tips[]` |
+| `openQuestions[]` | what is still missing; `status` = `open` / `asked` / `answered` / `dismissed`, `askedCount` |
+| `tips[]`, `story` | her tips and the family story, bilingual |
+
+**Provenance** is on every quantity, servings and step duration:
+`said` (she said it), `seen` (read from the camera), `estimated` ("andaaz se",
+"thoda sa", or derived from what she said; `text` keeps her words), `missing`.
+A quantity is never invented. Show provenance in the UI (for example a small
+badge), and show `text` next to the normalised amount.
+
+Bilingual fields may have one side empty during a live session; the server fills
+the other language after each turn and again when the session ends.
+
+## Realtime session (WebSocket)
+
+Endpoint: `GET /v1/realtime?token=...` upgraded to a WebSocket. One socket = one
+session.
+
+**Frames**
+
+- Client text frames: JSON `ClientMessage`.
+- Client binary frames: microphone audio, raw PCM `pcm_s16le`, mono, **16 kHz**,
+  20-100 ms per frame. Stream continuously after `session.ready`; the server does
+  voice activity detection and endpointing. (Base64 alternative: `audio.chunk`.)
+- Server text frames: JSON `ServerMessage`. The server never sends binary frames.
+
+**Typical capture flow**
+
+```
+client                                   server
+session.start {mode:"capture"}  ─────▶
+                                ◀─────   session.ready {sessionId, recipeId, ledger}
+                                ◀─────   agent.say {intent:"greet"} + tts.audio... + tts.end
+<binary PCM frames> ...         ─────▶
+                                ◀─────   agent.state {listening}
+                                ◀─────   stt.partial {text} ... stt.final {text}
+                                ◀─────   agent.state {thinking}
+                                ◀─────   ledger.update {ledger, changes}
+                                ◀─────   agent.say {text, lang} ; agent.state {speaking}
+                                ◀─────   tts.audio {seq, data} ... tts.end
+                                ◀─────   turn.metrics {totalMs, ...}
+                                ◀─────   agent.request_camera {requestId, prompt}
+camera.frame {requestId, jpeg}  ─────▶
+                                ◀─────   ledger.update (e.g. quantity provenance "seen")
+                                ◀─────   agent.capture_photo {requestId, stepId}
+camera.frame {reason:"photo"}   ─────▶
+                                ◀─────   photo.saved {photo}
+session.end                     ─────▶
+                                ◀─────   session.ended {recipeId, ledger}
+```
+
+### Client → server
+
+| type | fields | notes |
+|---|---|---|
+| `session.start` | `lang` (`hi`/`en`/`hinglish`/`auto`), `mode` (`capture`/`guide`), `recipeId?`, `audio?`, `tts?` | First message. `recipeId` continues a draft (capture) or picks the recipe to cook (guide, required). `tts:false` gives text only. |
+| binary frame | PCM 16 kHz s16le mono | Microphone. |
+| `audio.chunk` | `data` (base64 PCM) | Same as a binary frame. |
+| `text.input` | `text` | Typed turn, handled like a final transcript. For tests, the walkthrough and accessibility. |
+| `camera.frame` | `jpeg` (base64, no `data:` prefix), `requestId?`, `reason` (`requested`/`photo`/`cook`), `stepId?` | Reply to `agent.request_camera` or `agent.capture_photo`, or the cook tapped capture. Keep it ≤ ~400 KB (1024 px long edge). |
+| `camera.unavailable` | `requestId?` | Camera off or declined; the agent moves on without it. |
+| `client.interrupt` | | Barge-in by tap. Server stops TTS and listens. |
+| `client.playback` | `utteranceId`, `state` (`started`/`ended`/`stopped`) | Report playback so the server can ignore its own voice (echo) and time turn-taking. |
+| `timer.done` | `timerId` | A timer the agent set has finished on the device. |
+| `guide.control` | `action` (`next`/`previous`/`repeat`/`goto`), `stepIndex?` | Cook-along buttons; voice does the same. |
+| `session.end` | | Finish. The server reconciles the ledger and saves it. |
+| `ping` | `t?` | Keep-alive; answered by `pong`. Send every 20 s. |
+
+### Server → client
+
+| type | fields | notes |
+|---|---|---|
+| `session.ready` | `sessionId`, `recipeId`, `mode`, `ledger`, `providers {stt,tts,llm}`, `protocol` | |
+| `stt.partial` | `utteranceId`, `text` | Live caption, replaced by later partials. |
+| `stt.final` | `utteranceId`, `text`, `lang` | Final caption for that utterance. |
+| `agent.state` | `state` = `idle`/`listening`/`thinking`/`speaking`/`watching` | Drive the presence animation. |
+| `agent.say` | `utteranceId`, `text`, `lang`, `intent` | Caption of what the agent says. Arrives before its audio. `intent`: `greet`, `ask`, `acknowledge`, `confirm`, `camera`, `wrap_up`, `guide`, `answer`. |
+| `tts.audio` | `utteranceId`, `seq`, `data` (base64), `encoding` (`pcm_s16le`/`mp3`/`wav`), `sampleRate` | Play in `seq` order. For `pcm_s16le`, use the given `sampleRate`. |
+| `tts.end` | `utteranceId` | Last chunk sent. |
+| `tts.stop` | `utteranceId` | Barge-in: stop playback now and drop queued chunks. |
+| `agent.request_camera` | `requestId`, `reason`, `prompt`, `stepId` | Show the camera prompt; reply with `camera.frame {requestId}` or `camera.unavailable`. |
+| `agent.capture_photo` | `requestId`, `stepId`, `caption` | Grab a frame now and send `camera.frame {reason:"photo", requestId}`. |
+| `photo.saved` | `photo` | Stored in S3 and attached to the step. |
+| `ledger.update` | `ledger` (full), `changes[]` | Full ledger every time; `changes` is a human list for toasts. |
+| `timer.set` | `timerId`, `seconds`, `label {hi,en}`, `stepId` | Start a visible countdown; send `timer.done` when it ends. |
+| `timer.cancel` | `timerId` | |
+| `guide.step` | `stepIndex` (0-based), `totalSteps`, `step` | Cook-along: the current step. |
+| `turn.metrics` | `turnId`, `sttFinalMs`, `llmMs`, `ttsFirstAudioMs`, `totalMs`, `model` | Latency per turn (debug overlay). |
+| `session.ended` | `recipeId`, `ledger` | Final ledger after reconciliation. |
+| `error` | `code`, `message`, `retryable` | Codes: `bad_message`, `unauthorized`, `not_found`, `stt_unavailable`, `tts_unavailable`, `llm_timeout`, `llm_error`, `internal`. |
+| `pong` | `t?` | |
+
+**Client audio tips.** Use `getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}})`,
+an AudioWorklet that downsamples to 16 kHz and converts Float32 → Int16 LE, and send
+frames of ~40 ms (1280 bytes). On `tts.stop`, stop the playing node and clear the queue.
+
+### Cook-along (`mode: "guide"`)
+
+`session.start {mode:"guide", recipeId}`. The agent teaches one step at a time
+in the cook's own words, sends `guide.step` when the step changes, sets timers
+from step durations, and answers doubts by voice. It can ask to see the pan with
+`agent.request_camera` ("dikhaiye, rang sahi hai?"). `guide.control` buttons work
+alongside voice.
+
+## REST
+
+All paths are under `/v1`. JSON in and out. Errors: `{ "error": { "code", "message" } }`
+with codes `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `internal`.
+Lists: `{ "items": [...], "nextCursor": string | null }`.
+
+| Method & path | Auth | Body → Response |
+|---|---|---|
+| `GET /v1/health` | public | → `Health` |
+| `GET /v1/me` | user | → `UserProfile` (created on first call) |
+| `PATCH /v1/me` | user | `UpdateProfileRequest` → `UserProfile` |
+| `GET /v1/recipes` | user | → `RecipeList` (mine, newest first) |
+| `POST /v1/recipes` | user | `CreateRecipeRequest` → `Recipe` (empty draft) |
+| `GET /v1/recipes/:id` | owner, buyer, or anyone if public/unlisted and free | → `Recipe` |
+| `PATCH /v1/recipes/:id` | owner | `UpdateRecipeRequest` (`ledger.version` = current, else 409) → `Recipe` |
+| `DELETE /v1/recipes/:id` | owner | → 204 |
+| `POST /v1/recipes/:id/photos/upload-url` | owner | `PhotoUploadRequest` → `PhotoUploadResponse` (then `PUT` bytes to `uploadUrl`) |
+| `POST /v1/recipes/:id/book` | owner or buyer | `BookRequest` → 202 `BookResponse` |
+| `GET /v1/recipes/:id/book` | owner or buyer | → `BookResponse` (poll while `pending`) |
+| `POST /v1/recipes/:id/publish` | owner | `PublishRequest` → `Listing` |
+| `GET /v1/marketplace/listings` | public | query `ListingQuery` → `ListingList` |
+| `GET /v1/marketplace/listings/:listingId` | public (token optional, sets `unlocked`) | → `ListingDetail` |
+| `POST /v1/marketplace/listings/:listingId/purchase` | user | → `Purchase` (demo, no payment; idempotent) |
+| `GET /v1/cooks/:cookId` | public | → `CookPage` |
+| `GET /v1/purchases` | user | → `PurchaseList` |
+| `GET /v1/me/earnings` | user | → `Earnings` |
+
+Notes:
+- Photos: S3 keys are private; the API returns short-lived presigned URLs in
+  `Photo.url`, `Listing.coverPhotoUrl` and `BookResponse.url`.
+- Publish with `visibility: "private"` to unpublish. `unlisted` = reachable by
+  link but not in search.
+- Purchase is a demo transaction recorded in DynamoDB; the cook's earnings
+  dashboard reads from it.
