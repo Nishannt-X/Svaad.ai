@@ -1,0 +1,215 @@
+# Svaad.ai architecture
+
+Owner: backend agent (Opus). Last updated 17 Dec 2026. API details: [`API.md`](API.md).
+Code: `services/realtime` (service), `packages/contracts` (shared types), `infra` (CDK).
+
+## Overview
+
+```mermaid
+flowchart LR
+  subgraph Browser["Web app (Next.js on AWS Amplify)"]
+    MIC[Mic 16 kHz PCM] --> WS
+    CAM[Camera frames] --> WS
+    WS((WebSocket))
+    REST((REST))
+  end
+  WS -- wss --> CF[Amazon CloudFront]
+  REST -- https --> CF
+  CF --> ALB[Application Load Balancer] --> SVC
+
+  subgraph SVC["Realtime service (Bun, ECS Fargate)"]
+    SESS[Session: turn-taking, barge-in, echo filter, deadlines]
+    BRAIN[Capture / guide brain]
+    SCRIBE[Scribe agent, Strands Agents]
+    API[REST API, Hono]
+  end
+
+  SESS <-- stream --> GNANI[Gnani STT/TTS\nSarvam fallback]
+  BRAIN -- ConverseStream --> BR[Amazon Bedrock\nKimi K2.5, Nova 2 Lite vision]
+  SCRIBE -- Converse + tools --> BR
+  API --> DDB[(Amazon DynamoDB)]
+  SESS --> DDB
+  SESS --> S3[(Amazon S3\nphotos, books)]
+  API -- presigned URLs --> S3
+  API --> SQS[Amazon SQS] --> LBD[AWS Lambda\nChromium PDF] --> S3
+  API -. verify ID tokens .-> COG[Amazon Cognito]
+  SVC -. EMF metrics, logs .-> CW[Amazon CloudWatch]
+```
+
+## The brain
+
+The original prototype used rules and regex to parse meaning. It asked a cook for her
+name again after she declined, and greeted her as "Maggi banana sikhaunga ji". The new
+brain is an LLM-driven dialogue manager.
+
+**Every turn** (a final transcript, a camera frame, or an event such as "timer done")
+calls Amazon Bedrock once with:
+
+- a static system prompt (persona, rules, provenance policy, op formats, three short
+  examples), which is cacheable;
+- the current recipe ledger, compacted, with ids;
+- the list of questions already asked ("never ask again");
+- the last 24 conversation lines;
+- what she just said, plus a reply-language hint for that utterance.
+
+The model returns **one JSON decision**, with its keys in a fixed order:
+`heard` (gist), `action` (speak/silent), `say`, `lang`, `intent`, `asks`, `camera`,
+`photo`, `timer`, `ops[]`, `end_session`. Because `say` comes early, the session starts
+TTS as soon as that string is complete. The ledger operations stream in after it
+without delaying speech. Each op is validated on its own (zod), so one bad op does not
+lose the rest.
+
+**Ledger operations** (`services/realtime/src/brain/ledger-ops.ts`) are applied by
+deterministic code that handles ids, de-duplication by name, ordering and provenance
+rules. For example, `said` without an amount or her words becomes `missing`. The code
+also keeps one open question per missing quantity. Nothing in code interprets her
+words.
+
+**Policy guards** in code back up the prompt:
+- If she was asked her name and two turns pass without one, she is treated as anonymous,
+  so the name is never asked again.
+- Echo filter: a transcript is dropped when most of its words match what Svaad just said.
+- The scribe cannot change the cook's identity. It also cannot add an amount or a
+  duration unless that text appears in her transcript, or add a heat level she did not
+  give.
+
+**Scribe** (`brain/scribe.ts`): a Strands Agents agent on Bedrock with two tools,
+`view_ledger` and `apply_ops`. It runs in the background every 6 turns and once at
+session end. It fills translations, merges duplicates, adds facts the fast turn missed,
+links ingredients to steps and writes the dish description. It edits only through the
+same ops, so every provenance rule still applies.
+
+**Cook-along brain** (`brain/guide.ts`): it is given the whole saved recipe and teaches
+it one step at a time in the cook's words. It moves between steps (`goto`), sets timers
+from step durations, asks for the camera to check a sensory cue, and answers doubts
+from the recipe only.
+
+**Vision**: when she shows the camera, the frame goes into the same turn call as an
+image (Nova 2 Lite by default, `VISION_MODEL`). The model can then mark quantities as
+`seen` or add sensory cues.
+
+### Model choice (measured 17 Dec 2026, us-east-1, from a laptop in India)
+
+The eval suite has 20 scripted conversations and 70 structured checks. They include
+both prototype failures, a declined name in English and Roman Hinglish, a dish declared
+while answering something else, vague quantities asked once, "itna" → camera,
+corrections, visual cues, silence while she thinks aloud or talks to family, timers,
+servings with preparation, a family story, wrap-up, and a full 8-turn Maggi session.
+
+| Model (Bedrock) | Check pass | Case pass | Reply ready p50 / p95 | Notes |
+|---|---|---|---|---|
+| **moonshotai.kimi-k2.5** | **100%** (210/210, 3 runs) | **100%** | 1175 / 1699 ms | chosen turn + scribe model |
+| mistral.mistral-large-3 | 97.6% (3 runs) | 92% | 1147 / 2406 ms | fails "talking to family → silent" |
+| qwen.qwen3-next-80b-a3b | 97.1% | 90% | 1495 / 2885 ms | |
+| zai.glm-4.7 | 95.7% | 85% | 1233 / 2406 ms | |
+| us.amazon.nova-2-lite | 94.3% | 80% | 953 / 2155 ms | replies in Hindi to English speakers; misses Hindi number words |
+| amazon.nova-pro | 92.9% | 75% | 1268 / 2572 ms | same language issue; invents durations as scribe |
+| openai.gpt-oss-120b | 68.4% | 50% | 2737 / 4332 ms | |
+| Claude Haiku/Sonnet/Opus 5.x | n/a | n/a | n/a | "not available for this account" |
+
+"Reply ready" means the time from the request to a complete `say` string, measured on a
+laptop with about 270 ms round trip to us-east-1. Inside the region the network share
+drops to about 1 ms. Reports are written to `services/realtime/eval/reports/` (gitignored).
+Re-run with `bun run eval -- --model <id> --repeat 3`.
+
+## Realtime voice loop
+
+`services/realtime/src/session/session.ts`, one instance per WebSocket.
+
+1. The browser streams 16 kHz PCM. The service re-frames it into 1024-byte frames for
+   Gnani Prisma v3.0 (`wss://api.vachana.ai/stt/v3/stream`, Hindi + English code-mix,
+   cooking key-terms, VAD with 450 ms minimum silence).
+2. Gnani VAD events drive turn-taking. `speech_start` while Svaad is speaking (after a
+   350 ms grace period) is a **barge-in**: TTS is aborted and `tts.stop` is sent.
+   `processing` marks the end of speech, which starts the latency clock.
+3. A final transcript goes through the echo filter, then to `stt.final`, then to a
+   brain turn. If she keeps talking before Svaad has said anything, the in-flight turn
+   is cancelled and re-run with both utterances merged, so it never answers half a
+   thought.
+4. The `say` string is sent as `agent.say` right away and streams through Gnani Timbre
+   v3.0 TTS (SSE, raw PCM 24 kHz) as `tts.audio` chunks. Speaking ends on
+   `client.playback ended`, or after the audio duration as a fallback.
+5. Ledger changes go out as `ledger.update` (the full ledger, with presigned photo
+   URLs). A camera request becomes `agent.request_camera`, and the next `camera.frame`
+   goes into a vision turn and is saved as a step photo. A timer becomes `timer.set`.
+6. Deadlines: every Bedrock call has a 9 s cap (`TURN_TIMEOUT_MS`). A failed or
+   malformed turn stays silent and sends a retryable `error`, so it never hangs or
+   speaks nonsense.
+7. Per-turn latency goes to the client (`turn.metrics`) and to CloudWatch through
+   Embedded Metric Format log lines: `TotalMs`, `SayReadyMs`, `LlmMs`, `TtsFirstAudioMs`,
+   barge-ins and op errors.
+
+Providers sit behind `SttProvider` / `TtsProvider`. Sarvam (`saaras:v4` realtime STT,
+`bulbul:v4-flash` TTS) is the fallback. TTS falls through the chain if Gnani errors
+before producing audio. Without speech keys the session runs text-only, using
+`text.input` and captions.
+
+Latency budget, cook stops talking → first audio, deployed in us-east-1:
+VAD silence (450 ms) + STT final (about 150-300 ms) + reply ready (about 900 ms in
+region) + TTS first audio (about 200-300 ms) ≈ 1.7-2.0 s. The 1.2 s target needs either
+a lower VAD silence threshold or Bedrock in ap-south-1, which is currently blocked by
+account verification (see Blockers).
+
+## Data
+
+| Entity | DynamoDB table (key) | GSIs |
+|---|---|---|
+| users | `userId` | |
+| recipes | `recipeId` | `byOwner` (ownerId, updatedAt) |
+| sessions | `sessionId` | `byRecipe` (recipeId, startedAt) |
+| listings | `listingId` | `byCook` (cookId, publishedAt), `byVisibility` (visibility, publishedAt) |
+| purchases | `buyerId` + `listingId` | `byCook` (cookId, purchasedAt) |
+
+A recipe item embeds its whole ledger (a few KB; photos are S3 keys). S3 holds
+`recipes/{id}/photos/*.jpg` and `recipes/{id}/book/{version}-{lang}.{pdf,html}`. All
+objects are private and reached through presigned URLs.
+
+Store backends behind one interface: `dynamo` (target), `s3` (JSON records with index
+keys, single instance, used while DynamoDB is denied), and `memory` (local dev,
+persisted to `.data/store.json`).
+
+## Recipe book
+
+`src/book/template.ts` renders bilingual HTML (A5, Hindi and English side by side,
+provenance badges such as "अंदाज़ से / approx.", step photos, cues, tips, the family
+story). Noto Sans and Noto Serif Devanagari (SIL OFL) are embedded as data URLs, so
+Chromium shapes conjuncts and matras correctly without system fonts. Headless Chromium
+(puppeteer-core) prints the PDF. When deployed, the API queues an SQS job and a
+container Lambda (`Dockerfile.book`, `@sparticuz/chromium`) renders it. Locally, and in
+the fallback host, it renders in-process.
+
+## Why these AWS pieces
+
+- **ECS Fargate + ALB** for the realtime service: long-lived WebSockets with
+  per-session state, audio streaming and outbound streams to Bedrock and Gnani. API
+  Gateway WebSocket + Lambda would be one invocation per audio frame with external
+  state, which is slow and complex. App Runner does not support WebSockets.
+- **CloudFront** in front: HTTPS/WSS on a `*.cloudfront.net` domain without buying one,
+  and edge locations in India.
+- **DynamoDB** on-demand: key-value access patterns, zero ops.
+- **SQS + Lambda** for books: PDF rendering is bursty, CPU-heavy and slow (2-3 s), so
+  it is kept off the realtime box with retries and a DLQ.
+- **Cognito** for auth, **Secrets Manager** for speech keys, **CloudWatch** for
+  dashboards and alarms.
+- **No Redis or Kafka.** Session state lives in the process that owns the socket, ALB
+  stickiness keeps a session on one task, and there is no fan-out or cross-session
+  stream to justify a broker. SQS covers the one async job.
+
+## Environments
+
+- **Local**: `cd services/realtime && bun run dev`. Uses real Bedrock with your AWS
+  profile, real Gnani if `GNANI_API_KEY` is set, the memory store and local media. See
+  `.env.example`.
+- **AWS (target)**: `cd infra && bun x cdk deploy`. The stack synthesises (54
+  resources). Deploying needs CloudFormation.
+
+## Blockers (17 Dec)
+
+Account 873166718544 is under an organisation service control policy
+(`p-mz4g098s`). It explicitly denies CloudFormation, DynamoDB, Lambda, ECS, ECR, ELB,
+EC2, Cognito, SQS, Secrets Manager, SSM, API Gateway, App Runner, Amplify, EventBridge
+and X-Ray. Allowed: Bedrock (us-east-1), S3, CloudFront, IAM, CloudWatch and Logs, and
+Lightsail. Bedrock in ap-south-1 reports "account is being verified", so this may lift.
+Until it does, the fallback deployment uses only allowed services: S3 store, built-in
+auth (`AUTH_MODE=local`), Lightsail for compute, CloudFront for HTTPS/WSS, and Bedrock
+through an IAM user.
