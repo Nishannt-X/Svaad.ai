@@ -1,2 +1,4 @@
 import { Browse } from "@/components/spaces";
-export default function Page() { return <Browse />; }
+export default function Page() {
+  return <Browse />;
+}

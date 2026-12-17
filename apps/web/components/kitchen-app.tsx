@@ -68,7 +68,11 @@ export function KitchenProvider({ children }: { children: React.ReactNode }) {
       <a href="#content" className="skip">
         {t("Skip to content", "सामग्री पर जाएँ")}
       </a>
-      {error && <p role="alert" className="notice">{error}</p>}
+      {error && (
+        <p role="alert" className="notice">
+          {error}
+        </p>
+      )}
       {children}
     </KitchenContext.Provider>
   );

@@ -81,7 +81,47 @@ export function BookFlow({ page, id }: { page: string; id: string }) {
     return (
       <section className="section">
         <Heading kicker={t("Home cook", "घरेलू रसोइया")} title={p(r.cook)} />
-        <div className="cook-story"><Art r={r.id==="dal"?{...r,art:"leela"}:r}/><div><p>{p(r.story)}</p><strong>{read<number>("cooked."+r.id,0)} {t("cooked it in this browser","बार इस ब्राउज़र में पकाया गया")}</strong>{["dal","dosa","achar"].includes(r.id)&&<div className="family-tree"><small>{t("Family variations · fictional archive","परिवार की विधियाँ · काल्पनिक संग्रह")}</small><p>{p(r.title)}</p>{(r.id==="dal"?[t("Mother's cumin tadka","माँ का जीरा तड़का"),t("Leela's dried chilli finish","लीला की सूखी मिर्च")]:r.id==="dosa"?[t("Mother's soft centre","माँ का नरम डोसा"),t("Padma's paper-thin edge","पद्मा का पतला किनारा")]:[t("Grandmother's sun-cured pickle","दादी का धूप का अचार"),t("Meera's fresh mango version","मीरा का ताज़ा आम")]).map(v=><p key={v}>↳ {v}</p>)}</div>}</div></div>
+        <div className="cook-story">
+          <Art r={r.id === "dal" ? { ...r, art: "leela" } : r} />
+          <div>
+            <p>{p(r.story)}</p>
+            <strong>
+              {read<number>("cooked." + r.id, 0)}{" "}
+              {t("cooked it in this browser", "बार इस ब्राउज़र में पकाया गया")}
+            </strong>
+            {["dal", "dosa", "achar"].includes(r.id) && (
+              <div className="family-tree">
+                <small>
+                  {t(
+                    "Family variations · fictional archive",
+                    "परिवार की विधियाँ · काल्पनिक संग्रह",
+                  )}
+                </small>
+                <p>{p(r.title)}</p>
+                {(r.id === "dal"
+                  ? [
+                      t("Mother's cumin tadka", "माँ का जीरा तड़का"),
+                      t("Leela's dried chilli finish", "लीला की सूखी मिर्च"),
+                    ]
+                  : r.id === "dosa"
+                    ? [
+                        t("Mother's soft centre", "माँ का नरम डोसा"),
+                        t("Padma's paper-thin edge", "पद्मा का पतला किनारा"),
+                      ]
+                    : [
+                        t(
+                          "Grandmother's sun-cured pickle",
+                          "दादी का धूप का अचार",
+                        ),
+                        t("Meera's fresh mango version", "मीरा का ताज़ा आम"),
+                      ]
+                ).map((v) => (
+                  <p key={v}>↳ {v}</p>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
         <Cards
           recipes={shelf.recipes.filter(
             (x) => x.cook[0] === r.cook[0] && x.visibility === "public",
@@ -155,7 +195,15 @@ function Detail({
         {!checkout && r.ingredients.length > 0 && (
           <div className="preview-ingredients">
             <small>{t("Inside the book", "किताब के अंदर")}</small>
-            {r.steps[0]&&<blockquote>{p(r.steps[0])}</blockquote>}{!unlocked&&<small>{t("Full method and cook-along unlock with the book.","पूरी विधि और साथ पकाने की सुविधा खरीदने पर खुलेंगी।")}</small>}
+            {r.steps[0] && <blockquote>{p(r.steps[0])}</blockquote>}
+            {!unlocked && (
+              <small>
+                {t(
+                  "Full method and cook-along unlock with the book.",
+                  "पूरी विधि और साथ पकाने की सुविधा खरीदने पर खुलेंगी।",
+                )}
+              </small>
+            )}
             <p>{r.ingredients.map((i) => p(i.name)).join(" · ")}</p>
           </div>
         )}
@@ -291,7 +339,7 @@ function Book({ r, owned }: { r: Recipe; owned: boolean }) {
           </Button>
         </div>
       </div>
-      <Leaves r={r} page={page} turn={setPage}/>
+      <Leaves r={r} page={page} turn={setPage} />
       <div className="actions book-tools">
         <Button
           variant="secondary"
@@ -300,10 +348,12 @@ function Book({ r, owned }: { r: Recipe; owned: boolean }) {
         >
           ← {t("Back", "पीछे")}
         </Button>
-        <span>{page + 1} / {6+r.steps.length}</span>
+        <span>
+          {page + 1} / {6 + r.steps.length}
+        </span>
         <Button
           variant="secondary"
-          disabled={page === 5+r.steps.length}
+          disabled={page === 5 + r.steps.length}
           onClick={() => setPage(page + 1)}
         >
           {t("Next page", "अगला पृष्ठ")} →

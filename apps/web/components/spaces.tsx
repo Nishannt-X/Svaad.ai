@@ -32,7 +32,22 @@ export function Browse() {
         kicker={t("The marketplace", "बाज़ार")}
         title={t("Home kitchens, open books.", "घर की रसोई, खुली किताबें।")}
       />
-      <div className="collection-bar">{[["","All books","सभी किताबें"],["Breakfast","Morning table","नाश्ते की मेज़"],["Side dish","On the side","साथ की थाली"],["Pickle","Pickle cupboard","अचार की अलमारी"]].map(([v,en,hi])=><button key={en} aria-pressed={filter[1]===v} onClick={()=>setFilter(["",v,""])}>{t(en,hi)}</button>)}</div>
+      <div className="collection-bar">
+        {[
+          ["", "All books", "सभी किताबें"],
+          ["Breakfast", "Morning table", "नाश्ते की मेज़"],
+          ["Side dish", "On the side", "साथ की थाली"],
+          ["Pickle", "Pickle cupboard", "अचार की अलमारी"],
+        ].map(([v, en, hi]) => (
+          <button
+            key={en}
+            aria-pressed={filter[1] === v}
+            onClick={() => setFilter(["", v, ""])}
+          >
+            {t(en, hi)}
+          </button>
+        ))}
+      </div>
       <div className="filters">
         <label className="search">
           <Search size={19} />
@@ -84,16 +99,26 @@ export function Browse() {
     </section>
   );
 }
-export function Auth({ onboard }: { onboard: boolean }) {
+export function Auth({
+  onboard,
+  initialSignup = false,
+}: {
+  onboard: boolean;
+  initialSignup?: boolean;
+}) {
   const { t, lang, switchLang, refresh } = useKitchen();
   const router = useRouter();
-  const {user}=useKitchen();
-  const [role,setRole]=useState("cook");
-  const [signup, setSignup] = useState(false),
+  const { user } = useKitchen();
+  const [chosenRole, setRole] = useState<string>();
+  const role =
+    chosenRole ||
+    (typeof window !== "undefined" && user
+      ? read("role." + user.id, "cook")
+      : "cook");
+  const [signup, setSignup] = useState(initialSignup),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [confirm, setConfirm] = useState(false);
-  useEffect(()=>{if(onboard)setRole(read("role."+user?.id,"cook"))},[onboard,user?.id]);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
@@ -150,10 +175,67 @@ export function Auth({ onboard }: { onboard: boolean }) {
                 "अपनी रसोई की भाषा चुनें।",
               )}
             </p>
-            <div className="choice-row">{(["en","hi"] as const).map(l=><button key={l} aria-pressed={l===lang} onClick={()=>{if(lang!==l)switchLang()}}>{l==="hi"?"हिन्दी":"English"}</button>)}</div>
-            <fieldset><legend>{t("What brings you here?","आप क्या करना चाहते हैं?")}</legend><div className="choice-row">{[["cook","I cook","मैं पकाता हूँ"],["learn","I want to learn","मुझे सीखना है"],["family","I record for an elder","मैं परिवार की रेसिपी रिकॉर्ड करता हूँ"]].map(([id,en,hi])=><button key={id} aria-pressed={role===id} onClick={()=>setRole(id)}>{t(en,hi)}</button>)}</div></fieldset>
-            <p>{t("Ask the cook before recording. A new book is private until its owner shares it.","रिकॉर्ड करने से पहले अनुमति लें। नई किताब निजी रहती है, जब तक आप उसे साझा न करें।")}</p>
-            <div className="actions"><Link className="btn primary" href={role==="learn"?"/market":"/session"} onClick={()=>write("role."+user?.id,role)}>{role==="learn"?t("Find a cookbook","किताब खोजें"):t("Enter the studio","स्टूडियो खोलें")}</Link><Link className="btn secondary" href="/tour" onClick={()=>write("role."+user?.id,role)}>{t("Show me around","मुझे सैर कराएँ")}</Link></div>
+            <div className="choice-row">
+              {(["en", "hi"] as const).map((l) => (
+                <button
+                  key={l}
+                  aria-pressed={l === lang}
+                  onClick={() => {
+                    if (lang !== l) switchLang();
+                  }}
+                >
+                  {l === "hi" ? "हिन्दी" : "English"}
+                </button>
+              ))}
+            </div>
+            <fieldset>
+              <legend>
+                {t("What brings you here?", "आप क्या करना चाहते हैं?")}
+              </legend>
+              <div className="choice-row">
+                {[
+                  ["cook", "I cook", "मैं पकाता हूँ"],
+                  ["learn", "I want to learn", "मुझे सीखना है"],
+                  [
+                    "family",
+                    "I record for an elder",
+                    "मैं परिवार की रेसिपी रिकॉर्ड करता हूँ",
+                  ],
+                ].map(([id, en, hi]) => (
+                  <button
+                    key={id}
+                    aria-pressed={role === id}
+                    onClick={() => setRole(id)}
+                  >
+                    {t(en, hi)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <p>
+              {t(
+                "Ask the cook before recording. A new book is private until its owner shares it.",
+                "रिकॉर्ड करने से पहले अनुमति लें। नई किताब निजी रहती है, जब तक आप उसे साझा न करें।",
+              )}
+            </p>
+            <div className="actions">
+              <Link
+                className="btn primary"
+                href={role === "learn" ? "/market" : "/session"}
+                onClick={() => write("role." + user?.id, role)}
+              >
+                {role === "learn"
+                  ? t("Find a cookbook", "किताब खोजें")
+                  : t("Enter the studio", "स्टूडियो खोलें")}
+              </Link>
+              <Link
+                className="btn secondary"
+                href="/tour"
+                onClick={() => write("role." + user?.id, role)}
+              >
+                {t("Show me around", "मुझे सैर कराएँ")}
+              </Link>
+            </div>
           </>
         ) : (
           <form onSubmit={submit}>
@@ -269,7 +351,21 @@ export function Library({ tab }: { tab: string }) {
             {shelf.earnings?.salesCount ?? sales.length}{" "}
             {t("demo sales", "डेमो बिक्री")}
           </p>
-          <figure className="share-chart"><figcaption>{t("For every ₹100 sale","हर ₹१०० की बिक्री पर")}</figcaption><div aria-hidden="true"><i/><i/></div><p>{t("₹80 to the cook · ₹20 platform share","₹८० रसोइये को · ₹२० प्लेटफ़ॉर्म को")}</p></figure>
+          <figure className="share-chart">
+            <figcaption>
+              {t("For every ₹100 sale", "हर ₹१०० की बिक्री पर")}
+            </figcaption>
+            <div aria-hidden="true">
+              <i />
+              <i />
+            </div>
+            <p>
+              {t(
+                "₹80 to the cook · ₹20 platform share",
+                "₹८० रसोइये को · ₹२० प्लेटफ़ॉर्म को",
+              )}
+            </p>
+          </figure>
           {sales.map((s) => (
             <p key={s.buyer + s.book}>
               {p(
@@ -342,12 +438,12 @@ export function Tour() {
     },
     [],
   );
-  useEffect(()=>{
-    const target=["Record","Market","Shelf"][step];
-    const nodes=document.querySelectorAll('[data-tour="'+target+'"]');
-    nodes.forEach(n=>n.classList.add("spotlight"));
-    return ()=>nodes.forEach(n=>n.classList.remove("spotlight"));
-  },[step]);
+  useEffect(() => {
+    const target = ["Record", "Market", "Shelf"][step];
+    const nodes = document.querySelectorAll('[data-tour="' + target + '"]');
+    nodes.forEach((n) => n.classList.add("spotlight"));
+    return () => nodes.forEach((n) => n.classList.remove("spotlight"));
+  }, [step]);
   const pages = [
     [
       t("Speak while you cook", "पकाते समय बोलें"),
@@ -372,8 +468,17 @@ export function Tour() {
     ],
   ];
   return (
-    <section className="tour-panel" aria-label={t("Guided walkthrough","निर्देशित परिचय")}>
-      <Link className="tour-close" href="/kitchen" aria-label={t("Close tour","सैर बंद करें")}>×</Link>
+    <section
+      className="tour-panel"
+      aria-label={t("Guided walkthrough", "निर्देशित परिचय")}
+    >
+      <Link
+        className="tour-close"
+        href="/kitchen"
+        aria-label={t("Close tour", "सैर बंद करें")}
+      >
+        ×
+      </Link>
       <div>
         <Heading
           kicker={

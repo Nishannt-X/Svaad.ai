@@ -1,2 +1,4 @@
 import { Library } from "@/components/spaces";
-export default function Page() { return <Library tab="earnings" />; }
+export default function Page() {
+  return <Library tab="earnings" />;
+}

@@ -9,9 +9,9 @@ import {
   Mic,
   Play,
 } from "lucide-react";
-import { apiUrl } from "@/lib/api";
+import { StudioPreview, Story } from "./story";
 import { useKitchen } from "@/lib/kitchen-context";
-import { seeds, type Recipe } from "@/lib/recipes";
+import { type Recipe } from "@/lib/recipes";
 export function Art({
   r,
   priority = false,
@@ -105,10 +105,7 @@ export function Wave() {
   );
 }
 export function Landing() {
-  const { t, shelf, p } = useKitchen();
-  const feature = apiUrl
-    ? shelf.recipes.find((r) => r.visibility === "public")
-    : seeds[0];
+  const { t, shelf, user } = useKitchen();
   return (
     <>
       <section className="hero">
@@ -129,7 +126,10 @@ export function Landing() {
             )}
           </p>
           <div className="actions">
-            <Link className="btn primary" href="/session">
+            <Link
+              className="btn primary"
+              href={user ? "/session" : "/auth?signup=1"}
+            >
               <Mic size={19} />
               {t("Record a recipe", "रेसिपी रिकॉर्ड करें")}
             </Link>
@@ -139,31 +139,7 @@ export function Landing() {
             </Link>
           </div>
         </div>
-        <Link
-          href={feature ? "/detail/" + feature.id : "/tour"}
-          className="feature"
-        >
-          <div className="feature-top">
-            <span>✳</span> {t("From the family archives", "परिवार के संग्रह से")}{" "}
-            <span>№ 01</span>
-          </div>
-          <Art r={feature || seeds[0]} priority />
-          <div className="feature-bottom">
-            <div>
-              <small>
-                {feature
-                  ? p(feature.cook) + " · " + p(feature.region)
-                  : t("Family cookbook", "परिवार की रसोई")}
-              </small>
-              <h2>
-                {feature && feature.id !== "dal"
-                  ? p(feature.title)
-                  : t("Dal tadka", "दाल तड़का")}
-              </h2>
-            </div>
-            <ArrowUpRight />
-          </div>
-        </Link>
+        <StudioPreview />
       </section>
       <section className="steps-band">
         {(
@@ -200,6 +176,7 @@ export function Landing() {
             .slice(0, 3)}
         />
       </section>
+      <Story />
     </>
   );
 }
