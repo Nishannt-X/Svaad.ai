@@ -1,0 +1,426 @@
+/** REST API (see docs/API.md). Hono router mounted at /v1. */
+import {
+  BookRequest,
+  CreateRecipeRequest,
+  ListingQuery,
+  PhotoUploadRequest,
+  PublishRequest,
+  RecipeLedger,
+  UpdateProfileRequest,
+  UpdateRecipeRequest,
+  type CookProfile,
+  type Earnings,
+  type Listing,
+  type ListingDetail,
+  type Photo,
+  type Purchase,
+  type Recipe,
+  type RecipeSummary,
+  type UserProfile,
+} from "@svaad/contracts";
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { authenticate, bearer, type AuthUser } from "../auth";
+import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
+import { requestBook } from "../book/jobs";
+import { config } from "../config";
+import type { ListingRecord, RecipeRecord } from "../store/types";
+
+type Env = { Variables: { user: AuthUser | null } };
+
+class HttpError extends Error {
+  constructor(
+    readonly status: 400 | 401 | 403 | 404 | 409 | 500,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const bad = (m: string) => new HttpError(400, "bad_request", m);
+const notFound = (m = "not found") => new HttpError(404, "not_found", m);
+
+function requireUser(c: Context<Env>): AuthUser {
+  const u = c.get("user");
+  if (!u) throw new HttpError(401, "unauthorized", "sign in required");
+  return u;
+}
+
+async function body<T>(c: Context, schema: { safeParse(v: unknown): { success: true; data: T } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } }): Promise<T> {
+  let raw: unknown = {};
+  try {
+    const text = await c.req.text();
+    raw = text ? JSON.parse(text) : {};
+  } catch {
+    throw bad("invalid JSON");
+  }
+  const p = schema.safeParse(raw);
+  if (!p.success) throw bad(p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+  return p.data;
+}
+
+const PLATFORM_SHARE = 0.2;
+
+async function toRecipe(r: RecipeRecord, access: "owner" | "buyer" | "viewer"): Promise<Recipe> {
+  const { media } = getApp();
+  return {
+    recipeId: r.recipeId,
+    ownerId: r.ownerId,
+    ledger: await withPhotoUrls(media, r.ledger),
+    visibility: r.visibility,
+    listingId: r.listingId,
+    bookStatus: r.bookStatus,
+    bookUrl: r.bookStatus === "ready" && r.bookKey ? await media.getUrl(r.bookKey) : null,
+    access,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+async function toSummary(r: RecipeRecord): Promise<RecipeSummary> {
+  const { media } = getApp();
+  const cover = coverPhoto(r.ledger);
+  return {
+    recipeId: r.recipeId,
+    ownerId: r.ownerId,
+    title: r.ledger.dish.name,
+    status: r.ledger.status,
+    coverPhoto: cover ? { ...cover, url: await media.getUrl(cover.key).catch(() => null) } : null,
+    ingredientCount: r.ledger.ingredients.length,
+    stepCount: r.ledger.steps.length,
+    openQuestionCount: r.ledger.openQuestions.filter((q) => q.status === "open" || q.status === "asked").length,
+    visibility: r.visibility,
+    listingId: r.listingId,
+    bookStatus: r.bookStatus,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  };
+}
+
+async function toListing(l: ListingRecord): Promise<Listing> {
+  const { media } = getApp();
+  const { coverPhotoKey, ...rest } = l;
+  return { ...rest, coverPhotoUrl: coverPhotoKey ? await media.getUrl(coverPhotoKey).catch(() => null) : null };
+}
+
+async function cookProfile(cookId: string): Promise<CookProfile> {
+  const { store, media } = getApp();
+  const u = await store.getUser(cookId);
+  const listings = await store.listListingsByCook(cookId);
+  const sales = await store.listPurchasesByCook(cookId);
+  return {
+    cookId,
+    displayName: u?.displayName ?? "Svaad cook",
+    region: u?.region ?? null,
+    bio: u?.bio ?? null,
+    avatarUrl: u?.avatarKey ? await media.getUrl(u.avatarKey).catch(() => null) : null,
+    recipeCount: listings.filter((l) => l.visibility === "public").length,
+    totalSales: sales.length,
+    joinedAt: u?.createdAt ?? new Date(0).toISOString(),
+  };
+}
+
+async function loadOwned(id: string, userId: string): Promise<RecipeRecord> {
+  const r = await getApp().store.getRecipe(id);
+  if (!r || r.ownerId !== userId) throw notFound("recipe not found");
+  return r;
+}
+
+export function restApi() {
+  const api = new Hono<Env>();
+  api.use("*", cors({ origin: (o) => o ?? "*", allowHeaders: ["Authorization", "Content-Type"], allowMethods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"], maxAge: 600 }));
+  api.use("*", async (c, next) => {
+    c.set("user", await authenticate(bearer(c.req.header("Authorization"))));
+    await next();
+  });
+  api.onError((e, c) => {
+    if (e instanceof HttpError) return c.json({ error: { code: e.code, message: e.message } }, e.status);
+    console.error(e);
+    return c.json({ error: { code: "internal", message: "internal error" } }, 500);
+  });
+  api.notFound((c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
+
+  api.get("/health", (c) =>
+    c.json({
+      ok: true,
+      version: process.env.APP_VERSION ?? "dev",
+      providers: { llm: config.turnModel, stt: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none", tts: config.gnaniApiKey ? "gnani" : config.sarvamApiKey ? "sarvam" : "none" },
+    }),
+  );
+
+  // ---------------------------------------------------------------- me
+  api.get("/me", async (c) => {
+    const u = requireUser(c);
+    return c.json(await ensureUser(getApp().store, u.userId, { name: u.name }));
+  });
+  api.patch("/me", async (c) => {
+    const u = requireUser(c);
+    const patch = await body(c, UpdateProfileRequest);
+    const { store, media } = getApp();
+    const cur = await ensureUser(store, u.userId, { name: u.name });
+    const next: UserProfile = { ...cur, ...patch };
+    next.avatarUrl = next.avatarKey ? await media.getUrl(next.avatarKey).catch(() => null) : null;
+    await store.putUser(next);
+    return c.json(next);
+  });
+
+  // ---------------------------------------------------------------- recipes
+  api.get("/recipes", async (c) => {
+    const u = requireUser(c);
+    const list = await getApp().store.listRecipesByOwner(u.userId);
+    return c.json({ items: await Promise.all(list.map(toSummary)), nextCursor: null });
+  });
+  api.post("/recipes", async (c) => {
+    const u = requireUser(c);
+    const req = await body(c, CreateRecipeRequest);
+    const r = newRecipeRecord(u.userId);
+    if (req.title) r.ledger.dish.name = req.title;
+    if (req.language) r.ledger.language = req.language;
+    await getApp().store.putRecipe(r);
+    return c.json(await toRecipe(r, "owner"), 201);
+  });
+  api.get("/recipes/:id", async (c) => {
+    const user = c.get("user");
+    const { store } = getApp();
+    const r = await store.getRecipe(c.req.param("id"));
+    if (!r) throw notFound("recipe not found");
+    const access = await recipeAccess(store, r, user?.userId ?? null);
+    if (!access) throw notFound("recipe not found");
+    return c.json(await toRecipe(r, access));
+  });
+  api.patch("/recipes/:id", async (c) => {
+    const u = requireUser(c);
+    const { ledger } = await body(c, UpdateRecipeRequest);
+    const r = await loadOwned(c.req.param("id"), u.userId);
+    if (ledger.version !== r.ledger.version) throw new HttpError(409, "conflict", `ledger version ${ledger.version} is stale (current ${r.ledger.version})`);
+    const now = new Date().toISOString();
+    r.ledger = RecipeLedger.parse({ ...ledger, id: r.recipeId, version: r.ledger.version + 1, updatedAt: now });
+    r.updatedAt = now;
+    await getApp().store.putRecipe(r);
+    return c.json(await toRecipe(r, "owner"));
+  });
+  api.delete("/recipes/:id", async (c) => {
+    const u = requireUser(c);
+    const r = await loadOwned(c.req.param("id"), u.userId);
+    const { store } = getApp();
+    if (r.listingId) await store.deleteListing(r.listingId);
+    await store.deleteRecipe(r.recipeId);
+    return c.body(null, 204);
+  });
+
+  // ---------------------------------------------------------------- photos
+  api.post("/recipes/:id/photos/upload-url", async (c) => {
+    const u = requireUser(c);
+    const req = await body(c, PhotoUploadRequest);
+    const r = await loadOwned(c.req.param("id"), u.userId);
+    const { store, media } = getApp();
+    const ext = req.contentType === "image/png" ? "png" : req.contentType === "image/webp" ? "webp" : "jpg";
+    const photoId = newId("ph");
+    const key = `recipes/${r.recipeId}/photos/${photoId}.${ext}`;
+    const stepId = req.stepId && r.ledger.steps.some((s) => s.id === req.stepId) ? req.stepId : (r.ledger.steps.at(-1)?.id ?? null);
+    const photo: Photo = { id: photoId, key, url: null, stepId, caption: req.caption ?? null, source: "upload", takenAt: new Date().toISOString() };
+    const step = r.ledger.steps.find((s) => s.id === stepId);
+    if (step) {
+      step.photos.push(photo);
+      r.ledger.version += 1;
+      r.ledger.updatedAt = photo.takenAt;
+      r.updatedAt = photo.takenAt;
+      await store.putRecipe(r);
+    }
+    const up = await media.getUploadUrl(key, req.contentType);
+    return c.json({ photo: { ...photo, url: await media.getUrl(key) }, uploadUrl: up.url, headers: up.headers });
+  });
+
+  // ---------------------------------------------------------------- book
+  api.post("/recipes/:id/book", async (c) => {
+    const user = requireUser(c);
+    const req = await body(c, BookRequest);
+    const { store } = getApp();
+    const r = await store.getRecipe(c.req.param("id"));
+    if (!r) throw notFound("recipe not found");
+    const access = await recipeAccess(store, r, user.userId);
+    if (access !== "owner" && access !== "buyer") throw notFound("recipe not found");
+    r.bookStatus = "pending";
+    r.bookError = null;
+    await store.putRecipe(r);
+    await requestBook(r.recipeId, req.language);
+    return c.json({ status: "pending", url: null, previewUrl: null, generatedAt: null, error: null }, 202);
+  });
+  api.get("/recipes/:id/book", async (c) => {
+    const user = requireUser(c);
+    const { store, media } = getApp();
+    const r = await store.getRecipe(c.req.param("id"));
+    if (!r) throw notFound("recipe not found");
+    const access = await recipeAccess(store, r, user.userId);
+    if (!access) throw notFound("recipe not found");
+    const ready = r.bookStatus === "ready" && r.bookKey;
+    return c.json({
+      status: r.bookStatus,
+      url: ready ? await media.getUrl(r.bookKey!) : null,
+      previewUrl: ready ? await media.getUrl(r.bookKey!.replace(/\.pdf$/, ".html")) : null,
+      generatedAt: r.bookGeneratedAt,
+      error: r.bookError,
+    });
+  });
+
+  // ---------------------------------------------------------------- publish & marketplace
+  api.post("/recipes/:id/publish", async (c) => {
+    const u = requireUser(c);
+    const req = await body(c, PublishRequest);
+    const r = await loadOwned(c.req.param("id"), u.userId);
+    const { store } = getApp();
+    if (!r.ledger.dish.name.en && !r.ledger.dish.name.hi) throw bad("the recipe needs a dish name before publishing");
+    const profile = await ensureUser(store, u.userId, { name: u.name });
+    const now = new Date().toISOString();
+    const existing = r.listingId ? await store.getListing(r.listingId) : null;
+    const listing: ListingRecord = {
+      listingId: existing?.listingId ?? newId("lst"),
+      recipeId: r.recipeId,
+      cookId: u.userId,
+      cookName: r.ledger.cook.mode === "named" && r.ledger.cook.name ? r.ledger.cook.name : profile.displayName,
+      title: r.ledger.dish.name,
+      description: req.description ?? r.ledger.dish.description ?? null,
+      region: r.ledger.dish.region,
+      category: r.ledger.dish.category,
+      diet: r.ledger.dish.diet,
+      coverPhotoKey: coverPhoto(r.ledger)?.key ?? null,
+      price: req.price,
+      visibility: req.visibility,
+      ingredientCount: r.ledger.ingredients.length,
+      stepCount: r.ledger.steps.length,
+      totalTimeMin: r.ledger.totalTimeMin,
+      salesCount: existing?.salesCount ?? 0,
+      publishedAt: existing?.publishedAt ?? now,
+    };
+    await store.putListing(listing);
+    r.listingId = listing.listingId;
+    r.visibility = req.visibility;
+    r.updatedAt = now;
+    await store.putRecipe(r);
+    return c.json(await toListing(listing));
+  });
+
+  api.get("/marketplace/listings", async (c) => {
+    const q = ListingQuery.safeParse(c.req.query());
+    if (!q.success) throw bad(q.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+    const f = q.data;
+    let items = await getApp().store.listPublicListings();
+    if (f.q) {
+      const needle = f.q.toLowerCase();
+      items = items.filter((l) => [l.title.en, l.title.hi, l.cookName, l.region ?? "", l.category ?? "", l.description?.en ?? "", l.description?.hi ?? ""].some((s) => s.toLowerCase().includes(needle)));
+    }
+    if (f.region) items = items.filter((l) => (l.region ?? "").toLowerCase() === f.region!.toLowerCase());
+    if (f.category) items = items.filter((l) => l.category === f.category);
+    if (f.diet) items = items.filter((l) => l.diet === f.diet);
+    if (f.free != null) items = items.filter((l) => (l.price.amountInr === 0) === f.free);
+    const sorters: Record<string, (a: ListingRecord, b: ListingRecord) => number> = {
+      new: (a, b) => b.publishedAt.localeCompare(a.publishedAt),
+      popular: (a, b) => b.salesCount - a.salesCount,
+      price_asc: (a, b) => a.price.amountInr - b.price.amountInr,
+      price_desc: (a, b) => b.price.amountInr - a.price.amountInr,
+    };
+    items.sort(sorters[f.sort]);
+    const start = f.cursor ? Number(f.cursor) || 0 : 0;
+    const page = items.slice(start, start + f.limit);
+    return c.json({ items: await Promise.all(page.map(toListing)), nextCursor: start + f.limit < items.length ? String(start + f.limit) : null });
+  });
+
+  api.get("/marketplace/listings/:listingId", async (c) => {
+    const user = c.get("user");
+    const { store } = getApp();
+    const l = await store.getListing(c.req.param("listingId"));
+    if (!l || l.visibility === "private") {
+      if (!l || l.cookId !== user?.userId) throw notFound("listing not found");
+    }
+    const r = await store.getRecipe(l.recipeId);
+    const unlocked = !!user && (l.cookId === user.userId || l.price.amountInr === 0 || !!(await store.getPurchase(user.userId, l.listingId)));
+    const detail: ListingDetail = {
+      ...(await toListing(l)),
+      cook: await cookProfile(l.cookId),
+      previewIngredients: r?.ledger.ingredients.map((i) => i.name) ?? [],
+      previewSteps: r?.ledger.steps.slice(0, 1).map((s) => s.action) ?? [],
+      unlocked: unlocked || l.price.amountInr === 0,
+    };
+    return c.json(detail);
+  });
+
+  api.post("/marketplace/listings/:listingId/purchase", async (c) => {
+    const u = requireUser(c);
+    const { store } = getApp();
+    const l = await store.getListing(c.req.param("listingId"));
+    if (!l || l.visibility === "private") throw notFound("listing not found");
+    if (l.cookId === u.userId) throw bad("you own this recipe");
+    const prior = await store.getPurchase(u.userId, l.listingId);
+    if (prior) return c.json(prior);
+    const p: Purchase = {
+      purchaseId: newId("pur"),
+      listingId: l.listingId,
+      recipeId: l.recipeId,
+      buyerId: u.userId,
+      cookId: l.cookId,
+      title: l.title,
+      amountInr: l.price.amountInr,
+      demo: true,
+      purchasedAt: new Date().toISOString(),
+    };
+    await ensureUser(store, u.userId, { name: u.name });
+    await store.putPurchase(p);
+    await store.putListing({ ...l, salesCount: l.salesCount + 1 });
+    return c.json(p, 201);
+  });
+
+  api.get("/cooks/:cookId", async (c) => {
+    const cookId = c.req.param("cookId");
+    const { store } = getApp();
+    const listings = (await store.listListingsByCook(cookId)).filter((l) => l.visibility === "public");
+    const u = await store.getUser(cookId);
+    if (!u && !listings.length) throw notFound("cook not found");
+    return c.json({ cook: await cookProfile(cookId), listings: await Promise.all(listings.map(toListing)) });
+  });
+
+  api.get("/purchases", async (c) => {
+    const u = requireUser(c);
+    return c.json({ items: await getApp().store.listPurchasesByBuyer(u.userId), nextCursor: null });
+  });
+
+  api.get("/me/earnings", async (c) => {
+    const u = requireUser(c);
+    const sales = await getApp().store.listPurchasesByCook(u.userId);
+    const by = new Map<string, Earnings["byListing"][number]>();
+    for (const s of sales) {
+      const e = by.get(s.listingId) ?? { listingId: s.listingId, title: s.title, salesCount: 0, totalInr: 0 };
+      e.salesCount += 1;
+      e.totalInr += s.amountInr;
+      by.set(s.listingId, e);
+    }
+    const totalInr = sales.reduce((a, s) => a + s.amountInr, 0);
+    const out: Earnings = {
+      totalInr,
+      salesCount: sales.length,
+      payoutInr: Math.round(totalInr * (1 - PLATFORM_SHARE)),
+      byListing: [...by.values()].sort((a, b) => b.totalInr - a.totalInr),
+      recentSales: sales.slice(0, 20),
+    };
+    return c.json(out);
+  });
+
+  // ---------------------------------------------------------------- local media (dev only)
+  api.get("/media/*", async (c) => {
+    if (config.mediaBucket) throw notFound();
+    const key = c.req.path.replace(/^\/v1\/media\//, "");
+    const bytes = await getApp().media.get(key);
+    if (!bytes) throw notFound();
+    const type = key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".html") ? "text/html; charset=utf-8" : key.endsWith(".png") ? "image/png" : key.endsWith(".webp") ? "image/webp" : "image/jpeg";
+    return c.body(bytes as unknown as ArrayBuffer, 200, { "Content-Type": type, "Cache-Control": "private, max-age=300" });
+  });
+  api.put("/media/*", async (c) => {
+    if (config.mediaBucket) throw notFound();
+    const key = c.req.path.replace(/^\/v1\/media\//, "");
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.length > 8_000_000) throw bad("file too large");
+    await getApp().media.put(key, bytes, c.req.header("Content-Type") ?? "application/octet-stream");
+    return c.body(null, 200);
+  });
+
+  return api;
+}

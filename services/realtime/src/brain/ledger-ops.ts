@@ -84,7 +84,9 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
         if (op.region) ledger.dish.region = op.region;
         if (op.category) ledger.dish.category = op.category.toLowerCase();
         if (op.diet && DIETS.has(op.diet)) ledger.dish.diet = op.diet as RecipeLedger["dish"]["diet"];
-        changes.push(`Dish: ${label(ledger.dish.name)}`);
+        if (op.description_hi || op.description_en) ledger.dish.description = bi(op.description_hi, op.description_en, ledger.dish.description);
+        if (op.total_time_min != null) ledger.totalTimeMin = op.total_time_min;
+        if (op.hi || op.en) changes.push(`Dish: ${label(ledger.dish.name)}`);
         break;
       }
       case "servings": {

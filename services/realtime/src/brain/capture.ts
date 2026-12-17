@@ -115,10 +115,6 @@ export class CaptureBrain {
       elapsedSec: (this.now() - this.startedAt) / 1000,
     });
 
-    if (input.utterance) this.history.push({ who: "cook", text: input.utterance });
-    if (input.event) this.history.push({ who: "event", text: input.event });
-    if (hasImage) this.history.push({ who: "event", text: "Cook showed the camera." });
-
     let decision: Decision;
     let timings = { firstTokenMs: null as number | null, sayMs: null as number | null, totalMs: 0 };
     let failed: string | undefined;
@@ -136,12 +132,20 @@ export class CaptureBrain {
       decision = Decision.parse(res.json);
     } catch (e) {
       failed = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      if (hooks.signal?.aborted) {
+        // Superseded by a newer utterance: leave all state untouched.
+        return { decision: Decision.parse({ action: "silent" }), ops: [], opErrors: [], ledger: this.ledger, changes: [], timings, model, failed: "aborted" };
+      }
       // Fail quiet: never hang the turn and never say something wrong.
       decision = Decision.parse({ heard: "", action: "silent", say: "", ops: [] });
     }
 
     if (decision.action === "silent") decision.say = "";
     const { ops, errors } = parseOps(decision.ops);
+
+    if (input.utterance) this.history.push({ who: "cook", text: input.utterance });
+    if (input.event) this.history.push({ who: "event", text: input.event });
+    if (hasImage) this.history.push({ who: "event", text: "Cook showed the camera." });
 
     // Policy guard: once her name was asked and she answered something else,
     // treat her as anonymous so it is never asked again.

@@ -1,0 +1,114 @@
+/**
+ * Cook-along brain: teaches a saved recipe step by step, in the original
+ * cook's words, with timers and doubts answered by voice or camera.
+ */
+import type { RecipeLedger } from "@svaad/contracts";
+import { z } from "zod";
+import { config } from "../config";
+import { streamJson } from "../llm/bedrock";
+import { fmtQty } from "./ledger-ops";
+
+export const GUIDE_SYSTEM_PROMPT = `You are Svaad, a warm, patient cooking guide. You are teaching someone to cook a family recipe that an experienced home cook recorded. Teach HER method exactly, in simple spoken words, one step at a time. You hear the learner through speech-to-text and speak through text-to-speech.
+
+Rules:
+- Speak short: 1-3 short sentences. One step at a time. Mention the quantities for that step, and say "andaaz se" or "thoda sa" when the original quantity is estimated. Never invent a quantity or a step that is not in the recipe; if asked something the recipe does not say, say so and give a sensible, clearly-marked suggestion.
+- When the learner says she is done, ready, "ho gaya", "next", "aage" → move to the next step (goto "next") and teach it.
+- "repeat", "phir se", "kya bola" → repeat the current step (goto "repeat"). "pichla" / "go back" → goto "previous".
+- If a step has a duration, offer or set a timer (fill "timer") when she starts that step.
+- If a step has a sensory cue ("until golden"), tell her the cue. If she is unsure whether it is right, ask to see it on camera ("camera"). When a CAMERA FRAME is attached, compare it with the cue and the recipe and tell her honestly what you see.
+- Answer doubts briefly from the recipe. Credit the cook naturally sometimes ("Dadi ji kehti hain...").
+- Stay silent when the learner is just talking to herself or to someone else.
+- At the end, congratulate her and set end_session true when she confirms she is done.
+- Reply in the learner's language: Hindi/Hinglish → Devanagari Hindi (lang "hi"); English → English (lang "en").
+
+Return ONLY one JSON object, keys in this order:
+{"heard": "<English gist>", "action": "speak"|"silent", "say": "<reply>", "lang": "hi"|"en", "intent": "guide|answer|confirm|camera|wrap_up", "goto": "next"|"previous"|"repeat"|"stay", "timer": {"seconds": number, "label_hi": string, "label_en": string} | null, "camera": {"reason": string} | null, "end_session": false}
+"goto" is the step change your reply makes: if you teach the next step in "say", goto is "next".`;
+
+export const GuideDecision = z.object({
+  heard: z.string().default(""),
+  action: z.enum(["speak", "silent"]).catch("speak"),
+  say: z.string().default(""),
+  lang: z.enum(["hi", "en", "hinglish"]).catch("hi"),
+  intent: z.string().default("guide"),
+  goto: z.enum(["next", "previous", "repeat", "stay"]).catch("stay"),
+  timer: z
+    .object({ seconds: z.coerce.number(), label_hi: z.string().nullish(), label_en: z.string().nullish() })
+    .nullish()
+    .transform((v) => v ?? null),
+  camera: z
+    .object({ reason: z.string() })
+    .nullish()
+    .transform((v) => v ?? null),
+  end_session: z.boolean().nullish().transform((v) => v ?? false),
+});
+export type GuideDecision = z.infer<typeof GuideDecision>;
+
+export function recipeForGuide(l: RecipeLedger): string {
+  const ing = new Map(l.ingredients.map((i) => [i.id, i]));
+  const lines = [
+    `Dish: ${l.dish.name.en} / ${l.dish.name.hi}. Cook: ${l.cook.name ?? "the cook"}. Servings: ${l.servings.count ?? l.servings.text ?? "not said"}.`,
+    "Ingredients:",
+    ...l.ingredients.map((i) => `- ${i.name.en} / ${i.name.hi}: ${fmtQty(i)} [${i.quantity.provenance}]${i.prep ? `, ${i.prep.en}` : ""}`),
+    "Steps:",
+    ...l.steps.map((s, idx) => {
+      const used = s.ingredientIds.map((id) => ing.get(id)).filter(Boolean).map((i) => `${i!.name.en} ${fmtQty(i!)}`);
+      return `${idx + 1}. ${s.action.en} / ${s.action.hi}${used.length ? ` (uses ${used.join(", ")})` : ""}${s.heat ? ` [heat ${s.heat}]` : ""}${s.durationSec ? ` [${s.durationSec}s]` : s.durationText ? ` [${s.durationText}]` : ""}${s.sensoryCues.length ? ` [cue: ${s.sensoryCues.map((c) => `${c.en} / ${c.hi}`).join("; ")}]` : ""}${s.tips.length ? ` [tip: ${s.tips.map((t) => t.en).join("; ")}]` : ""}`;
+    }),
+  ];
+  if (l.tips.length) lines.push("Tips:", ...l.tips.map((t) => `- ${t.text.en} / ${t.text.hi}`));
+  return lines.join("\n");
+}
+
+export class GuideBrain {
+  stepIndex = -1; // -1 = intro (ingredients overview)
+  history: { who: "learner" | "svaad" | "event"; text: string }[] = [];
+  constructor(
+    readonly ledger: RecipeLedger,
+    readonly model = config.turnModel,
+    readonly visionModel = config.visionModel,
+  ) {}
+
+  get total() {
+    return this.ledger.steps.length;
+  }
+
+  apply(goto: GuideDecision["goto"]) {
+    if (goto === "next") this.stepIndex = Math.min(this.total - 1, this.stepIndex + 1);
+    else if (goto === "previous") this.stepIndex = Math.max(0, this.stepIndex - 1);
+  }
+
+  async turn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[] }, onSay?: (say: string, action: string | null) => void) {
+    const hasImage = !!input.images?.length;
+    const current = this.stepIndex < 0 ? "Not started (introduce the dish and the ingredients to gather, then ask if ready)." : `Step ${this.stepIndex + 1} of ${this.total}.`;
+    const user = [
+      `RECIPE:\n${recipeForGuide(this.ledger)}`,
+      `CURRENT: ${current}`,
+      "CONVERSATION (oldest first):",
+      ...this.history.slice(-16).map((h) => `${h.who === "learner" ? "Learner" : h.who === "svaad" ? "Svaad" : "[event]"}: ${h.text}`),
+      input.event ? `NEW EVENT: ${input.event}` : "",
+      hasImage ? "CAMERA FRAME attached." : "",
+      input.utterance ? `LEARNER JUST SAID: "${input.utterance}"` : "",
+      "Output only the JSON object.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    if (input.utterance) this.history.push({ who: "learner", text: input.utterance });
+    if (input.event) this.history.push({ who: "event", text: input.event });
+    let decision: GuideDecision;
+    let failed: string | undefined;
+    const t0 = performance.now();
+    try {
+      const r = await streamJson({ modelId: hasImage ? this.visionModel : this.model, system: GUIDE_SYSTEM_PROMPT, user, images: input.images, onSay, timeoutMs: config.turnTimeoutMs, maxTokens: 400 });
+      decision = GuideDecision.parse(r.json);
+    } catch (e) {
+      failed = String(e);
+      decision = GuideDecision.parse({ action: "silent" });
+    }
+    if (decision.action === "silent") decision.say = "";
+    const before = this.stepIndex;
+    this.apply(decision.goto);
+    if (decision.say) this.history.push({ who: "svaad", text: decision.say });
+    return { decision, stepChanged: before !== this.stepIndex, failed, ms: performance.now() - t0 };
+  }
+}

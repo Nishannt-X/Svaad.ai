@@ -1,0 +1,55 @@
+import type { Bilingual, Listing, Purchase, RecipeLedger, UserProfile, Visibility } from "@svaad/contracts";
+
+export interface RecipeRecord {
+  recipeId: string;
+  ownerId: string;
+  ledger: RecipeLedger;
+  visibility: Visibility;
+  listingId: string | null;
+  bookStatus: "none" | "pending" | "ready" | "failed";
+  bookKey: string | null;
+  bookError: string | null;
+  bookGeneratedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionRecord {
+  sessionId: string;
+  recipeId: string;
+  userId: string;
+  mode: "capture" | "guide";
+  startedAt: string;
+  endedAt: string | null;
+  turns: { at: string; who: "cook" | "svaad" | "event"; text: string; ms?: number }[];
+  metrics: { turnId: string; totalMs: number | null; llmMs: number | null; sttFinalMs: number | null; ttsFirstAudioMs: number | null }[];
+  model: string;
+}
+
+/** A listing as stored (Listing minus derived fields resolved at read time). */
+export type ListingRecord = Omit<Listing, "coverPhotoUrl" | "cookName"> & { coverPhotoKey: string | null; cookName: string };
+
+export interface Store {
+  getUser(userId: string): Promise<UserProfile | null>;
+  putUser(u: UserProfile): Promise<void>;
+
+  getRecipe(recipeId: string): Promise<RecipeRecord | null>;
+  putRecipe(r: RecipeRecord): Promise<void>;
+  deleteRecipe(recipeId: string): Promise<void>;
+  listRecipesByOwner(ownerId: string): Promise<RecipeRecord[]>;
+
+  putSession(s: SessionRecord): Promise<void>;
+
+  getListing(listingId: string): Promise<ListingRecord | null>;
+  putListing(l: ListingRecord): Promise<void>;
+  deleteListing(listingId: string): Promise<void>;
+  listPublicListings(): Promise<ListingRecord[]>;
+  listListingsByCook(cookId: string): Promise<ListingRecord[]>;
+
+  getPurchase(buyerId: string, listingId: string): Promise<Purchase | null>;
+  putPurchase(p: Purchase): Promise<void>;
+  listPurchasesByBuyer(buyerId: string): Promise<Purchase[]>;
+  listPurchasesByCook(cookId: string): Promise<Purchase[]>;
+}
+
+export type { Bilingual };

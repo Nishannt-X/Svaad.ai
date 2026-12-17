@@ -1,0 +1,102 @@
+/** In-memory store for local development and tests (optionally persisted to a JSON file). */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { Purchase, UserProfile } from "@svaad/contracts";
+import type { ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+
+interface Data {
+  users: Record<string, UserProfile>;
+  recipes: Record<string, RecipeRecord>;
+  sessions: Record<string, SessionRecord>;
+  listings: Record<string, ListingRecord>;
+  purchases: Record<string, Purchase>;
+}
+
+export class MemoryStore implements Store {
+  private d: Data = { users: {}, recipes: {}, sessions: {}, listings: {}, purchases: {} };
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(private readonly file?: string) {
+    if (file && existsSync(file)) {
+      try {
+        this.d = { ...this.d, ...JSON.parse(readFileSync(file, "utf8")) };
+      } catch {}
+    }
+  }
+
+  private touch() {
+    if (!this.file) return;
+    this.saveTimer ??= setTimeout(() => {
+      this.saveTimer = null;
+      mkdirSync(dirname(this.file!), { recursive: true });
+      writeFileSync(this.file!, JSON.stringify(this.d));
+    }, 200);
+  }
+
+  async getUser(id: string) {
+    return structuredClone(this.d.users[id] ?? null);
+  }
+  async putUser(u: UserProfile) {
+    this.d.users[u.userId] = structuredClone(u);
+    this.touch();
+  }
+  async getRecipe(id: string) {
+    return structuredClone(this.d.recipes[id] ?? null);
+  }
+  async putRecipe(r: RecipeRecord) {
+    this.d.recipes[r.recipeId] = structuredClone(r);
+    this.touch();
+  }
+  async deleteRecipe(id: string) {
+    delete this.d.recipes[id];
+    this.touch();
+  }
+  async listRecipesByOwner(ownerId: string) {
+    return Object.values(this.d.recipes)
+      .filter((r) => r.ownerId === ownerId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((r) => structuredClone(r));
+  }
+  async putSession(s: SessionRecord) {
+    this.d.sessions[s.sessionId] = structuredClone(s);
+    this.touch();
+  }
+  async getListing(id: string) {
+    return structuredClone(this.d.listings[id] ?? null);
+  }
+  async putListing(l: ListingRecord) {
+    this.d.listings[l.listingId] = structuredClone(l);
+    this.touch();
+  }
+  async deleteListing(id: string) {
+    delete this.d.listings[id];
+    this.touch();
+  }
+  async listPublicListings() {
+    return Object.values(this.d.listings)
+      .filter((l) => l.visibility === "public")
+      .map((l) => structuredClone(l));
+  }
+  async listListingsByCook(cookId: string) {
+    return Object.values(this.d.listings)
+      .filter((l) => l.cookId === cookId)
+      .map((l) => structuredClone(l));
+  }
+  async getPurchase(buyerId: string, listingId: string) {
+    return structuredClone(this.d.purchases[`${buyerId}#${listingId}`] ?? null);
+  }
+  async putPurchase(p: Purchase) {
+    this.d.purchases[`${p.buyerId}#${p.listingId}`] = structuredClone(p);
+    this.touch();
+  }
+  async listPurchasesByBuyer(buyerId: string) {
+    return Object.values(this.d.purchases)
+      .filter((p) => p.buyerId === buyerId)
+      .sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+  }
+  async listPurchasesByCook(cookId: string) {
+    return Object.values(this.d.purchases)
+      .filter((p) => p.cookId === cookId)
+      .sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+  }
+}

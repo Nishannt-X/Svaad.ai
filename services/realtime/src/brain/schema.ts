@@ -37,6 +37,9 @@ export const DishOp = z.object({
   region: str,
   category: str,
   diet: str,
+  description_hi: str.optional(),
+  description_en: str.optional(),
+  total_time_min: num.optional(),
 });
 
 export const ServingsOp = z.object({
