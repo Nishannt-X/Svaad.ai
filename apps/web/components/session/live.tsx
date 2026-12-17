@@ -8,12 +8,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, ChevronUp, Clock, Hand, Images, Keyboard, Mic, MicOff, RotateCcw, Send, SwitchCamera, Timer, X } from "lucide-react";
+import { Camera, CameraOff, ChevronUp, Clock, Hand, Keyboard, Mic, MicOff, RotateCcw, Send, SwitchCamera, Timer, X } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { serviceSessions } from "@/lib/session/link";
-import { openCamera, pictureToJpeg } from "@/lib/session/media";
+import { firstFrame, grabJpeg, openCamera } from "@/lib/session/media";
 import { startWatching } from "@/lib/session/watch";
 import type { Book } from "@/lib/model";
 import { Khata, Presence } from "./khata";
@@ -69,10 +69,12 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
           const existing = await client.book(recipeId);
           if (existing) await client.saveLedger(recipeId, ledger).catch(() => undefined);
         }
-        router.push(`/review/${recipeId}`);
+        // The write-up finishes in the background; the cook is not kept waiting.
+        toast(t("Your recipe will be ready in a few seconds. You will find it in Drafts.", "आपकी रेसिपी कुछ ही सेकंड में तैयार हो जाएगी। वह ड्राफ़्ट में मिलेगी।"), "ok");
+        router.push("/shelf?tab=drafts");
       })();
     },
-    [router],
+    [router, t, toast],
   );
 
   const s = useLive({ id, lang, camera: cam, user, base, onEnded });
@@ -352,7 +354,20 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         </div>
       </aside>
 
-      {s.ask && <CameraAsk key={s.ask.requestId} ask={s.ask} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} demo={s.demo} onAnswer={answer} />}
+      {s.ask && (
+        <CameraAsk
+          key={s.ask.requestId}
+          ask={s.ask}
+          gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss}
+          demo={s.demo}
+          watching={() => {
+            // The camera that is already watching, if any: the viewfinder shares it (a phone gives a page one camera at a time).
+            const stream = camOn ? (video.current?.srcObject as MediaStream | null) : null;
+            return stream && stream.getVideoTracks().some((x) => x.readyState === "live") ? stream : null;
+          }}
+          onAnswer={answer}
+        />
+      )}
       {s.flash > 0 && <div key={s.flash} className="live-flash" aria-hidden />}
       {fly && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -461,37 +476,113 @@ function TimerChip({ timer, now, onDismiss }: { timer: LiveTimer; now: number; o
 }
 
 /**
- * Svaad asks to see something or for a step photo. The cook answers with the
- * phone's own camera or a picture from the gallery or files, sees it, and
- * sends it. The live camera is not used, so nothing is taken without them.
+ * Svaad asks to see something or for a step photo. The card opens the camera
+ * live in a viewfinder; the cook frames it, takes the picture, checks it and
+ * sends it. Nothing is taken without them. A camera opened just for this
+ * closes again with the card; a camera that was already watching keeps going.
  */
-function CameraAsk({ ask, gloss, demo, onAnswer }: { ask: Ask; gloss?: string; demo: boolean; onAnswer: (jpeg: string | null) => void }) {
-  const { t, toast } = useApp();
-  const take = useRef<HTMLInputElement>(null);
-  const pick = useRef<HTMLInputElement>(null);
+function CameraAsk({
+  ask,
+  gloss,
+  demo,
+  watching,
+  onAnswer,
+}: {
+  ask: Ask;
+  gloss?: string;
+  demo: boolean;
+  watching: () => MediaStream | null;
+  onAnswer: (jpeg: string | null) => void;
+}) {
+  const { t } = useApp();
+  const view = useRef<HTMLVideoElement>(null);
+  const own = useRef<MediaStream | null>(null);
+  const [state, setState] = useState<"opening" | "ready" | "blocked" | "failed">("opening");
+  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const [shared, setShared] = useState(false);
   const [shot, setShot] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
-  const [again, setAgain] = useState<"take" | "pick">("take");
 
-  const onFile = async (e: React.ChangeEvent<HTMLInputElement>, from: "take" | "pick") => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setAgain(from);
-    setReading(true);
-    try {
-      setShot(await pictureToJpeg(file));
-    } catch {
-      toast(t("That picture could not be opened. Try another one.", "यह फ़ोटो नहीं खुली। कोई दूसरी चुनिए।"), "error");
-    } finally {
-      setReading(false);
-    }
+  const closeOwn = useCallback(() => {
+    own.current?.getTracks().forEach((x) => x.stop());
+    own.current = null;
+  }, []);
+
+  const open = useCallback(
+    async (face: "environment" | "user") => {
+      const v = view.current;
+      if (!v) return;
+      setState("opening");
+      try {
+        let stream = own.current ? null : watching();
+        setShared(!!stream);
+        if (!stream) {
+          closeOwn();
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+          own.current = stream;
+        }
+        v.srcObject = stream;
+        v.muted = true;
+        v.playsInline = true;
+        void v.play().catch(() => undefined);
+        // Ready only once a real frame is showing, so a picture is never black.
+        await firstFrame(v, 8000);
+        setState("ready");
+      } catch (e) {
+        const name = e instanceof DOMException ? e.name : "";
+        setState(name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "failed");
+      }
+    },
+    [closeOwn, watching],
+  );
+
+  useEffect(() => {
+    if (demo) return;
+    // Opened from a timer, not the effect body: opening updates state.
+    const go = setTimeout(() => void open("environment"), 0);
+    return () => {
+      clearTimeout(go);
+      closeOwn();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const snap = () => {
+    const v = view.current;
+    if (!v || state !== "ready" || !v.videoWidth) return;
+    shutter();
+    setShot(grabJpeg(v));
+  };
+  const flip = () => {
+    const next = facing === "environment" ? "user" : "environment";
+    setFacing(next);
+    closeOwn();
+    void open(next);
   };
   const sample = async () => setShot(await standIn());
 
   return (
     <div className="ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
       <div className="ask-view">
+        {!demo && (
+          <div className={"ask-finder" + (facing === "user" ? " mirror" : "")}>
+            <video ref={view} playsInline muted autoPlay aria-label={t("Camera", "कैमरा")} />
+            {state === "opening" && <p className="ask-note">{t("Opening the camera…", "कैमरा खुल रहा है…")}</p>}
+            {state === "blocked" && (
+              <p className="ask-note">
+                {t(
+                  "The camera is blocked for this site. Allow it in the browser settings (on iPhone: Settings › Safari › Camera), then try again.",
+                  "इस साइट के लिए कैमरा बंद है। ब्राउज़र सेटिंग में कैमरा चालू कीजिए (iPhone पर: Settings › Safari › Camera), फिर दोबारा कोशिश कीजिए।",
+                )}
+              </p>
+            )}
+            {state === "failed" && <p className="ask-note">{t("The camera did not start.", "कैमरा शुरू नहीं हुआ।")}</p>}
+            {state === "ready" && !shared && !shot && (
+              <button className="live-icon ask-flip" onClick={flip} aria-label={t("Flip camera", "कैमरा पलटें")}>
+                <SwitchCamera />
+              </button>
+            )}
+          </div>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {shot && <img src={"data:image/jpeg;base64," + shot} alt={t("Your photo", "आपकी फ़ोटो")} className="ask-shot" />}
       </div>
@@ -507,8 +598,6 @@ function CameraAsk({ ask, gloss, demo, onAnswer }: { ask: Ask; gloss?: string; d
           </h2>
         )}
         {gloss && !shot && <p className="ask-gloss">{gloss}</p>}
-        <input ref={take} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e, "take")} />
-        <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => onFile(e, "pick")} />
         <div className="ask-actions">
           {shot ? (
             <>
@@ -516,9 +605,9 @@ function CameraAsk({ ask, gloss, demo, onAnswer }: { ask: Ask; gloss?: string; d
                 <Send aria-hidden />
                 {t("Send to Svaad", "Svaad को भेजिए")}
               </button>
-              <button className="btn secondary" onClick={() => (demo ? sample() : (again === "take" ? take : pick).current?.click())}>
+              <button className="btn secondary" onClick={() => (demo ? sample() : setShot(null))}>
                 <RotateCcw aria-hidden />
-                {again === "take" ? t("Take again", "फिर से लीजिए") : t("Choose another", "दूसरी चुनिए")}
+                {t("Take again", "फिर से लीजिए")}
               </button>
             </>
           ) : demo ? (
@@ -526,17 +615,16 @@ function CameraAsk({ ask, gloss, demo, onAnswer }: { ask: Ask; gloss?: string; d
               <Camera aria-hidden />
               {t("Show a sample photo", "नमूना फ़ोटो दिखाएँ")}
             </button>
+          ) : state === "blocked" || state === "failed" ? (
+            <button className="btn primary big" onClick={() => void open(facing)}>
+              <RotateCcw aria-hidden />
+              {t("Try the camera again", "कैमरा फिर से खोलिए")}
+            </button>
           ) : (
-            <>
-              <button className="btn primary big" onClick={() => take.current?.click()} disabled={reading}>
-                <Camera aria-hidden />
-                {reading ? t("Opening the photo…", "फ़ोटो खुल रही है…") : t("Take a photo", "फ़ोटो लीजिए")}
-              </button>
-              <button className="btn secondary" onClick={() => pick.current?.click()} disabled={reading}>
-                <Images aria-hidden />
-                {t("Choose from photos or files", "गैलरी या फ़ाइल से चुनिए")}
-              </button>
-            </>
+            <button className="btn primary big" onClick={snap} disabled={state !== "ready"}>
+              <Camera aria-hidden />
+              {state === "ready" ? t("Take the photo", "फ़ोटो लीजिए") : t("Opening the camera…", "कैमरा खुल रहा है…")}
+            </button>
           )}
           <button className="btn quiet ask-skip" onClick={() => onAnswer(null)}>
             {t("Not now", "अभी नहीं")}

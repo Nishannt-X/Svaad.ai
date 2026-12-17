@@ -12,6 +12,8 @@ export interface RecipeRecord {
   bookGeneratedAt: string | null;
   /** The latest after-session review, if any. */
   review?: Review | null;
+  /** The session ended and its final write-up is still running. */
+  finishing?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -2,7 +2,7 @@
 /** The shelf: her finished books, drafts in progress and books she bought. */
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { CookingPot, Mic, ShoppingBasket } from "lucide-react";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
@@ -46,6 +46,15 @@ function ShelfInner() {
     const books = await Promise.all(ps.map((p) => client.book(p.bookId)));
     return books.filter((x): x is Book => !!x);
   }, [uid]);
+
+  // A recording that just ended is still being written up: check back until it is done.
+  const writing = (mine.data || []).some((x) => x.finishing);
+  const { reload } = mine;
+  useEffect(() => {
+    if (!writing) return;
+    const timer = setTimeout(reload, 4000);
+    return () => clearTimeout(timer);
+  }, [writing, mine.data, reload]);
 
   const finished = (mine.data || []).filter((x) => x.ledger.status !== "draft");
   const drafts = (mine.data || []).filter((x) => x.ledger.status === "draft");

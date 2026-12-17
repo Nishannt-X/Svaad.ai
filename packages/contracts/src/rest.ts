@@ -107,6 +107,8 @@ export const Recipe = z.object({
   bookUrl: z.string().nullable(),
   /** The latest review, shown to the owner only. */
   review: Review.nullable().default(null),
+  /** Svaad is still writing up the recipe after the session (a few seconds). */
+  finishing: z.boolean().default(false),
   /** "owner" | "buyer" | "viewer" */
   access: z.enum(["owner", "buyer", "viewer"]),
   createdAt: z.string(),

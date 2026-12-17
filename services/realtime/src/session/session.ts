@@ -357,19 +357,46 @@ export class Session {
     const stt = this.stt;
     this.stt = null;
     stt?.close();
+    // Save what the call has now, so the recipe is in Drafts straight away and
+    // the cook is not kept waiting; the slower write-up continues in the background.
+    await this.persist(true, !!(this.capture && this.recipe));
+    if (notify && this.recipe) {
+      const { media } = getApp();
+      this.send({ type: "session.ended", recipeId: this.recipe.recipeId, ledger: await withPhotoUrls(media, this.currentLedger()) });
+    }
+    log("session_end", { session: this.id, reason });
+    void this.finishInBackground();
+  }
+
+  /** After the call: the careful final pass, the timeline, then the review. */
+  private async finishInBackground() {
+    const t0 = performance.now();
     if (this.capture && this.recipe) {
+      const { store } = getApp();
+      const before = this.capture.ledger.version;
+      let res: Awaited<ReturnType<typeof reconcileLedger>> = null;
       // Final careful pass over the whole ledger (translations, duplicates, order).
       try {
-        const res = await reconcileLedger(this.capture.ledger, this.capture.history, { timeoutMs: notify ? 25000 : 15000 });
-        if (res) this.capture.ledger = res.ledger;
+        res = await reconcileLedger(this.capture.ledger, this.capture.history, { timeoutMs: 30000 });
       } catch (e) {
         log("scribe_failed", { session: this.id, error: String(e) });
       }
-      if (this.capture.ledger.steps.length || this.capture.ledger.ingredients.length) {
-        this.capture.ledger = { ...this.capture.ledger, status: "complete" };
+      try {
+        const fresh = await store.getRecipe(this.recipe.recipeId);
+        if (fresh) {
+          // The cook may already have edited the draft; their edits win over the tidy-up.
+          if (res && fresh.ledger.version === before) {
+            this.capture.ledger = res.ledger;
+            fresh.ledger = res.ledger;
+          }
+          fresh.finishing = false;
+          fresh.updatedAt = new Date().toISOString();
+          await store.putRecipe(fresh);
+        }
+      } catch (e) {
+        log("persist_failed", { session: this.id, error: String(e) });
       }
     }
-    await this.persist(true);
     if (this.timeline) {
       // Let the last watched frame finish (bounded), then store the final timeline.
       await Promise.race([this.timeline.settled(), new Promise((r) => setTimeout(r, 15000))]);
@@ -384,11 +411,7 @@ export class Session {
         );
       }
     }
-    if (notify && this.recipe) {
-      const { media } = getApp();
-      this.send({ type: "session.ended", recipeId: this.recipe.recipeId, ledger: await withPhotoUrls(media, this.currentLedger()) });
-    }
-    log("session_end", { session: this.id, reason });
+    log("session_finished", { session: this.id, ms: Math.round(performance.now() - t0) });
   }
 
   // ------------------------------------------------------------ STT events
@@ -864,13 +887,13 @@ export class Session {
     }, 1000);
   }
 
-  private async persist(final: boolean) {
+  private async persist(final: boolean, finishing?: boolean) {
     if (!this.recipe) return;
     const { store } = getApp();
     try {
       if (this.capture) {
         const fresh = (await store.getRecipe(this.recipe.recipeId)) ?? this.recipe;
-        await store.putRecipe({ ...fresh, ledger: this.capture.ledger, updatedAt: new Date().toISOString() });
+        await store.putRecipe({ ...fresh, ledger: this.capture.ledger, updatedAt: new Date().toISOString(), ...(finishing != null ? { finishing } : {}) });
       }
       if (this.record) {
         if (final) this.record.endedAt = new Date().toISOString();

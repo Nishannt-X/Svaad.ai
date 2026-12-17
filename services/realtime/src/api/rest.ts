@@ -120,6 +120,7 @@ async function toRecipe(r: RecipeRecord, access: "owner" | "buyer" | "viewer"): 
     access,
     // Only the cook sees the after-session review.
     review: access === "owner" ? (r.review ?? null) : null,
+    finishing: r.finishing ?? false,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };

@@ -58,26 +58,38 @@ export function Review({ id }: { id: string }) {
   const [ledger, setLedger] = useState<RecipeLedger | null>(null);
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState<ReviewInfo | null>(null);
+  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     if (!book.data) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLedger(book.data.ledger);
     setLook(book.data.review ?? null);
+    setWriting(!!book.data.finishing);
   }, [book.data]);
 
   // While Svaad looks over the session again, check back for its fixes.
+  // The write-up right after the call takes seconds; the review takes minutes.
   const running = look?.status === "running";
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(async () => {
-      const fresh = await client.book(id).catch(() => null);
-      if (!fresh || fresh.review?.status === "running") return;
-      setLook(fresh.review ?? null);
-      setLedger(fresh.ledger);
-    }, 8000);
+    if (!running && !writing) return;
+    const timer = setInterval(
+      async () => {
+        const fresh = await client.book(id).catch(() => null);
+        if (!fresh) return;
+        if (writing && !fresh.finishing) {
+          setWriting(false);
+          setLedger(fresh.ledger);
+        }
+        if (running && fresh.review?.status !== "running") {
+          setLook(fresh.review ?? null);
+          setLedger(fresh.ledger);
+        }
+      },
+      writing ? 3000 : 8000,
+    );
     return () => clearInterval(timer);
-  }, [running, id]);
+  }, [running, writing, id]);
 
   useEffect(() => {
     if (book.data && book.data.access !== "owner") router.replace(`/book/${id}`);
@@ -170,6 +182,15 @@ export function Review({ id }: { id: string }) {
 
       <div className="rv-grid">
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          {writing && (
+            <section className="rv-look" role="status">
+              <Sparkles aria-hidden className="rv-look-spin" />
+              <div>
+                <h2 className="display">{t("Svaad is writing up your recipe…", "Svaad आपकी रेसिपी लिख रहा है…")}</h2>
+                <p>{t("It will be ready in a few seconds.", "कुछ ही सेकंड में तैयार हो जाएगी।")}</p>
+              </div>
+            </section>
+          )}
           {look && <LookBack look={look} />}
           {(missing.length > 0 || openQs.length > 0) && (
             <section className="rv-missing" aria-label={t("Still missing", "अभी बाकी")}>

@@ -119,6 +119,8 @@ function fromRecipe(r: Recipe, listing?: Listing): Book {
     unlocked: true,
     remote: true,
     review: r.review,
+    // A write-up takes seconds; one stuck for minutes (a restarted server) is treated as done.
+    finishing: r.finishing && Date.now() - Date.parse(r.updatedAt) < 2 * 60_000,
   };
 }
 

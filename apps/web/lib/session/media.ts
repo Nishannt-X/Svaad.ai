@@ -259,29 +259,27 @@ export async function openCamera(video: HTMLVideoElement, facing: "environment" 
   video.srcObject = stream;
   video.muted = true;
   video.playsInline = true;
-  await video.play().catch(() => undefined);
+  // play() can stay pending on some phones; never let it hold the camera up.
+  await Promise.race([video.play().catch(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
   return () => {
     stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
   };
 }
 
-/** A picture the cook took or chose (phone camera, gallery or files) as JPEG base64, ≤1024 px, upright. */
-export async function pictureToJpeg(file: File, maxEdge = 1024, quality = 0.8): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", quality).split(",")[1]!;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+/** Resolves once the video shows a real frame (not the black one a just-opened camera starts with). */
+export function firstFrame(video: HTMLVideoElement, timeoutMs = 8000) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("camera timeout")), timeoutMs);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => (v.videoWidth ? done() : v.requestVideoFrameCallback!(done)));
+    else if (!v.paused && v.videoWidth) setTimeout(done, 150);
+    else v.addEventListener("playing", () => setTimeout(done, 150), { once: true });
+  });
 }
 
 /** JPEG of the current video frame: base64 without the data: prefix, ≤1024 px. */

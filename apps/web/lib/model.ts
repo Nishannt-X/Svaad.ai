@@ -76,6 +76,8 @@ export interface Book {
   remote?: boolean;
   /** Svaad's look back over the last session (owner only). */
   review?: Review | null;
+  /** The session just ended and Svaad is still writing the recipe up. */
+  finishing?: boolean;
   /** Sample archive entry (fictional). */
   sample?: boolean;
 }

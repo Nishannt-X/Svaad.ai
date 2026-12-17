@@ -40,8 +40,10 @@ export function DraftRow({ book, onDelete }: { book: Book; onDelete?: () => void
         <p className="muted">
           {t(`${book.ledger.ingredients.length} ingredients, ${book.ledger.steps.length} steps`, `${book.ledger.ingredients.length} सामग्री, ${book.ledger.steps.length} चरण`)}
         </p>
-        <p className={"draft-needs" + (n ? "" : " done")}>
-          {n
+        <p className={"draft-needs" + (n && !book.finishing ? "" : " done")}>
+          {book.finishing
+            ? t("Svaad is writing it up…", "Svaad इसे लिख रहा है…")
+            : n
             ? t(`Svaad still needs ${n} ${n === 1 ? "thing" : "things"}`, `Svaad को ${n} बातें और चाहिए`)
             : t("Ready to become a book", "किताब बनने के लिए तैयार")}
         </p>
