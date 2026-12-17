@@ -1,3 +1,4 @@
+import { replay } from "./replay";
 import type { ClientMessageInput, ServerMessage } from "@svaad/contracts";
 import { emptyLedger, ServerMessage as ServerEvent } from "@svaad/contracts";
 import type { Recipe, Lang } from "../recipes";
@@ -79,81 +80,7 @@ export function openSession(
     }),
   );
   if (mode === "capture" && !recipe) {
-    later(500, () =>
-      say("What are you cooking today?", "आज आप क्या बना रही हैं?"),
-    );
-    later(2300, () =>
-      emit({ type: "stt.partial", utteranceId: "sample", text: "Aaj main…" }),
-    );
-    later(3500, () => {
-      emit({
-        type: "stt.final",
-        utteranceId: "sample",
-        lang: "hinglish",
-        text: "Aaj main dal tadka bana rahi hoon. Ek cup arhar dal.",
-      });
-      l.dish.name = { en: "Dal tadka", hi: "दाल तड़का" };
-      l.ingredients = [
-        {
-          id: "dal",
-          name: { en: "Arhar dal", hi: "अरहर दाल" },
-          quantity: {
-            text: "1 cup / १ कप",
-            amount: 1,
-            unit: "cup",
-            provenance: "said",
-            note: null,
-          },
-          optional: false,
-          prep: null,
-        },
-        {
-          id: "ghee",
-          name: { en: "Ghee", hi: "घी" },
-          quantity: {
-            text: "",
-            amount: null,
-            unit: null,
-            provenance: "missing",
-            note: null,
-          },
-          optional: false,
-          prep: null,
-        },
-      ];
-      update();
-      emit({ type: "agent.state", state: "thinking" });
-    });
-    later(5500, () => {
-      say("Could you show me the tempering?", "तड़का कैमरे में दिखाएँगी?");
-      emit({
-        type: "agent.request_camera",
-        requestId: "demo-frame",
-        reason: "See tempering",
-        prompt: lang === "hi" ? "तड़का दिखाएँ" : "Show the tempering",
-        stepId: "tadka",
-      });
-      l.steps = [
-        {
-          id: "tadka",
-          order: 1,
-          action: {
-            en: "Pour the hot tempering over the cooked dal.",
-            hi: "पकी दाल के ऊपर गरम तड़का डालें।",
-          },
-          ingredientIds: [],
-          utensilIds: [],
-          durationSec: null,
-          durationText: null,
-          durationProvenance: "missing",
-          heat: null,
-          sensoryCues: [],
-          photos: [],
-          tips: [],
-        },
-      ];
-      update();
-    });
+    replay(l, later, emit, update, lang);
   } else if (mode === "capture")
     later(500, () => say("How much ghee did you use?", "आपने कितना घी डाला?"));
   return {
