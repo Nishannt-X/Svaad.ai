@@ -92,11 +92,10 @@ function Reader({ book, title }: { book: Book; title: string }) {
   const firstPage = useRef(0);
   useEffect(() => {
     const target = views.findIndex((v) => v.includes(firstPage.current));
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setView(target < 0 ? 0 : target);
     setTurn(null);
   }, [views]);
-  const current = views[Math.min(view, views.length - 1)] || [0];
+  const current = useMemo(() => views[Math.min(view, views.length - 1)] || [0], [views, view]);
   useEffect(() => {
     firstPage.current = current.find((p) => p >= 0) ?? 0;
   }, [current]);
