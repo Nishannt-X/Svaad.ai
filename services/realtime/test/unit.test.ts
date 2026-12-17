@@ -139,3 +139,21 @@ describe("book template", () => {
     expect(html).not.toContain("<script>");
   });
 });
+
+describe("questions while the cook talks", () => {
+  test("a waiting question is reminded once, in its original words, after the cook has moved on", async () => {
+    const { CaptureBrain } = await import("../src/brain/capture");
+    const l = applyOps(emptyLedger("r"), [ing({ hi: "दूध", en: "Milk" })]).ledger;
+    const brain = new CaptureBrain(l) as any;
+    brain.recordSvaad("जी, दूध भगोने में। कितना दूध डालना है?", { about: "quantity", ref: null });
+    expect(brain.waiting[0].ref).toBe("ing_1"); // read from the question when the model leaves ref empty
+    expect(brain.reminderFor("hi")).toBeNull(); // too soon: the cook is finishing their thought
+    brain.cookTurns = 3;
+    expect(brain.reminderFor("hi").text).toBe("और, कितना दूध डालना है?");
+    brain.recordSvaad("जी। और, कितना दूध डालना है?", { about: "quantity", ref: "ing_1" });
+    expect(brain.reminderFor("hi")).toBeNull(); // only one reminder
+    brain.ledger = applyOps(brain.ledger, [ing({ ref: "ing_1", amount: 1, unit: "l", qty_text: "एक लीटर" })]).ledger;
+    brain.settleWaiting();
+    expect(brain.waiting).toHaveLength(0); // a late answer settles it
+  });
+});

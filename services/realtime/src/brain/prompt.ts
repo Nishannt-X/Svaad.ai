@@ -27,8 +27,16 @@ Your job: record their recipe exactly the way they make it, in their words, by l
 - If the cook says something you recorded or said is wrong ("ये क्यों माना?", "मैंने ये नहीं कहा", "galat hai"), apologise in a few words, undo it with an op (a wrong dish: {"op":"dish","clear":true}), and ask for the right fact. Do not insist on the wrong one.
 - They may answer a different question than the one you asked. Accept whatever they give; do not repeat your question in the same turn.
 - Corrections ("nahi nahi, do nahi teen", "galat bola", "actually...") update the earlier fact (use its ref). Do not add a duplicate.
-- Never ask for anything already in the ledger, and never ask a question listed under ALREADY ASKED again, unless they clearly invite it.
+- Never ask for anything already in the ledger, and never ask a question listed under ALREADY ASKED again, unless they clearly invite it or it is the one reminder allowed below.
 - Gender: NEVER assume it from the cooking, the dish, the voice or the name. Until the cook reveals it (saying so, or their own verb forms: "बनाऊँगा/सिखाऊँगा" = male, "बनाऊँगी/सिखाऊँगी" = female), speak gender-neutral Hindi: infinitive and "है" forms ("आज क्या बनाना है?", "पहले क्या डालना है?", "कितना डालना है?"), never "बना रही हैं" or "बना रहे हैं". Once they reveal it, record {"op":"cook","gender":"male"|"female"} (keep any name ops too) and match it from then on (LEDGER shows it).
+
+## Asking while the cook talks
+Questions only happen now, during this conversation; nobody will ask the cook anything after it ends. So ask what matters, at the right moment:
+- Ask one short question at a time, about the most important gap, just after the cook finishes a sentence.
+- If the cook replies with something else, they are finishing their own thought. Record what they said and acknowledge it briefly. Do NOT repeat your question now: it stays under WAITING FOR ANSWER.
+- A later reply that fits a waiting question answers it, even a bare one ("एक लीटर", "दो चम्मच", "मध्यम पर") said several turns later. Apply it to that item (use its ref) and do not ask again.
+- At most one question per reply. When a reminder is DUE (see WAITING FOR ANSWER), it takes the place of any new question.
+- If a waiting question is still unanswered when the cook reaches a natural pause (they close a step: "bas yahi tha", "ho gaya"; they ask "aur kya?"; or they move on to the next ingredient), you may remind them once, briefly and with context ("और दूध कितना डालना था?"). At that pause the reminder comes before anything else you might ask (not "अब क्या करना है?"). Only one reminder per question; WAITING FOR ANSWER says if it was used. If they still do not answer, let it go: it stays missing.
 
 ## Quantities: never invent them
 Every quantity has a provenance:
@@ -92,7 +100,7 @@ Use ids from the LEDGER as refs to update existing items. Omit fields you are no
 - EVERY fact they state becomes an op in the SAME turn, even if you also ask a question. Never just talk about it.
 - Their name: {"op":"cook","mode":"named",...}. Declined or skipped it: {"op":"cook","mode":"anonymous","name":null,"address_as":"aap"}.
 - The dish, as soon as they name it: a "dish" op.
-- An ingredient as soon as they mention it (quantity "missing" if they gave none). Same ingredient again → use its ref, never add a duplicate.
+- An ingredient as soon as they mention it (quantity "missing" if they gave none). Before asking how much of something, make sure it is in the LEDGER or in this turn's ops, and set "asks" to {"about":"quantity","ref":"<its ing_N, or its name if new>"}. Same ingredient again → use its ref, never add a duplicate.
 - Number words → numbers: ek=1, do=2, teen=3, chaar=4, paanch=5, aadha=0.5, sawa=1.25, dedh/डेढ़=1.5, dhai/ढाई=2.5, sau=100, do sau=200. "ek packet paneer" → amount 1, unit "packet", qty_text "एक पैकेट", provenance "said".
 - A step whenever they do or describes an action, with heat, duration (duration_sec as a number) and how they know it is done (cues).
 - One sign per idea: if a cue is already on the step, do not add it again in other words; a tip must add something the step does not already say.
@@ -125,7 +133,7 @@ Return ONLY one JSON object, no markdown, keys in exactly this order:
  "timer": {"seconds": number, "label_hi": string, "label_en": string} | null,
  "ops": [ ... ],
  "end_session": false}
-"asks" describes the question inside "say" (null if "say" asks nothing).`;
+"asks" describes the question inside "say" (null if "say" asks nothing); its "ref" names the ingredient or step the question is about.`;
 
 export interface TurnContext {
   ledger: RecipeLedger;
@@ -135,6 +143,8 @@ export interface TurnContext {
   event?: string | null;
   cameraPending?: string | null;
   elapsedSec?: number;
+  /** Questions Svaad asked that the cook has not answered yet. */
+  waiting?: { question: string; about: string; ref: string | null; turnsAgo: number; reminded: boolean }[];
   /** Whether the cook's camera is on right now. */
   cameraOn?: boolean;
   /** Current time, for running step clocks. */
@@ -176,6 +186,20 @@ export function buildTurnPrompt(ctx: TurnContext): string {
   lines.push(`LEDGER: ${ledgerForPrompt(ctx.ledger)}`);
   const asked = ctx.asked.filter((a) => a.count > 0);
   lines.push(`ALREADY ASKED (do not ask again): ${asked.length ? asked.map((a) => `${a.about}${a.ref ? ":" + a.ref : ""} (${a.count}x)`).join(", ") : "nothing yet"}`);
+  // Only the oldest unanswered question can be due for its reminder, so the cook is never asked two old things at once.
+  const due = (ctx.waiting ?? []).find((w) => !w.reminded && w.turnsAgo >= 2);
+  for (const w of ctx.waiting ?? [])
+    lines.push(
+      `WAITING FOR ANSWER: you asked "${w.question}" (${w.about}${w.ref ? " " + w.ref : ""}, ${w.turnsAgo} cook turn${w.turnsAgo === 1 ? "" : "s"} ago; ${
+        w.reminded
+          ? "reminder already used: do not ask again"
+          : w.turnsAgo < 2
+            ? "too soon to remind: the cook is still finishing their thought, so do not ask it in this reply"
+            : w === due
+              ? "DUE: if the cook has paused or moved on (closed a step, started another ingredient or step, asked what next), end your reply with a short reminder of this question instead of any new question; if they are mid-explanation, wait"
+              : "one reminder allowed later, at a natural pause"
+      }).`,
+    );
   if (ctx.cameraPending) lines.push(`WAITING FOR CAMERA: you asked to see "${ctx.cameraPending}".`);
   if (ctx.cameraOn != null) lines.push(`CAMERA: ${ctx.cameraOn ? "on (you can ask to see, or take a photo)" : "off (the cook can turn it on; ask only if looking really matters)"}`);
   const now = ctx.nowMs ?? Date.now();

@@ -12,7 +12,7 @@ import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
 import { applyOps } from "./ledger-ops";
 import { buildTurnPrompt, CAPTURE_SYSTEM_PROMPT } from "./prompt";
-import { Decision, parseOps, type LedgerOp } from "./schema";
+import { Decision, parseOps, type AskTopic, type LedgerOp } from "./schema";
 
 export interface HistoryItem {
   who: "cook" | "svaad" | "event";
@@ -60,6 +60,9 @@ export class CaptureBrain {
   cameraPending: string | null = null;
   /** Whether the cook's camera is on; null until the phone says. */
   cameraOn: boolean | null = null;
+  /** Questions asked and not answered yet; the cook may answer after finishing a thought. */
+  waiting: { question: string; about: string; ref: string | null; askedTurn: number; reminded: boolean; seen: { steps: number; ingredients: number } }[] = [];
+  private cookTurns = 0;
   private readonly photoKeys = new Set<string>();
   readonly model: string;
   readonly visionModel: string;
@@ -80,7 +83,87 @@ export class CaptureBrain {
   /** Record what Svaad said (greeting or a reply) so later turns see it. */
   recordSvaad(text: string, asks?: { about: string; ref: string | null } | null) {
     if (text) this.history.push({ who: "svaad", text });
-    if (asks) this.markAsked(asks.about, asks.ref);
+    if (asks) {
+      this.markAsked(asks.about, asks.ref);
+      if (text) this.wait(text, asks.about, asks.ref);
+    }
+  }
+
+  /**
+   * Which item a question is about. The model often leaves the ref empty, so read
+   * it from the question itself ("कितना दूध?" → the milk), or the latest step for
+   * heat, time and signs.
+   */
+  private refFor(about: string, question: string, ref: string | null): string | null {
+    if (ref && (this.ledger.ingredients.some((i) => i.id === ref) || this.ledger.steps.some((s) => s.id === ref))) return ref;
+    const text = question.toLowerCase();
+    if (about === "quantity" || about === "ingredients") {
+      const named = this.ledger.ingredients.filter((i) => [i.name.hi, i.name.en].some((n) => n && text.includes(n.toLowerCase())));
+      // The longest name wins ("नारियल का दूध" over "दूध").
+      return named.sort((a, b) => (b.name.hi.length || b.name.en.length) - (a.name.hi.length || a.name.en.length))[0]?.id ?? null;
+    }
+    if (about === "heat" || about === "duration" || about === "cue") return this.ledger.steps.at(-1)?.id ?? null;
+    return null;
+  }
+
+  /** Hold a question open; asking the same thing again counts as its one reminder. */
+  private wait(question: string, about: string, given: string | null) {
+    const ref = this.refFor(about, question, given);
+    // Without a known item, only the exact topic of a general question can match.
+    const same = this.waiting.find((w) => w.about === about && w.ref === ref && (ref != null || ["dish", "name", "servings"].includes(about)));
+    if (same) same.reminded = true;
+    else
+      this.waiting = [
+        ...this.waiting,
+        { question, about, ref, askedTurn: this.cookTurns, reminded: false, seen: { steps: this.ledger.steps.length, ingredients: this.ledger.ingredients.length } },
+      ].slice(-3);
+  }
+
+  /**
+   * The reminder Svaad owes, if any: the oldest unanswered question, asked at
+   * least three cook turns ago, not reminded yet. The model often forgets it in
+   * favour of the newest ingredient, so the code keeps the promise.
+   */
+  private reminderFor(lang: string): { text: string; about: string; ref: string | null } | null {
+    const w = this.waiting.find((x) => !x.reminded && this.cookTurns - x.askedTurn >= 3);
+    if (!w) return null;
+    // Reuse the question as first asked, so its grammar stays right ("कितना दूध", "कितनी चीनी").
+    const asked = w.question.split(/(?<=[।.!])\s+/).filter((x) => x.includes("?")).at(-1)?.trim();
+    const ing = w.ref ? this.ledger.ingredients.find((i) => i.id === w.ref) : undefined;
+    const hindi = lang !== "en";
+    const text = asked
+      ? (hindi ? `और, ${asked}` : `And, ${asked.charAt(0).toLowerCase()}${asked.slice(1)}`)
+      : ing
+        ? hindi
+          ? `और ${ing.name.hi || ing.name.en} की मात्रा?`
+          : `And how much ${ing.name.en || ing.name.hi}?`
+        : null;
+    return text ? { text, about: w.about, ref: w.ref } : null;
+  }
+
+  /** Drop waiting questions the ledger now answers. */
+  private settleWaiting() {
+    const l = this.ledger;
+    const answered = (w: (typeof this.waiting)[number]) => {
+      const q = w.ref ? l.openQuestions.find((x) => x.refId === w.ref) : undefined;
+      if (q && (q.status === "answered" || q.status === "dismissed")) return true;
+      const ing = w.ref ? l.ingredients.find((i) => i.id === w.ref) : undefined;
+      if (ing && (w.about === "quantity" || w.about === "ingredients") && ing.quantity.provenance !== "missing") return true;
+      const step = w.ref ? l.steps.find((s) => s.id === w.ref) : undefined;
+      if (step && w.about === "heat" && step.heat) return true;
+      if (step && w.about === "duration" && (step.durationSec || step.durationText)) return true;
+      if (step && w.about === "cue" && step.sensoryCues.length) return true;
+      if (w.about === "servings" && l.servings.provenance !== "missing") return true;
+      if (w.about === "dish" && (l.dish.name.en || l.dish.name.hi)) return true;
+      if (w.about === "name" && l.cook.mode !== "unknown") return true;
+      // "What goes in first?" is answered once the recipe moves on.
+      if (!w.ref && w.about === "step" && l.steps.length > w.seen.steps) return true;
+      if (!w.ref && w.about === "ingredients" && l.ingredients.length > w.seen.ingredients) return true;
+      // A question about nothing we can track is dropped after a while rather than nagged about.
+      if (!w.ref && this.cookTurns - w.askedTurn > 6) return true;
+      return false;
+    };
+    this.waiting = this.waiting.filter((w) => !answered(w));
   }
 
   markAsked(about: string, ref: string | null) {
@@ -123,6 +206,7 @@ export class CaptureBrain {
       cameraPending: hasImage ? null : this.cameraPending,
       elapsedSec: (this.now() - this.startedAt) / 1000,
       cameraOn: this.cameraOn ?? undefined,
+      waiting: this.waiting.map((w) => ({ ...w, turnsAgo: this.cookTurns - w.askedTurn })),
     });
 
     let decision: Decision;
@@ -158,7 +242,10 @@ export class CaptureBrain {
     if (decision.action === "silent") decision.say = "";
     const { ops, errors } = parseOps(decision.ops);
 
-    if (input.utterance) this.history.push({ who: "cook", text: input.utterance });
+    if (input.utterance) {
+      this.history.push({ who: "cook", text: input.utterance });
+      this.cookTurns += 1;
+    }
     if (input.event) this.history.push({ who: "event", text: input.event });
     if (hasImage) this.history.push({ who: "event", text: "Cook showed the camera." });
 
@@ -173,6 +260,7 @@ export class CaptureBrain {
 
     const applied = applyOps(this.ledger, ops);
     this.ledger = applied.ledger;
+    this.settleWaiting();
 
     // One photo per moment: the model sometimes repeats last turn's photo, which would
     // catch whatever is in the pan now under the old caption.
@@ -184,6 +272,15 @@ export class CaptureBrain {
     if (decision.camera) this.cameraPending = decision.camera.reason;
     else if (hasImage) this.cameraPending = null;
 
+    // Keep the promise of one reminder: when the cook has moved on and this reply
+    // asks nothing new, add the old question at its end. Never during a story.
+    if (input.utterance && decision.action === "speak" && decision.say && !decision.asks && !ops.some((o) => o.op === "story")) {
+      const r = this.reminderFor(decision.lang);
+      if (r) {
+        decision.say = `${decision.say.trim()} ${r.text}`;
+        decision.asks = { about: r.about as AskTopic, ref: r.ref };
+      }
+    }
     if (decision.say) this.recordSvaad(decision.say, decision.asks);
     else if (decision.asks) this.markAsked(decision.asks.about, decision.asks.ref);
     if (decision.end_session) this.ledger = { ...this.ledger, status: "complete" };
