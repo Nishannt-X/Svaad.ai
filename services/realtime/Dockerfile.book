@@ -1,0 +1,18 @@
+# Recipe-book PDF renderer for AWS Lambda (container image, x86_64).
+# Build from the repo root: docker build -f services/realtime/Dockerfile.book .
+FROM oven/bun:1 AS build
+WORKDIR /app
+COPY packages/contracts packages/contracts
+COPY services/realtime/package.json services/realtime/bun.lock services/realtime/
+RUN cd services/realtime && bun install --frozen-lockfile
+COPY services/realtime services/realtime
+RUN cd services/realtime && bun build src/book/lambda.ts --target=node --format=esm \
+      --external @sparticuz/chromium --outfile /out/index.mjs
+
+FROM public.ecr.aws/lambda/nodejs:22
+COPY --from=build /out/index.mjs ${LAMBDA_TASK_ROOT}/index.mjs
+COPY --from=build /app/services/realtime/node_modules/@sparticuz ${LAMBDA_TASK_ROOT}/node_modules/@sparticuz
+COPY --from=build /app/services/realtime/node_modules/modern-tar ${LAMBDA_TASK_ROOT}/node_modules/modern-tar
+COPY services/realtime/assets/fonts ${LAMBDA_TASK_ROOT}/fonts
+ENV BOOK_FONT_DIR=${LAMBDA_TASK_ROOT}/fonts
+CMD ["index.handler"]
