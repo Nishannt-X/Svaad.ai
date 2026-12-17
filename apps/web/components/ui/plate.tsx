@@ -94,7 +94,7 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
   const rimLight =
     look.vessel === "thali" ? "#e4e1d8" : look.vessel === "leaf" ? "#7d9a52" : look.vessel === "tava" ? "#6a645a" : "#dcbf7a";
   const foodR = look.vessel === "thali" ? 70 : look.vessel === "jar" ? 74 : 82;
-  if (look.vessel === "glass") return <Glass id={id} look={look} r={r} className={className} title={title} />;
+  if (look.vessel === "glass") return <Glass id={id} seed={key} look={look} className={className} title={title} />;
   return (
     <svg
       viewBox="0 0 320 320"
@@ -209,7 +209,11 @@ export function Plate({ dish, className, title }: { dish: string; className?: st
 }
 
 /** A drink seen from the side: a tumbler on the kitchen cloth, never a plate. */
-function Glass({ id, look, r, className, title }: { id: string; look: Look; r: () => number; className?: string; title?: string }) {
+function Glass({ id, seed, look, className, title }: { id: string; seed: string; look: Look; className?: string; title?: string }) {
+  // Its own generator, started from the dish: a component may render more than
+  // once (React does so on purpose in development), and every render must draw
+  // the same bubbles, on the server and in the browser.
+  const r = seeded(seed + ":glass");
   // Tumbler, slightly narrower at the base.
   const body = "M104 78 L122 266 Q160 276 198 266 L216 78 Z";
   const level = 116;
