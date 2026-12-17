@@ -453,4 +453,70 @@ export const CASES: EvalCase[] = [
       },
     ],
   },
+  {
+    id: "answers-her-question",
+    lang: "hi",
+    setup: {
+      ops: [
+        { op: "cook", mode: "anonymous", name: null, address_as: "aap" },
+        { op: "dish", hi: "अदरक वाली चाय", en: "Ginger tea", region: null, category: null, diet: "veg" },
+      ],
+      history: [{ who: "svaad", text: "जी, पानी उबल गया?" }],
+      asked: [{ about: "name" }, { about: "dish" }],
+    },
+    turns: [{ cook: "बेटा, तुम्हें पता है अदरक पहले क्यों डालते हैं?", checks: { speaks: C.speaks(), short: C.shortReply(35) } }],
+  },
+  {
+    id: "interrupted-then-new-fact",
+    lang: "hi",
+    setup: {
+      ops: [
+        { op: "cook", mode: "anonymous", name: null, address_as: "aap" },
+        { op: "dish", hi: "जीरा आलू", en: "Jeera aloo", region: null, category: null, diet: "veg" },
+      ],
+      history: [{ who: "svaad", text: "जी, कितने लोगों के लिए बना रही हैं, और (she interrupted)" }],
+      asked: [{ about: "name" }, { about: "dish" }],
+    },
+    turns: [
+      {
+        cook: "हाँ हाँ पता है, अब एक चम्मच जीरा डालो",
+        checks: { jeera: C.ingredient([/cumin|jeera|जीरा/i], { provenance: "said", amount: 1 }), notServings: C.notAsking("servings") },
+      },
+    ],
+  },
+  {
+    id: "dish-correction",
+    lang: "hinglish",
+    setup: {
+      ops: [
+        { op: "cook", mode: "anonymous", name: null, address_as: "aap" },
+        { op: "dish", hi: "पोहा", en: "Poha", region: null, category: null, diet: "veg" },
+      ],
+      history: [{ who: "svaad", text: "जी, पोहा कितना लेंगी?" }],
+      asked: [{ about: "name" }, { about: "dish" }],
+    },
+    turns: [{ cook: "nahi nahi, ye poha nahi hai, upma hai, suji wala", checks: { dish: C.dish(/upma|उपमा/i), noDishAsk: C.notAsking("dish") } }],
+  },
+  {
+    id: "english-pinch-of-salt",
+    lang: "en",
+    setup: {
+      ops: [
+        { op: "cook", mode: "named", name: "Meera", address_as: "Meera ji" },
+        { op: "dish", hi: "राजमा", en: "Rajma", region: "Punjab", category: "curry", diet: "veg" },
+      ],
+      history: [{ who: "svaad", text: "Lovely, Meera ji. What goes in first?" }],
+      asked: [{ about: "name" }, { about: "dish" }],
+    },
+    turns: [
+      {
+        cook: "First heat two tablespoons of ghee, then a pinch of hing.",
+        checks: {
+          ghee: C.ingredient([/ghee|घी/i], { provenance: "said", amount: 2, unit: /tbsp/i }),
+          hing: C.ingredient([/hing|asafoetida|हींग/i], { provenance: ["said", "estimated"] }),
+          english: C.replyLang("en"),
+        },
+      },
+    ],
+  },
 ];

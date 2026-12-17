@@ -11,7 +11,7 @@ export const config = {
   /** Careful model for the background scribe (reconcile, translations, book text). */
   scribeModel: env("SCRIBE_MODEL", "moonshotai.kimi-k2.5")!,
   /** Vision model for camera frames (must accept images). */
-  visionModel: env("VISION_MODEL", "us.amazon.nova-2-lite-v1:0")!,
+  visionModel: env("VISION_MODEL", "moonshotai.kimi-k2.5")!,
   turnTimeoutMs: Number(env("TURN_TIMEOUT_MS", "9000")),
 
   authMode: env("AUTH_MODE", "dev") as "dev" | "cognito" | "local",
