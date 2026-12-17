@@ -1,0 +1,34 @@
+# Roadmap
+
+Build window: 17 Dec 2026 8 AM IST to 20 Dec midnight IST.
+Shared brief: `docs/BUILD-PLAN.md`.
+
+## Day 1 (Thu 17 Dec): brain and skeleton
+- [x] Repository started; first commit after 08:00 IST
+- [ ] API contract published (`packages/contracts`, `docs/API.md`)
+- [ ] Agentic brain: intent and structured recipe state on every turn
+- [ ] Brain evaluation suite passes, including the "naam zaruri nahi" and "Maggi" cases
+- [ ] Realtime voice loop: streaming STT, turn taking, barge-in, streaming TTS
+- [ ] Web app: design system, landing, auth, library, live session screen (mocked)
+
+Exit: a spoken Hinglish conversation builds a correct recipe state, end to end, locally.
+
+## Day 2 (Fri 18 Dec): camera, storage, book
+- [ ] Camera requests and photo capture tied to steps
+- [ ] DynamoDB, S3, Cognito wired; web app on the real backend
+- [ ] Bilingual recipe book with photos; PDF download with correct Hindi shaping
+- [ ] Deployed on AWS (web + realtime service)
+
+Exit: a real cooking session gives a downloadable book on a public link.
+
+## Day 3 (Sat 19 Dec): marketplace and cook-along
+- [ ] Publish (visibility, price), browse, recipe detail, cook profile, demo purchase, earnings
+- [ ] Cook-along guide: steps, timers, doubts by voice or camera
+- [ ] AI walkthrough for first-time users
+- [ ] Someone new cooks from a book
+- [ ] Demo video started
+
+## Day 4 (Sun 20 Dec): submit
+- [ ] Demo video under 3 minutes showing AWS in use, checked signed out
+- [ ] README and writeup, including every AI tool used and third-party credits
+- [ ] Form submitted by evening

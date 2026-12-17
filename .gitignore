@@ -1,0 +1,39 @@
+# secrets
+.env*
+
+# family recordings and photos
+*.mp4
+*.mov
+*.webm
+*.m4a
+*.wav
+*.jpg
+*.jpeg
+recordings/
+
+# local planning files
+*.docx
+
+node_modules/
+.next/
+.DS_Store
+
+# local agent policy (kept out of the public repo)
+orchestration.md
+.claude/settings.local.json
+
+# user media (photos, audio) and generated books
+*.png.local
+uploads/
+media/
+generated/
+
+# build output
+dist/
+out/
+cdk.out/
+.aws-sam/
+.venv/
+__pycache__/
+*.tsbuildinfo
+coverage/
