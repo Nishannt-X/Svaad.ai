@@ -1,4 +1,5 @@
-import { Landing } from "@/components/common";
+import { Landing } from "@/components/landing/landing";
+
 export default function Page() {
   return <Landing />;
 }

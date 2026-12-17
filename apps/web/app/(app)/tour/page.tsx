@@ -1,4 +1,5 @@
-import { Kitchen } from "@/components/shell";
+import { redirect } from "next/navigation";
+
 export default function Page() {
-  return <Kitchen />;
+  redirect("/kitchen?tour=1");
 }

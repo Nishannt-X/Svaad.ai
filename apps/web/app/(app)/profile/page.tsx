@@ -1,4 +1,5 @@
-import { Profile } from "@/components/shell";
+import { redirect } from "next/navigation";
+
 export default function Page() {
-  return <Profile />;
+  redirect("/me");
 }

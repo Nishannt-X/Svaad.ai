@@ -1,4 +1,5 @@
-import { Library } from "@/components/spaces";
+import { Earnings } from "@/components/market/earnings";
+
 export default function Page() {
-  return <Library tab="earnings" />;
+  return <Earnings />;
 }

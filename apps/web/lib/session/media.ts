@@ -1,0 +1,300 @@
+/**
+ * Browser media for live sessions: microphone frames for the service,
+ * ordered TTS playback with barge-in, the camera, and the browser's own
+ * speech engines for the demo and for voice commands.
+ */
+import type { ServerMessageOf } from "@svaad/contracts";
+
+/** Start the microphone. Frames are 40 ms of 16 kHz Int16 PCM. */
+export async function startMic(
+  onFrame: (pcm: ArrayBuffer) => void,
+  onLevel?: (rms: number) => void,
+): Promise<() => void> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+    video: false,
+  });
+  const ctx = new AudioContext();
+  const stop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    void ctx.close();
+  };
+  try {
+    await ctx.audioWorklet.addModule("/pcm-worklet.js");
+    const node = new AudioWorkletNode(ctx, "svaad-pcm");
+    node.port.onmessage = (e: MessageEvent<{ pcm: ArrayBuffer; level: number }>) => {
+      onFrame(e.data.pcm);
+      onLevel?.(e.data.level);
+    };
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    ctx.createMediaStreamSource(stream).connect(node).connect(sink).connect(ctx.destination);
+    await ctx.resume();
+    return stop;
+  } catch (e) {
+    stop();
+    throw e;
+  }
+}
+
+type Tts = ServerMessageOf<"tts.audio">;
+type PlaybackState = "started" | "ended" | "stopped";
+
+/**
+ * Plays tts.audio chunks in seq order per utterance. stop() flushes
+ * everything (tts.stop or a tap to interrupt) and reports "stopped".
+ */
+export class Speaker {
+  private ctx: AudioContext | null = null;
+  private tail = 0;
+  private live = new Set<AudioBufferSourceNode>();
+  private pending = new Map<string, Map<number, Tts>>();
+  private nextSeq = new Map<string, number>();
+  private current: string | null = null;
+  private generation = 0;
+  private ended = new Set<string>();
+  private chain: Promise<void> = Promise.resolve();
+  constructor(private report: (utteranceId: string, state: PlaybackState) => void) {}
+
+  /** Call from a user gesture so mobile browsers allow audio. */
+  unlock() {
+    this.ctx ||= new AudioContext();
+    void this.ctx.resume();
+  }
+
+  push(msg: Tts) {
+    this.unlock();
+    const q = this.pending.get(msg.utteranceId) || new Map<number, Tts>();
+    q.set(msg.seq, msg);
+    this.pending.set(msg.utteranceId, q);
+    if (!this.nextSeq.has(msg.utteranceId)) this.nextSeq.set(msg.utteranceId, Math.min(...q.keys()));
+    // Serialise decoding so chunks are scheduled strictly in seq order.
+    this.chain = this.chain.then(() => this.drain(msg.utteranceId)).catch(() => undefined);
+  }
+
+  /** The server sent tts.end: report "ended" once the last chunk finishes. */
+  end(utteranceId: string) {
+    this.ended.add(utteranceId);
+    if (!this.live.size && this.current === utteranceId) this.finish(utteranceId);
+  }
+
+  private async drain(id: string) {
+    const ctx = this.ctx!;
+    const q = this.pending.get(id);
+    if (!q) return;
+    let seq = this.nextSeq.get(id) ?? 0;
+    const gen = this.generation;
+    while (q.has(seq)) {
+      const msg = q.get(seq)!;
+      q.delete(seq);
+      seq++;
+      this.nextSeq.set(id, seq);
+      const buf = await this.decode(msg).catch(() => null);
+      if (!buf || gen !== this.generation) continue;
+      if (this.current !== id) {
+        this.current = id;
+        this.report(id, "started");
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      this.tail = Math.max(this.tail, ctx.currentTime + 0.02);
+      src.start(this.tail);
+      this.tail += buf.duration;
+      this.live.add(src);
+      src.onended = () => {
+        this.live.delete(src);
+        if (!this.live.size && this.ended.has(id) && !q.size) this.finish(id);
+      };
+    }
+  }
+
+  private finish(id: string) {
+    if (this.current !== id) return;
+    this.current = null;
+    this.ended.delete(id);
+    this.report(id, "ended");
+  }
+
+  private async decode(msg: Tts): Promise<AudioBuffer> {
+    const bytes = Uint8Array.from(atob(msg.data), (c) => c.charCodeAt(0));
+    if (msg.encoding === "pcm_s16le") {
+      const n = Math.floor(bytes.length / 2);
+      const view = new DataView(bytes.buffer);
+      const buf = this.ctx!.createBuffer(1, n, msg.sampleRate || 24000);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
+      return buf;
+    }
+    return this.ctx!.decodeAudioData(bytes.buffer.slice(0));
+  }
+
+  get speaking() {
+    return this.live.size > 0;
+  }
+
+  stop() {
+    this.generation++;
+    this.live.forEach((s) => {
+      try {
+        s.stop();
+      } catch {
+        /* already stopped */
+      }
+    });
+    this.live.clear();
+    this.pending.clear();
+    this.nextSeq.clear();
+    this.tail = 0;
+    if (this.current) this.report(this.current, "stopped");
+    this.current = null;
+  }
+
+  close() {
+    this.stop();
+    void this.ctx?.close();
+  }
+}
+
+/** Open the rear camera into a <video>. Returns a stop function. */
+export async function openCamera(video: HTMLVideoElement, facing: "environment" | "user" = "environment") {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
+    audio: false,
+  });
+  video.srcObject = stream;
+  video.muted = true;
+  video.playsInline = true;
+  await video.play().catch(() => undefined);
+  return () => {
+    stream.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+  };
+}
+
+/** JPEG of the current video frame: base64 without the data: prefix, ≤1024 px. */
+export function grabJpeg(video: HTMLVideoElement, maxEdge = 1024, quality = 0.8) {
+  const w = video.videoWidth || 640;
+  const h = video.videoHeight || 480;
+  const scale = Math.min(1, maxEdge / Math.max(w, h));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * scale);
+  canvas.height = Math.round(h * scale);
+  canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality).split(",")[1];
+}
+
+/** Speak with the browser voice (demo mode and the walkthrough). */
+export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    onEnd?.();
+    return () => {};
+  }
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang === "hi" ? "hi-IN" : "en-IN";
+  const voice = synth.getVoices().find((v) => v.lang === u.lang) || synth.getVoices().find((v) => v.lang.startsWith(lang));
+  if (voice) u.voice = voice;
+  u.rate = 0.95;
+  let done = false;
+  const finish = () => {
+    if (!done) {
+      done = true;
+      onEnd?.();
+    }
+  };
+  u.onend = finish;
+  u.onerror = finish;
+  synth.speak(u);
+  return () => {
+    done = true;
+    synth.cancel();
+  };
+}
+
+export function hush() {
+  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+}
+
+interface RecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+
+export const canListen = () =>
+  typeof window !== "undefined" &&
+  !!((window as unknown as Record<string, unknown>).SpeechRecognition ||
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition);
+
+/**
+ * Continuous browser speech recognition for voice commands ("next",
+ * "aage", "repeat", "dobara"). Returns a stop function.
+ */
+export function listen(
+  lang: "hi" | "en",
+  onText: (text: string, final: boolean) => void,
+  onStop?: (reason?: string) => void,
+) {
+  const w = window as unknown as Record<string, new () => RecognitionLike>;
+  const Engine = w.SpeechRecognition || w.webkitSpeechRecognition;
+  if (!Engine) {
+    onStop?.("unsupported");
+    return () => {};
+  }
+  const r = new Engine();
+  r.lang = lang === "hi" ? "hi-IN" : "en-IN";
+  r.continuous = true;
+  r.interimResults = true;
+  let stopped = false;
+  r.onresult = (e) => {
+    for (let i = e.resultIndex; i < e.results.length; i++)
+      onText(e.results[i][0].transcript, e.results[i].isFinal);
+  };
+  r.onerror = (e) => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      stopped = true;
+      onStop?.(e.error);
+    }
+  };
+  r.onend = () => {
+    // Chrome ends recognition after silence; keep listening until stopped.
+    if (!stopped)
+      try {
+        r.start();
+      } catch {
+        onStop?.();
+      }
+  };
+  try {
+    r.start();
+  } catch {
+    onStop?.("failed");
+  }
+  return () => {
+    stopped = true;
+    r.abort();
+  };
+}
+
+/** Match a spoken phrase to a navigation command, Hindi or English. */
+export function command(text: string): "next" | "back" | "repeat" | "stop" | null {
+  const s = text.toLowerCase();
+  if (/\b(next|aage|aagey|agla|age)\b|आगे|अगला/.test(s)) return "next";
+  if (/\b(back|previous|peeche|pichla|piche)\b|पीछे|पिछला/.test(s)) return "back";
+  if (/\b(repeat|again|dobara|phir se|fir se)\b|दोबारा|फिर से/.test(s)) return "repeat";
+  if (/\b(stop|bas|band|ruko)\b|बस|बंद|रुको/.test(s)) return "stop";
+  return null;
+}

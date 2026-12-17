@@ -1,4 +1,5 @@
-import { Browse } from "@/components/spaces";
+import { Market } from "@/components/market/market";
+
 export default function Page() {
-  return <Browse />;
+  return <Market />;
 }

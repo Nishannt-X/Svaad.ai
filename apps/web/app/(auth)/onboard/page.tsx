@@ -1,4 +1,5 @@
-import { Auth } from "@/components/spaces";
+import { Onboard } from "@/components/auth/onboard";
+
 export default function Page() {
-  return <Auth onboard={true} />;
+  return <Onboard />;
 }

@@ -1,0 +1,480 @@
+/**
+ * Service adapter: talks to the realtime service's REST API (docs/API.md).
+ * The fictional sample archive stays visible next to real listings so the
+ * marketplace is never empty in a fresh deployment; samples keep using the
+ * demo adapter for purchases.
+ */
+import type {
+  AuthConfig,
+  AuthResponse,
+  BookResponse,
+  CookPage as RemoteCookPage,
+  Earnings,
+  Listing,
+  ListingDetail,
+  Purchase,
+  Recipe,
+  RecipeSummary,
+  UserProfile,
+} from "@svaad/contracts";
+import { emptyLedger } from "@svaad/contracts";
+import { bi, categories, type Book, type CookPage, type PurchaseRecord, type User } from "../model";
+import { samples } from "../seeds";
+import { demoClient, earningsFrom } from "./demo";
+import { load, save } from "./store";
+import type { AuthMode, KitchenClient, SignUpInput } from "./types";
+
+export const apiUrl = process.env.NEXT_PUBLIC_SVAAD_API_URL?.replace(/\/$/, "") || "";
+export const wsUrl =
+  process.env.NEXT_PUBLIC_SVAAD_WS_URL ||
+  (apiUrl ? apiUrl.replace(/^http/, "ws") + "/v1/realtime" : "");
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const token = () => load<User | null>("user", null)?.token;
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const t = token();
+  const res = await fetch(apiUrl + path, {
+    ...init,
+    headers: {
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...(t ? { Authorization: "Bearer " + t } : {}),
+      ...init.headers,
+    },
+  });
+  if (!res.ok) {
+    let code = "http_" + res.status;
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      code = body?.error?.code || code;
+      message = body?.error?.message || message;
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, code, message);
+  }
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+async function all<T>(path: string): Promise<T[]> {
+  const out: T[] = [];
+  let cursor: string | null = null;
+  do {
+    const sep = path.includes("?") ? "&" : "?";
+    const page: { items: T[]; nextCursor: string | null } = await request(
+      path + (cursor ? sep + "cursor=" + encodeURIComponent(cursor) : ""),
+    );
+    out.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor && out.length < 500);
+  return out;
+}
+
+/** Pick a drawn plate for a category when there is no photo. */
+export function plateFor(category: string | null | undefined) {
+  return "plate:" + (category || "curry");
+}
+
+function fromRecipe(r: Recipe, listing?: Listing): Book {
+  const l = r.ledger;
+  const photo = l.steps.flatMap((s) => s.photos).find((p) => p.url)?.url || undefined;
+  return {
+    id: r.recipeId,
+    ledger: l,
+    ownerId: r.ownerId,
+    cookId: r.ownerId,
+    cookName: bi(listing?.cookName || l.cook.name || "", listing?.cookName || l.cook.name || ""),
+    region: bi(l.dish.region || ""),
+    category: categories[l.dish.category || ""] || bi(l.dish.category || ""),
+    visibility: r.visibility,
+    price: listing?.price.amountInr || 0,
+    listingId: r.listingId || undefined,
+    art: plateFor(l.dish.category),
+    cover: listing?.coverPhotoUrl || photo,
+    cookedCount: 0,
+    salesCount: listing?.salesCount || 0,
+    collections: [],
+    publishedAt: listing?.publishedAt,
+    access: r.access,
+    unlocked: true,
+    remote: true,
+  };
+}
+
+function fromListing(l: Listing): Book {
+  const ledger = emptyLedger(l.recipeId, l.publishedAt);
+  ledger.status = "complete";
+  ledger.dish = {
+    name: l.title,
+    region: l.region,
+    category: l.category,
+    diet: l.diet,
+    description: l.description,
+  };
+  ledger.totalTimeMin = l.totalTimeMin;
+  return {
+    id: l.recipeId,
+    ledger,
+    ownerId: l.cookId,
+    cookId: l.cookId,
+    cookName: bi(l.cookName),
+    region: bi(l.region || ""),
+    category: categories[l.category || ""] || bi(l.category || ""),
+    visibility: l.visibility,
+    price: l.price.amountInr,
+    listingId: l.listingId,
+    art: plateFor(l.category),
+    cover: l.coverPhotoUrl || undefined,
+    cookedCount: 0,
+    salesCount: l.salesCount,
+    collections: [],
+    publishedAt: l.publishedAt,
+    access: "viewer",
+    unlocked: l.price.amountInr === 0,
+    remote: true,
+  };
+}
+
+function fromDetail(d: ListingDetail): Book {
+  const b = fromListing(d);
+  b.unlocked = d.unlocked;
+  b.ledger.ingredients = d.previewIngredients.map((name, i) => ({
+    id: "pi" + i,
+    name,
+    quantity: { amount: null, unit: null, text: "", provenance: "missing", note: null },
+    prep: null,
+    optional: false,
+  }));
+  b.ledger.steps = d.previewSteps.map((action, i) => ({
+    id: "ps" + i,
+    order: i + 1,
+    action,
+    ingredientIds: [],
+    utensilIds: [],
+    durationSec: null,
+    durationText: null,
+    durationProvenance: "missing",
+    heat: null,
+    sensoryCues: [],
+    photos: [],
+    tips: [],
+  }));
+  return b;
+}
+
+const toPurchase = (p: Purchase): PurchaseRecord => ({
+  id: p.purchaseId,
+  bookId: p.recipeId,
+  listingId: p.listingId,
+  buyerId: p.buyerId,
+  cookId: p.cookId,
+  title: p.title,
+  amount: p.amountInr,
+  at: p.purchasedAt,
+});
+
+let authConfig: Promise<AuthConfig> | null = null;
+const config = () =>
+  (authConfig ||= request<AuthConfig>("/v1/auth/config").catch(
+    () => ({ mode: "dev", cognito: null }) as AuthConfig,
+  ));
+
+async function cognito(region: string, action: string, body: object) {
+  const r = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-amz-json-1.1",
+      "X-Amz-Target": "AWSCognitoIdentityProviderService." + action,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw Error(data.message || "Sign-in failed");
+  return data;
+}
+
+async function finish(user: User, extra?: Partial<User>): Promise<User> {
+  save("user", user);
+  try {
+    let me = await request<UserProfile>("/v1/me");
+    if (extra?.name && me.displayName !== extra.name)
+      me = await request<UserProfile>("/v1/me", {
+        method: "PATCH",
+        body: JSON.stringify({ displayName: extra.name }),
+      });
+    const next: User = {
+      ...user,
+      ...extra,
+      id: me.userId,
+      name: me.displayName || user.name,
+      onboarded: me.onboarded || extra?.onboarded,
+    };
+    save("user", next);
+    return next;
+  } catch (e) {
+    save("user", null);
+    throw e;
+  }
+}
+
+/** Remember sign-up choices the service profile has no field for. */
+const prefs = (email: string) => load<Partial<User>>("prefs." + email, {});
+
+export const serviceClient: KitchenClient = {
+  kind: "service",
+  async authMode(): Promise<AuthMode> {
+    return (await config()).mode;
+  },
+  current: demoClient.current,
+  async signUp(input: SignUpInput) {
+    const c = await config();
+    const extra: Partial<User> = {
+      role: input.role,
+      lang: input.lang,
+      elderName: input.elderName,
+      name: input.name,
+      onboarded: false,
+    };
+    save("prefs." + input.email.toLowerCase(), extra);
+    if (c.mode === "local") {
+      const r = await request<AuthResponse>("/v1/auth/signup", {
+        method: "POST",
+        body: JSON.stringify({
+          email: input.email,
+          password: input.password,
+          displayName: input.name,
+          language: input.lang,
+        }),
+      });
+      return finish({ id: r.user.userId, name: r.user.displayName, email: input.email, token: r.idToken }, extra);
+    }
+    if (c.mode === "cognito" && c.cognito) {
+      const result = await cognito(c.cognito.region, "SignUp", {
+        ClientId: c.cognito.clientId,
+        Username: input.email,
+        Password: input.password,
+        UserAttributes: [
+          { Name: "email", Value: input.email },
+          { Name: "name", Value: input.name },
+        ],
+      });
+      if (!result.UserConfirmed) throw Error("CONFIRM_EMAIL");
+      return this.signIn(input.email, input.password);
+    }
+    return this.signIn(input.email, input.password);
+  },
+  async signIn(email, password) {
+    const c = await config();
+    const extra = prefs(email.toLowerCase());
+    if (c.mode === "local") {
+      const r = await request<AuthResponse>("/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      return finish({ id: r.user.userId, name: r.user.displayName, email, token: r.idToken }, extra);
+    }
+    if (c.mode === "cognito" && c.cognito) {
+      const r = await cognito(c.cognito.region, "InitiateAuth", {
+        ClientId: c.cognito.clientId,
+        AuthFlow: "USER_PASSWORD_AUTH",
+        AuthParameters: { USERNAME: email, PASSWORD: password },
+      });
+      const idToken: string | undefined = r.AuthenticationResult?.IdToken;
+      if (!idToken) throw Error("Additional sign-in step required");
+      return finish({ id: "", name: email, email, token: idToken }, extra);
+    }
+    // dev: the server accepts dev:<id>. Keep ids stable per email.
+    const id = email.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cook";
+    return finish({ id, name: extra.name || email.split("@")[0], email, token: "dev:" + id }, extra);
+  },
+  signInAsCook: demoClient.signInAsCook,
+  signOut: demoClient.signOut,
+  async updateProfile(patch) {
+    const u = this.current();
+    if (!u) throw Error("Not signed in");
+    const next = { ...u, ...patch };
+    if (u.token && !u.demoCookId)
+      await request("/v1/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          displayName: next.name,
+          onboarded: next.onboarded,
+          region: next.region || null,
+          language: next.lang,
+        }),
+      }).catch(() => undefined);
+    save("user", next);
+    save("prefs." + u.email.toLowerCase(), { role: next.role, elderName: next.elderName, lang: next.lang, onboarded: next.onboarded });
+    return next;
+  },
+  async confirmEmail(email, code) {
+    const c = await config();
+    if (!c.cognito) return;
+    await cognito(c.cognito.region, "ConfirmSignUp", {
+      ClientId: c.cognito.clientId,
+      Username: email,
+      ConfirmationCode: code,
+    });
+  },
+
+  async listings(filter = {}) {
+    const q = new URLSearchParams();
+    if (filter.q) q.set("q", filter.q);
+    if (filter.category) q.set("category", filter.category);
+    if (filter.diet) q.set("diet", filter.diet);
+    if (filter.free) q.set("free", "true");
+    if (filter.sort) q.set("sort", filter.sort);
+    let remote: Book[] = [];
+    try {
+      remote = (await all<Listing>("/v1/marketplace/listings?" + q)).map(fromListing);
+      if (filter.region) remote = remote.filter((b) => b.region.en === filter.region);
+    } catch {
+      /* service down: samples still show */
+    }
+    const local = await demoClient.listings(filter);
+    return [...remote, ...local];
+  },
+  async book(id) {
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return demoClient.book(id);
+    try {
+      const r = await request<Recipe>("/v1/recipes/" + encodeURIComponent(id));
+      let listing: Listing | undefined;
+      if (r.listingId)
+        listing = await request<ListingDetail>(
+          "/v1/marketplace/listings/" + encodeURIComponent(r.listingId),
+        ).catch(() => undefined);
+      return fromRecipe(r, listing);
+    } catch (e) {
+      if (!(e instanceof ApiError) || (e.status !== 403 && e.status !== 404)) throw e;
+    }
+    // Not the owner or a buyer: show the listing preview.
+    const listings = await all<Listing>("/v1/marketplace/listings").catch(() => []);
+    const l = listings.find((x) => x.recipeId === id);
+    if (!l) return null;
+    return fromDetail(
+      await request<ListingDetail>("/v1/marketplace/listings/" + encodeURIComponent(l.listingId)),
+    );
+  },
+  async myBooks() {
+    if (!this.current()?.token || this.current()?.demoCookId) return demoClient.myBooks();
+    const list = await all<RecipeSummary>("/v1/recipes");
+    const full = await Promise.all(
+      list.map((s) => request<Recipe>("/v1/recipes/" + encodeURIComponent(s.recipeId)).catch(() => null)),
+    );
+    return full.filter((r): r is Recipe => !!r).map((r) => fromRecipe(r));
+  },
+  async saveLedger(id, ledger) {
+    if (id.startsWith("local-")) return demoClient.saveLedger(id, ledger);
+    const r = await request<Recipe>("/v1/recipes/" + encodeURIComponent(id), {
+      method: "PATCH",
+      body: JSON.stringify({ ledger }),
+    });
+    return fromRecipe(r);
+  },
+  saveDraft: demoClient.saveDraft,
+  async deleteBook(id) {
+    if (id.startsWith("local-")) return demoClient.deleteBook(id);
+    await request("/v1/recipes/" + encodeURIComponent(id), { method: "DELETE" });
+  },
+  async publish(id, opts) {
+    if (id.startsWith("local-")) return demoClient.publish(id, opts);
+    const current = await request<Recipe>("/v1/recipes/" + encodeURIComponent(id));
+    if (current.ledger.status !== "complete")
+      await request("/v1/recipes/" + encodeURIComponent(id), {
+        method: "PATCH",
+        body: JSON.stringify({ ledger: { ...current.ledger, status: "complete" } }),
+      });
+    const listing = await request<Listing>("/v1/recipes/" + encodeURIComponent(id) + "/publish", {
+      method: "POST",
+      body: JSON.stringify({
+        visibility: opts.visibility,
+        price: { amountInr: Math.round(opts.price) },
+        ...(opts.description ? { description: opts.description } : {}),
+      }),
+    });
+    return fromRecipe(await request<Recipe>("/v1/recipes/" + encodeURIComponent(id)), listing);
+  },
+  async buy(id) {
+    const b = await this.book(id);
+    if (!b) throw Error("Book not found");
+    if (b.sample || !b.remote) return demoClient.buy(id);
+    if (!b.listingId) throw Error("This book is not for sale");
+    return toPurchase(
+      await request<Purchase>(
+        "/v1/marketplace/listings/" + encodeURIComponent(b.listingId) + "/purchase",
+        { method: "POST" },
+      ),
+    );
+  },
+  async purchases() {
+    const local = await demoClient.purchases();
+    if (!this.current()?.token) return local;
+    const remote = await all<Purchase>("/v1/purchases").catch(() => []);
+    return [...remote.map(toPurchase), ...local];
+  },
+  async earnings() {
+    const u = this.current();
+    if (!u?.token || u.demoCookId) return demoClient.earnings();
+    const e = await request<Earnings>("/v1/me/earnings");
+    const books = await this.myBooks().catch(() => []);
+    const view = earningsFrom(e.recentSales.map(toPurchase), books);
+    return {
+      ...view,
+      totalInr: e.totalInr,
+      payoutInr: e.payoutInr,
+      salesCount: e.salesCount,
+      byBook: e.byListing.map((x) => ({
+        bookId: books.find((b) => b.listingId === x.listingId)?.id || x.listingId,
+        title: x.title,
+        sales: x.salesCount,
+        total: x.totalInr,
+      })),
+    };
+  },
+  async cook(id) {
+    const local = await demoClient.cook(id);
+    if (local && local.cook.sample) return local;
+    try {
+      const r = await request<RemoteCookPage>("/v1/cooks/" + encodeURIComponent(id));
+      const cook: CookPage = {
+        id,
+        name: bi(r.cook.displayName),
+        place: bi(r.cook.region || ""),
+        since: bi(""),
+        story: r.cook.bio || bi(""),
+        quote: bi(""),
+        joinedAt: r.cook.joinedAt,
+      };
+      return { cook, books: r.listings.map(fromListing) };
+    } catch {
+      return local;
+    }
+  },
+  cooks: demoClient.cooks,
+  markCooked: demoClient.markCooked,
+  async pdf(id, onProgress) {
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
+    const path = "/v1/recipes/" + encodeURIComponent(id) + "/book";
+    let r = await request<BookResponse>(path, {
+      method: "POST",
+      body: JSON.stringify({ language: "bilingual" }),
+    });
+    for (let i = 0; i < 45 && r.status === "pending"; i++) {
+      onProgress?.("pending");
+      await new Promise((ok) => setTimeout(ok, 1500));
+      r = await request<BookResponse>(path);
+    }
+    if (r.status !== "ready" || !r.url) throw Error(r.error || "The PDF is not ready yet");
+    return r.url;
+  },
+};

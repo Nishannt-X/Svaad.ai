@@ -1,1 +1,2 @@
-export { AppShell as default } from "@/components/shell";
+import { AppShell } from "@/components/shell/app-shell";
+export default AppShell;

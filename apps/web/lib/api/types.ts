@@ -1,0 +1,69 @@
+import type { RecipeLedger, Visibility } from "@svaad/contracts";
+import type {
+  Bi,
+  Book,
+  CookPage,
+  EarningsView,
+  Lang,
+  PurchaseRecord,
+  Role,
+  User,
+} from "../model";
+
+export type AuthMode = "demo" | "cognito" | "local" | "dev";
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  name: string;
+  lang: Lang;
+  role: Role;
+  elderName?: string;
+}
+
+export interface ListingFilter {
+  q?: string;
+  region?: string;
+  category?: string;
+  diet?: string;
+  free?: boolean;
+  sort?: "new" | "popular" | "price_asc" | "price_desc";
+}
+
+/**
+ * One interface for the demo adapter (browser storage, scripted sessions) and
+ * the realtime service. Screens only talk to this.
+ */
+export interface KitchenClient {
+  kind: "demo" | "service";
+  authMode(): Promise<AuthMode>;
+  current(): User | null;
+  signUp(input: SignUpInput): Promise<User>;
+  signIn(email: string, password: string): Promise<User>;
+  /** Demo only: sign in as one of the fictional sample cooks. */
+  signInAsCook(cookId: string): Promise<User>;
+  signOut(): void;
+  updateProfile(patch: Partial<User>): Promise<User>;
+  /** Code from the verification email (Cognito only). */
+  confirmEmail?(email: string, code: string): Promise<void>;
+
+  listings(filter?: ListingFilter): Promise<Book[]>;
+  book(id: string): Promise<Book | null>;
+  myBooks(): Promise<Book[]>;
+  saveLedger(id: string, ledger: RecipeLedger): Promise<Book>;
+  /** Store a book created in a demo capture session. */
+  saveDraft(book: Book): Promise<void>;
+  deleteBook(id: string): Promise<void>;
+  publish(
+    id: string,
+    opts: { visibility: Visibility; price: number; description?: Bi },
+  ): Promise<Book>;
+  buy(id: string): Promise<PurchaseRecord>;
+  purchases(): Promise<PurchaseRecord[]>;
+  earnings(): Promise<EarningsView>;
+  cook(id: string): Promise<{ cook: CookPage; books: Book[] } | null>;
+  cooks(): Promise<CookPage[]>;
+  markCooked(id: string): Promise<number>;
+  /** A URL for the PDF, or null when the browser should print the page. */
+  pdf(id: string, onProgress?: (status: string) => void): Promise<string | null>;
+}

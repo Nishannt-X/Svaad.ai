@@ -1,4 +1,5 @@
-import { Library } from "@/components/spaces";
+import { redirect } from "next/navigation";
+
 export default function Page() {
-  return <Library tab="purchases" />;
+  redirect("/shelf?tab=bought");
 }

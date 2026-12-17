@@ -1,9 +1,6 @@
-import { BookFlow } from "@/components/books";
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+import { BookReader } from "@/components/book/reader";
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <BookFlow id={id} page="book" />;
+  return <BookReader id={id} />;
 }
