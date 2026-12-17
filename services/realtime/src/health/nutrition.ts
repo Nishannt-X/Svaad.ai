@@ -1,0 +1,290 @@
+/**
+ * Nutrition as honest ranges. Every number comes from the food table and the
+ * amounts in the recipe; nothing is made up. Home measures (a katori, "do
+ * chammach") are turned into gram ranges, vague amounts ("namak swaad
+ * anusaar") get a usual home range that is labelled as such, and amounts that
+ * were never given are left out and listed.
+ */
+import type { Bilingual, Ingredient, NutritionItem, NutritionNote, Nutrients, Range, RecipeLedger, Nutrition } from "@svaad/contracts";
+import { NUTRIENTS } from "@svaad/contracts";
+import { byKey, FOOD_SOURCE, type Food, type NutrientKey } from "./foods";
+
+type Grams = { range: Range; basis: NutritionItem["basis"]; why: string };
+
+const r = (lo: number, hi = lo): Range => ({ lo, hi });
+const scale = (x: Range, lo: number, hi = lo): Range => ({ lo: x.lo * lo, hi: x.hi * hi });
+const round = (n: number) => (n >= 100 ? Math.round(n) : n >= 10 ? Math.round(n * 10) / 10 : Math.round(n * 100) / 100);
+const fmt = (x: Range, unit = "g") => (Math.abs(x.hi - x.lo) < 0.05 * Math.max(x.hi, 1) ? `${round(x.lo)} ${unit}` : `${round(x.lo)}–${round(x.hi)} ${unit}`);
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** Millilitres in one home measure. Kitchens differ, so each is a range. */
+const ML: Record<string, Range> = {
+  cup: r(200, 250),
+  katori: r(120, 200),
+  bowl: r(150, 250),
+  glass: r(200, 300),
+  handful: r(40, 80),
+};
+const UNIT_ALIAS: Record<string, string> = {
+  teaspoon: "tsp", "chhota chammach": "tsp", tablespoon: "tbsp", "bada chammach": "tbsp", chammach: "spoon", spoons: "spoon",
+  cups: "cup", katoris: "katori", glasses: "glass", mutthi: "handful", handfuls: "handful",
+  gram: "g", grams: "g", gm: "g", gms: "g", kilo: "kg", litre: "l", liter: "l", pieces: "piece", pc: "piece", nos: "piece",
+  cloves: "clove", packets: "packet", pinches: "pinch", chutki: "pinch", inches: "inch",
+};
+
+/** Usual home amounts for a family-size dish, used only when the cook gave no number. */
+const TYPICAL: { keys: string[]; grams: (f: Food) => Range; say: string }[] = [
+  { keys: ["salt"], grams: () => r(3, 9), say: "½–1½ tsp" },
+  { keys: ["ghee", "butter", "oil", "mustard_oil", "groundnut_oil", "coconut_oil", "olive_oil"], grams: (f) => scale(r(f.grams.tbsp ?? 13.6), 1, 3), say: "1–3 tbsp" },
+  { keys: ["sugar", "jaggery", "honey"], grams: (f) => scale(r(f.grams.tsp ?? 4.2), 1, 3), say: "1–3 tsp" },
+  { keys: ["turmeric", "red_chilli", "cumin", "coriander_powder", "garam_masala", "maggi_masala", "mustard_seeds", "fenugreek_seeds", "fennel", "ajwain", "amchur", "kasuri_methi"], grams: (f) => scale(r(f.grams.tsp ?? 2.5), 0.25, 1), say: "¼–1 tsp" },
+  { keys: ["black_pepper", "cardamom", "black_cardamom", "cinnamon", "cloves", "bay_leaf", "saffron", "hing", "nutmeg", "mace"], grams: () => r(0.2, 2), say: "a pinch to a few pieces" },
+  { keys: ["coriander_leaves", "mint"], grams: () => r(2, 8), say: "a garnish" },
+  { keys: ["curry_leaves"], grams: () => r(0.5, 2), say: "a sprig" },
+  { keys: ["green_chilli"], grams: () => r(5, 15), say: "1–3 chillies" },
+  { keys: ["ginger", "garlic", "ginger_garlic_paste"], grams: () => r(5, 15), say: "1–3 tsp" },
+  { keys: ["lemon"], grams: () => r(5, 15), say: "1–3 tsp of juice" },
+];
+
+function unitOf(u: string | null): string | null {
+  if (!u) return null;
+  const k = u.trim().toLowerCase();
+  return UNIT_ALIAS[k] ?? k;
+}
+
+function spoonG(f: Food, which: "tsp" | "tbsp"): number | null {
+  const g = f.grams[which];
+  if (g) return g;
+  return f.gPerMl ? f.gPerMl * (which === "tsp" ? 5 : 15) : null;
+}
+
+/** Grams for an amount in a unit, before any widening for how it was known. */
+function measured(f: Food, amount: number, unit: string | null): Grams | null {
+  const u = unitOf(unit);
+  const a = amount;
+  const dens = f.gPerMl ?? 1;
+  switch (u) {
+    case "g":
+      return { range: r(a), basis: "exact", why: `${round(a)} g` };
+    case "kg":
+      return { range: r(a * 1000), basis: "exact", why: `${a} kg` };
+    case "ml":
+      return { range: r(a * dens), basis: "exact", why: `${round(a)} ml` };
+    case "l":
+      return { range: r(a * 1000 * dens), basis: "exact", why: `${a} l` };
+    case "tsp":
+    case "tbsp": {
+      const g = spoonG(f, u);
+      if (!g) return null;
+      // Home spoons run from level to a little heaped.
+      return { range: r(a * g, a * g * 1.3), basis: "household", why: `${a} ${u} ≈ ${fmt(r(a * g, a * g * 1.3))}` };
+    }
+    case "spoon": {
+      const lo = spoonG(f, "tsp");
+      const hi = spoonG(f, "tbsp");
+      if (!lo || !hi) return null;
+      return { range: r(a * lo, a * hi * 1.3), basis: "household", why: `${a} chammach (tsp or tbsp not said) ≈ ${fmt(r(a * lo, a * hi * 1.3))}` };
+    }
+    case "cup":
+    case "katori":
+    case "bowl":
+    case "glass":
+    case "handful": {
+      if (!f.gPerMl) return null;
+      const ml = scale(ML[u]!, a);
+      const g = scale(ml, f.gPerMl);
+      return { range: g, basis: "household", why: `${a} ${u} ≈ ${fmt(ml, "ml")} ≈ ${fmt(g)}` };
+    }
+    case "pinch":
+      return { range: r(0.2 * a, 0.5 * a), basis: "household", why: `${a} pinch ≈ ${fmt(r(0.2 * a, 0.5 * a))}` };
+    case "inch":
+      if (f.key !== "ginger" && f.key !== "ginger_garlic_paste") return null;
+      return { range: r(5 * a, 10 * a), basis: "household", why: `${a} inch ≈ ${fmt(r(5 * a, 10 * a))}` };
+    case "packet":
+      if (f.key !== "instant_noodles" || !f.grams.piece) return null;
+      return { range: r(a * f.grams.piece), basis: "household", why: `${plural(a, "packet")} of ${f.grams.piece} g` };
+    case "clove":
+    case "piece":
+    case null: {
+      const g = f.grams.piece;
+      if (!g) return null;
+      // Pieces vary in size: three-quarters to one and a quarter of USDA's medium one.
+      const x = r(a * g * 0.75, a * g * 1.25);
+      return { range: x, basis: "household", why: `${a} × about ${round(g)} g ≈ ${fmt(x)}` };
+    }
+    default:
+      return null;
+  }
+}
+
+function typical(f: Food): Grams | null {
+  const t = TYPICAL.find((x) => x.keys.includes(f.key));
+  if (!t) return null;
+  const g = t.grams(f);
+  return { range: g, basis: "typical", why: `no amount given; counted as a usual ${t.say} (${fmt(g)})` };
+}
+
+/** Grams of one ingredient, or why it was left out. */
+export function gramsFor(ing: Ingredient, f: Food): Grams | { range: null; why: string } {
+  const q = ing.quantity;
+  if (f.key === "water") return { range: r(0), basis: "exact", why: "water adds nothing" } as Grams;
+  if (q.provenance === "missing") return { range: null, why: "the amount was never given" };
+  if (q.amount != null && q.amount > 0) {
+    const m = measured(f, q.amount, q.unit);
+    if (m) {
+      if (q.provenance === "seen") return { ...m, range: scale(m.range, 0.85, 1.15), why: `${m.why}, seen on camera (±15%)` };
+      if (q.provenance === "estimated") return { ...m, range: scale(m.range, 0.7, 1.3), why: `${m.why}, an estimate (±30%)` };
+      return m;
+    }
+    const t = typical(f);
+    if (t) return { ...t, why: `"${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}" has no known weight; counted as a usual amount (${fmt(t.range)})` };
+    return { range: null, why: `no known weight for "${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}"` };
+  }
+  const t = typical(f);
+  if (t) return q.text ? { ...t, why: `"${q.text}": ${t.why.replace(/^no amount given; /, "")}` } : t;
+  return { range: null, why: q.text ? `"${q.text}" is not an amount` : "the amount was never given" };
+}
+
+const zero = (): Nutrients => Object.fromEntries(NUTRIENTS.map((k) => [k, r(0)])) as Nutrients;
+
+function servingsOf(l: RecipeLedger): Range | null {
+  const c = l.servings.count;
+  const m = /(\d+)\s*(?:-|–|to|se)\s*(\d+)/.exec(l.servings.text ?? "");
+  if (m) return r(Math.min(+m[1]!, +m[2]!), Math.max(+m[1]!, +m[2]!));
+  return c && c > 0 ? r(c) : null;
+}
+
+export interface Computed extends Omit<Nutrition, "recipeId" | "version" | "computedAt"> {}
+
+/**
+ * Compute nutrition for a ledger. `foods` maps ingredient id → food key (or
+ * null when no food in the table fits).
+ */
+export function computeNutrition(l: RecipeLedger, foods: Map<string, string | null>): Computed {
+  const whole = zero();
+  const items: NutritionItem[] = [];
+  const contrib: { key: string; name: Bilingual; basis: NutritionItem["basis"]; n: Record<NutrientKey, Range> }[] = [];
+
+  for (const ing of l.ingredients) {
+    const key = foods.get(ing.id) ?? null;
+    const f = key ? byKey.get(key) : undefined;
+    if (!f) {
+      items.push({ ingredientId: ing.id, name: ing.name, food: null, db: null, approx: null, grams: null, basis: "none", why: "not in the food table yet", kcal: null });
+      continue;
+    }
+    const g = gramsFor(ing, f);
+    if (!g.range) {
+      items.push({ ingredientId: ing.id, name: ing.name, food: f.source.description, db: f.source.db, approx: f.source.approx ?? null, grams: null, basis: "none", why: g.why, kcal: null });
+      continue;
+    }
+    const grams = g.range;
+    const n = Object.fromEntries(NUTRIENTS.map((k) => [k, r((grams.lo * f.per100g[k]) / 100, (grams.hi * f.per100g[k]) / 100)])) as Record<NutrientKey, Range>;
+    for (const k of NUTRIENTS) {
+      whole[k].lo += n[k].lo;
+      whole[k].hi += n[k].hi;
+    }
+    if (f.key !== "water") contrib.push({ key: f.key, name: ing.name, basis: (g as Grams).basis, n });
+    items.push({
+      ingredientId: ing.id,
+      name: ing.name,
+      food: f.source.description,
+      db: f.source.db,
+      approx: f.source.approx ?? null,
+      grams: { lo: round(grams.lo), hi: round(grams.hi) },
+      basis: (g as Grams).basis,
+      why: g.why,
+      kcal: { lo: Math.round(n.kcal.lo), hi: Math.round(n.kcal.hi) },
+    });
+  }
+
+  const servings = servingsOf(l);
+  const per = zero();
+  for (const k of NUTRIENTS) {
+    per[k] = servings ? r(whole[k].lo / servings.hi, whole[k].hi / servings.lo) : { ...whole[k] };
+  }
+  const tidy = (x: Nutrients) => Object.fromEntries(NUTRIENTS.map((k) => [k, { lo: round(x[k].lo), hi: round(x[k].hi) }])) as Nutrients;
+
+  // How much to trust it: gaps that could carry calories, guesses, and how wide the range is.
+  const gaps = items.filter((i) => i.basis === "none" && !/water/.test(i.why)).length;
+  const mid = (x: Range) => (x.lo + x.hi) / 2;
+  const totalMid = mid(whole.kcal) || 1;
+  const typicalShare = contrib.filter((c) => c.basis === "typical").reduce((s, c) => s + mid(c.n.kcal), 0) / totalMid;
+  const spread = (whole.kcal.hi - whole.kcal.lo) / totalMid;
+  const confidence: Nutrition["confidence"] =
+    gaps === 0 && typicalShare < 0.15 && spread < 0.4 ? "good" : gaps >= 3 || typicalShare > 0.4 || spread > 0.8 || !contrib.length ? "very_rough" : "rough";
+
+  const { highlights, swaps } = advise(per, whole, servings, contrib);
+  return { servings, perServing: tidy(per), whole: tidy(whole), items, confidence, highlights, swaps, source: FOOD_SOURCE };
+}
+
+/** Daily reference amounts used only to put a serving in proportion. */
+const DAILY = { sodium: 2000, satFat: 20, sugar: 25, protein: 50, fibre: 25 };
+
+function top(contrib: { key: string; name: Bilingual; n: Record<NutrientKey, Range> }[], k: NutrientKey) {
+  const mid = (x: Range) => (x.lo + x.hi) / 2;
+  const total = contrib.reduce((s, c) => s + mid(c.n[k]), 0);
+  const best = [...contrib].sort((a, b) => mid(b.n[k]) - mid(a.n[k]))[0];
+  return best && total > 0 ? { ...best, share: mid(best.n[k]) / total } : null;
+}
+
+const nm = (b: Bilingual) => ({ en: b.en || b.hi, hi: b.hi || b.en });
+
+function advise(per: Nutrients, whole: Nutrients, servings: Range | null, contrib: { key: string; name: Bilingual; n: Record<NutrientKey, Range> }[]) {
+  const highlights: NutritionNote[] = [];
+  const swaps: Bilingual[] = [];
+  const has = (...keys: string[]) => contrib.some((c) => keys.includes(c.key));
+  const pct = (v: number, d: number) => Math.round((v / d) * 100);
+  const energy = top(contrib, "kcal");
+
+  if (!servings) {
+    highlights.push({ kind: "info", text: { en: "Servings were not given, so these numbers are for the whole dish.", hi: "कितने लोगों के लिए है, यह नहीं बताया गया, इसलिए ये आँकड़े पूरी डिश के हैं।" } });
+  }
+  if (energy && energy.share >= 0.3) {
+    const n = nm(energy.name);
+    highlights.push({ kind: "info", text: { en: `Most of the energy comes from ${n.en} (about ${pct(energy.share, 1)}%).`, hi: `ज़्यादातर कैलोरी ${n.hi} से आती है (लगभग ${pct(energy.share, 1)}%)।` } });
+  }
+  if (servings) {
+    if (per.sodium.hi >= 700) {
+      highlights.push({ kind: "watch", text: { en: `Salt: ${fmt(per.sodium, "mg")} sodium a serving, up to ${pct(per.sodium.hi, DAILY.sodium)}% of the WHO daily limit (2,000 mg).`, hi: `नमक: हर हिस्से में ${fmt(per.sodium, "mg")} सोडियम, WHO की रोज़ की सीमा (2,000 mg) का ${pct(per.sodium.hi, DAILY.sodium)}% तक।` } });
+    }
+    if (per.satFat.hi >= 7) {
+      const s = top(contrib, "satFat");
+      const from = s ? nm(s.name) : null;
+      highlights.push({ kind: "watch", text: { en: `Saturated fat: ${fmt(per.satFat)} a serving${from ? `, mostly from ${from.en}` : ""}.`, hi: `सैचुरेटेड फ़ैट: हर हिस्से में ${fmt(per.satFat)}${from ? `, ज़्यादातर ${from.hi} से` : ""}।` } });
+    }
+    if (per.sugar.hi >= 15) {
+      highlights.push({ kind: "watch", text: { en: `Sugar: ${fmt(per.sugar)} a serving.`, hi: `चीनी: हर हिस्से में ${fmt(per.sugar)}।` } });
+    }
+    if (per.protein.lo >= 10) {
+      const p = top(contrib, "protein");
+      const from = p ? nm(p.name) : null;
+      highlights.push({ kind: "good", text: { en: `Good protein: ${fmt(per.protein)} a serving${from ? `, mostly from ${from.en}` : ""}.`, hi: `अच्छा प्रोटीन: हर हिस्से में ${fmt(per.protein)}${from ? `, ज़्यादातर ${from.hi} से` : ""}।` } });
+    }
+    if (per.fibre.lo >= 5) {
+      highlights.push({ kind: "good", text: { en: `Good fibre: ${fmt(per.fibre)} a serving.`, hi: `अच्छा फ़ाइबर: हर हिस्से में ${fmt(per.fibre)}।` } });
+    }
+  }
+
+  const sat = top(contrib, "satFat");
+  const heavySat = servings ? per.satFat.hi >= 7 : whole.satFat.hi >= 25;
+  if (heavySat && sat && ["ghee", "butter"].includes(sat.key) && sat.share >= 0.4) {
+    swaps.push({ en: "Use half the ghee or butter and make up the rest with oil; the taste stays close.", hi: "आधा घी या मक्खन लें और बाकी तेल; स्वाद लगभग वैसा ही रहता है।" });
+  }
+  if (heavySat && has("cream")) swaps.push({ en: "Thick curd or milk can stand in for part of the cream.", hi: "मलाई की जगह कुछ हिस्सा गाढ़ा दही या दूध डाल सकते हैं।" });
+  if ((servings ? per.sodium.hi >= 700 : whole.sodium.hi >= 2500) && has("salt", "instant_noodles", "maggi_masala", "soy_sauce", "ketchup")) {
+    swaps.push(
+      has("instant_noodles", "maggi_masala")
+        ? { en: "Use half the tastemaker sachet and add vegetables; most of the salt is in the sachet.", hi: "मसाले का आधा पैकेट डालें और सब्ज़ियाँ मिलाएँ; ज़्यादातर नमक पैकेट में ही होता है।" }
+        : { en: "Add salt near the end and taste first; a squeeze of lemon or a pinch of amchur brings brightness with less salt.", hi: "नमक आख़िर में चखकर डालें; नींबू या चुटकी भर अमचूर से कम नमक में भी स्वाद खिलता है।" },
+    );
+  }
+  if ((servings ? per.sugar.hi >= 15 : whole.sugar.hi >= 50) && has("sugar", "jaggery", "condensed_milk")) {
+    swaps.push({ en: "Cut the sugar by a quarter; most people do not notice.", hi: "चीनी एक चौथाई कम कर दें; ज़्यादातर लोगों को पता भी नहीं चलता।" });
+  }
+  const fat = top(contrib, "fat");
+  if (fat && ["oil", "mustard_oil", "groundnut_oil", "coconut_oil"].includes(fat.key) && (servings ? per.fat.hi >= 15 : whole.fat.hi >= 60)) {
+    swaps.push({ en: "In a non-stick pan about half the oil is enough for the tadka.", hi: "नॉन-स्टिक कढ़ाई में तड़के के लिए आधा तेल भी काफ़ी है।" });
+  }
+  if (has("maida") && !has("atta")) swaps.push({ en: "Swap part of the maida for atta for more fibre.", hi: "ज़्यादा फ़ाइबर के लिए कुछ मैदे की जगह आटा लें।" });
+  return { highlights, swaps: swaps.slice(0, 3) };
+}

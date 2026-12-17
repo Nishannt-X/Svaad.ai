@@ -6,6 +6,7 @@
  */
 import type {
   Bilingual,
+  Nutrition,
   Provenance,
   RecipeLedger,
   Review,
@@ -76,6 +77,8 @@ export interface Book {
   remote?: boolean;
   /** Svaad's look back over the last session (owner only). */
   review?: Review | null;
+  /** Estimated nutrition, fetched separately when the book is opened. */
+  nutrition?: Nutrition | null;
   /** The session just ended and Svaad is still writing the recipe up. */
   finishing?: boolean;
   /** Sample archive entry (fictional). */

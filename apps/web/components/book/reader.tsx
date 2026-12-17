@@ -23,6 +23,7 @@ import { useApp, useLoad, useReducedMotion } from "@/lib/app";
 import { pick, type Book } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { useNutrition } from "@/components/health/nutrition";
 import { buildPages, Leaf, type PageSpec } from "./pages";
 
 function useWide() {
@@ -51,6 +52,7 @@ type Turn = { from: number; to: number; dir: 1 | -1 };
 export function BookReader({ id }: { id: string }) {
   const { t, b } = useApp();
   const { data: book, loading, error } = useLoad(() => client.book(id), [id]);
+  const nutrition = useNutrition(id, book?.unlocked ? book.ledger.version : null);
   if (loading && !book)
     return (
       <div className="reader-loading" role="status" aria-label={t("Opening the book", "किताब खुल रही है")}>
@@ -74,7 +76,7 @@ export function BookReader({ id }: { id: string }) {
         </ButtonLink>
       </div>
     );
-  return <Reader book={book} title={b(book.ledger.dish.name)} />;
+  return <Reader book={nutrition ? { ...book, nutrition } : book} title={b(book.ledger.dish.name)} />;
 }
 
 function Reader({ book, title }: { book: Book; title: string }) {

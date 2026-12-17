@@ -349,6 +349,9 @@ export const demoClient: KitchenClient = {
     save("cooked", marks);
     return (await this.book(id))?.cookedCount || marks[id];
   },
+  async nutrition() {
+    return null;
+  },
   async pdf() {
     return null;
   },

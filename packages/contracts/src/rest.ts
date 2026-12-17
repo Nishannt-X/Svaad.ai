@@ -327,3 +327,76 @@ export const AuthResponse = z.object({
   user: UserProfile,
 });
 export type AuthResponse = z.infer<typeof AuthResponse>;
+
+// ---------------------------------------------------------------- nutrition
+
+/** A low–high range. Amounts at home are rarely exact, so nutrition is always a range. */
+export const Range = z.object({ lo: z.number(), hi: z.number() });
+export type Range = z.infer<typeof Range>;
+
+export const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "satFat", "fibre", "sugar", "sodium"] as const;
+export const Nutrients = z.object({
+  kcal: Range,
+  protein: Range,
+  carbs: Range,
+  fat: Range,
+  satFat: Range,
+  fibre: Range,
+  sugar: Range,
+  /** Milligrams; every other nutrient is in grams. */
+  sodium: Range,
+});
+export type Nutrients = z.infer<typeof Nutrients>;
+
+export const NutritionItem = z.object({
+  ingredientId: z.string(),
+  name: Bilingual,
+  /** The USDA food it was counted as, or null when no food in the table fits. */
+  food: z.string().nullable(),
+  /** The table the numbers came from: "IFCT 2017" (Indian Food Composition Tables) or "USDA SR Legacy". */
+  db: z.string().nullable(),
+  /** Why a stand-in food was used ("SR Legacy has no paneer; ..."). */
+  approx: z.string().nullable(),
+  grams: Range.nullable(),
+  /**
+   * exact   - weighed or measured (g, ml, kg)
+   * household - spoons, cups, katoris, pieces converted with USDA portion weights
+   * typical - no amount was given; a usual range for this kind of ingredient
+   * none    - not counted (see `why`)
+   */
+  basis: z.enum(["exact", "household", "typical", "none"]),
+  /** How the grams were reached, or why it was left out. */
+  why: z.string(),
+  kcal: Range.nullable(),
+});
+export type NutritionItem = z.infer<typeof NutritionItem>;
+
+export const NutritionNote = z.object({
+  kind: z.enum(["good", "watch", "info"]),
+  text: Bilingual,
+});
+export type NutritionNote = z.infer<typeof NutritionNote>;
+
+/**
+ * GET /v1/recipes/:id/nutrition: estimated nutrition, per serving when servings
+ * are known. Numbers come from the Indian Food Composition Tables 2017
+ * (NIN-ICMR), and from USDA FoodData Central only for foods IFCT does not list.
+ */
+export const Nutrition = z.object({
+  recipeId: z.string(),
+  /** Ledger version it was computed for. */
+  version: z.number().int(),
+  /** Servings used for the division, or null when unknown (values are for the whole dish). */
+  servings: Range.nullable(),
+  perServing: Nutrients,
+  whole: Nutrients,
+  items: z.array(NutritionItem),
+  /** good = most amounts measured; rough = several household guesses; very_rough = many typical ranges or gaps. */
+  confidence: z.enum(["good", "rough", "very_rough"]),
+  highlights: z.array(NutritionNote),
+  /** Optional lighter swaps; general information, not medical advice. */
+  swaps: z.array(Bilingual),
+  source: z.string(),
+  computedAt: z.string(),
+});
+export type Nutrition = z.infer<typeof Nutrition>;

@@ -6,7 +6,8 @@
  */
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Clock, Flame, Lock, Timer } from "lucide-react";
-import type { RecipeLedger } from "@svaad/contracts";
+import type { Nutrition, Range, RecipeLedger } from "@svaad/contracts";
+import { fmtRange } from "@/components/health/nutrition";
 import { useApp } from "@/lib/app";
 import {
   bi,
@@ -38,6 +39,8 @@ export type PageSpec =
   /** A short recipe on one page: ingredients and every step together. */
   | { kind: "card" }
   | { kind: "notes" }
+  /** Estimated nutrition, when there is enough to count. */
+  | { kind: "nutrition" }
   | { kind: "locked" }
   | { kind: "back" };
 
@@ -97,6 +100,8 @@ function cardLines(l: RecipeLedger) {
 }
 
 /** A recipe short enough to read on one card: no photos, and it fits a page. */
+const hasNutrition = (book: Book) => !!book.nutrition?.items.some((i) => i.basis !== "none" && i.food);
+
 export function isSimple(l: RecipeLedger) {
   return l.steps.length <= 4 && !l.steps.some(hasPhoto) && cardLines(l) <= CARD_LINES;
 }
@@ -112,7 +117,8 @@ export function buildPages(book: Book): PageSpec[] {
   const l = book.ledger;
   const story = !!(l.story || l.dish.description);
   if (!book.unlocked) return [{ kind: "cover" }, ...(story ? [{ kind: "intro" } as const] : []), { kind: "locked" }];
-  if (isSimple(l)) return [{ kind: "cover" }, { kind: "card" }, { kind: "back" }];
+  const health: PageSpec[] = hasNutrition(book) ? [{ kind: "nutrition" }] : [];
+  if (isSimple(l)) return [{ kind: "cover" }, { kind: "card" }, ...health, { kind: "back" }];
 
   const body: PageSpec[] = [];
   if (story) body.push({ kind: "intro" });
@@ -140,6 +146,7 @@ export function buildPages(book: Book): PageSpec[] {
   }
   if (pair.length) body.push({ kind: "steps", steps: pair });
   if (looseTips(l).length) body.push({ kind: "notes" });
+  body.push(...health);
   return [{ kind: "cover" }, ...(body.length > 7 ? [{ kind: "contents" } as const] : []), ...body, { kind: "back" }];
 }
 
@@ -309,6 +316,9 @@ export function Leaf({
     case "notes":
       body = <Notes book={book} lang={lang} />;
       break;
+    case "nutrition":
+      body = book.nutrition ? <NutritionPage n={book.nutrition} lang={lang} /> : null;
+      break;
     case "locked":
       body = <Locked book={book} lang={lang} />;
       break;
@@ -383,6 +393,7 @@ function Contents({
           page: i,
         });
     if (p.kind === "notes") rows.push({ label: lang === "hi" ? "परिवार के लिए" : "Family notes", page: i });
+    if (p.kind === "nutrition") rows.push({ label: lang === "hi" ? "पोषण" : "Nutrition", page: i });
     if (p.kind === "locked")
       rows.push({
         label: lang === "hi" ? "पूरी विधि" : "The full method",
@@ -698,6 +709,67 @@ function Notes({ book, lang }: { book: Book; lang: Lang }) {
       </div>
       <p className="leaf-note">
         {lang === "hi" ? "अपनी बातें यहाँ जोड़िए।" : "Room for your own notes."}
+      </p>
+    </>
+  );
+}
+
+function NutritionPage({ n, lang }: { n: Nutrition; lang: Lang }) {
+  const hi = lang === "hi";
+  const v = n.servings ? n.perServing : n.whole;
+  const rows: [string, string, Range, string][] = [
+    ["Energy", "ऊर्जा", v.kcal, "kcal"],
+    ["Protein", "प्रोटीन", v.protein, "g"],
+    ["Carbohydrate", "कार्बोहाइड्रेट", v.carbs, "g"],
+    ["Fat", "फ़ैट", v.fat, "g"],
+    ["Saturated fat", "सैचुरेटेड फ़ैट", v.satFat, "g"],
+    ["Sugar", "शक्कर", v.sugar, "g"],
+    ["Fibre", "फ़ाइबर", v.fibre, "g"],
+    ["Sodium", "सोडियम", v.sodium, "mg"],
+  ];
+  const servings = n.servings ? fmtRange(n.servings) : "";
+  const notes = n.highlights.filter((h) => h.kind !== "info").slice(0, 3);
+  const ifct = n.items.some((i) => i.db === "IFCT 2017");
+  return (
+    <>
+      <Heading en="Nutrition" hi="पोषण" lang={lang} />
+      <p className="leaf-note">
+        {n.servings
+          ? hi
+            ? `एक हिस्सा (${servings} लोगों के लिए) · अनुमान, दायरे में`
+            : `Per serving (serves ${servings}) · estimated, as a range`
+          : hi
+            ? "पूरी डिश · अनुमान, दायरे में"
+            : "Whole dish · estimated, as a range"}
+      </p>
+      <table className="nut-table">
+        <tbody>
+          {rows.map(([en, h, r, unit]) => (
+            <tr key={en}>
+              <th scope="row">{hi ? h : en}</th>
+              <td>{fmtRange(r, unit)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {(notes.length > 0 || n.swaps.length > 0) && (
+        <ul className="notes-list nut-book-notes">
+          {notes.map((h, i) => (
+            <li key={"h" + i}>{pick(h.text, lang)}</li>
+          ))}
+          {n.swaps.slice(0, 2).map((s, i) => (
+            <li key={"s" + i}>{pick(s, lang)}</li>
+          ))}
+        </ul>
+      )}
+      <p className="leaf-note nut-book-src">
+        {ifct
+          ? hi
+            ? "भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR) से; कुछ चीज़ें USDA से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
+            : "From the Indian Food Composition Tables 2017 (NIN, ICMR); a few foods from USDA. General information, not medical advice."
+          : hi
+            ? "USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
+            : "From USDA FoodData Central. General information, not medical advice."}
       </p>
     </>
   );

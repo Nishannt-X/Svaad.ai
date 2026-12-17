@@ -3,7 +3,7 @@
  * URLs (Noto Sans/Serif Devanagari, SIL OFL) so Chromium shapes Hindi
  * correctly with no network or system fonts. Photos are embedded too.
  */
-import type { Ingredient, RecipeLedger } from "@svaad/contracts";
+import type { Ingredient, Nutrition, Range, RecipeLedger } from "@svaad/contracts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -47,7 +47,39 @@ function clock(sec: number, en: boolean) {
   return en ? `${m} min${s ? ` ${s} s` : ""}` : `${m} मिनट${s ? ` ${s} सेकंड` : ""}`;
 }
 
-export function renderBookHtml(l: RecipeLedger, opts: { language?: BookLanguage; photos?: Record<string, string> } = {}): string {
+const num = (n: number) => (n >= 100 ? Math.round(n).toLocaleString("en-IN") : n >= 10 ? String(Math.round(n)) : String(Math.round(n * 10) / 10));
+const span = (r: Range, unit: string) => (num(r.lo) === num(r.hi) ? num(r.lo) : `${num(r.lo)}–${num(r.hi)}`) + ` ${unit}`;
+
+/** The nutrition page: per serving (or the whole dish), as ranges, with its sources. */
+function nutritionHtml(n: Nutrition, showHi: boolean, showEn: boolean): string {
+  if (!n.items.some((i) => i.basis !== "none" && i.food)) return "";
+  const v = n.servings ? n.perServing : n.whole;
+  const both = (hi: string, en: string) => [showHi ? hi : "", showEn ? en : ""].filter(Boolean).join(" · ");
+  const rows: [string, string, Range, string][] = [
+    ["ऊर्जा", "Energy", v.kcal, "kcal"],
+    ["प्रोटीन", "Protein", v.protein, "g"],
+    ["कार्बोहाइड्रेट", "Carbohydrate", v.carbs, "g"],
+    ["फ़ैट", "Fat", v.fat, "g"],
+    ["सैचुरेटेड फ़ैट", "Saturated fat", v.satFat, "g"],
+    ["शक्कर", "Sugar", v.sugar, "g"],
+    ["फ़ाइबर", "Fibre", v.fibre, "g"],
+    ["सोडियम", "Sodium", v.sodium, "mg"],
+  ];
+  const servings = n.servings ? (n.servings.lo === n.servings.hi ? `${n.servings.lo}` : `${n.servings.lo}–${n.servings.hi}`) : "";
+  const sub = n.servings ? both(`एक हिस्सा (${servings} लोगों के लिए), अनुमान`, `Per serving (serves ${servings}), estimated`) : both("पूरी डिश, अनुमान", "Whole dish, estimated");
+  const notes = [...n.highlights.filter((h) => h.kind !== "info").slice(0, 3), ...n.swaps.slice(0, 2).map((text) => ({ kind: "swap", text }))];
+  const ifct = n.items.some((i) => i.db === "IFCT 2017");
+  const src = ifct
+    ? both("भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR) से; कुछ चीज़ें USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "From the Indian Food Composition Tables 2017 (NIN, ICMR); a few foods from USDA FoodData Central. General information, not medical advice.")
+    : both("USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "From USDA FoodData Central. General information, not medical advice.");
+  return `<div class="nutrition"><h2>${showHi ? "पोषण" : "Nutrition"}${showHi && showEn ? "<small>Nutrition</small>" : ""}</h2>
+<div class="legend">${esc(sub)}</div>
+<table class="nut">${rows.map(([hi, en, r, unit]) => `<tr><td>${esc(both(hi, en))}</td><td>${esc(span(r, unit))}</td></tr>`).join("")}</table>
+${notes.map((x) => `<div class="tip">${showHi && x.text.hi ? `<div class="hi">${esc(x.text.hi)}</div>` : ""}${showEn && x.text.en ? `<div class="en">${esc(x.text.en)}</div>` : ""}</div>`).join("")}
+<div class="src">${esc(src)}</div></div>`;
+}
+
+export function renderBookHtml(l: RecipeLedger, opts: { language?: BookLanguage; photos?: Record<string, string>; nutrition?: Nutrition | null } = {}): string {
   const lang = opts.language ?? "bilingual";
   const photos = opts.photos ?? {};
   const showHi = lang !== "en";
@@ -127,6 +159,12 @@ figcaption{font-size:8pt;color:#8a6a54;margin-top:1mm}
 .story .en{font-size:10pt;color:#5a3a26;margin-top:3mm}
 .footer{margin-top:10mm;text-align:center;font-size:8pt;color:#b08a70}
 .legend{font-size:8pt;color:#9a7a64;margin:-2mm 0 4mm}
+.nutrition{page-break-before:always}
+table.nut{width:100%;border-collapse:collapse;margin-bottom:5mm;font-variant-numeric:tabular-nums}
+table.nut td{padding:1.6mm 1mm;border-bottom:1px dotted #e3cdb6}
+table.nut td:last-child{text-align:right;font-weight:600}
+table.nut tr:first-child td{font-size:12pt;font-weight:700}
+.nutrition .src{font-size:7.5pt;color:#9a7a64;margin-top:5mm}
 </style></head><body>
 <div class="cover">
   <div class="kicker">${showHi ? "पारिवारिक नुस्खा" : ""}${showHi && showEn ? " · " : ""}${showEn ? "Family recipe" : ""}</div>
@@ -150,6 +188,7 @@ ${l.utensils.length ? `<div class="utensils"><b>${showHi ? "बर्तन" : "
 <h2>${showHi ? "बनाने की विधि" : "Method"}${showHi && showEn ? "<small>Method</small>" : ""}</h2>
 ${steps}
 ${l.tips.length ? `<h2>${showHi ? "ख़ास बातें" : "Tips"}${showHi && showEn ? "<small>Tips</small>" : ""}</h2>${l.tips.map((t) => `<div class="tip">💡 ${pair(t.text.hi, t.text.en)}</div>`).join("")}` : ""}
+${opts.nutrition ? nutritionHtml(opts.nutrition, showHi, showEn) : ""}
 ${l.story && (l.story.hi || l.story.en) ? `<div class="story"><h2>${showHi ? "इस नुस्ख़े की कहानी" : "The story"}</h2>${pair(l.story.hi, l.story.en)}</div>` : ""}
 <div class="footer">${showHi ? "स्वाद के साथ रिकॉर्ड किया गया" : ""}${showHi && showEn ? " · " : ""}${showEn ? "Recorded with Svaad.ai" : ""}</div>
 </body></html>`;

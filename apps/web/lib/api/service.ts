@@ -13,6 +13,7 @@ import type {
   Earnings,
   Listing,
   ListingDetail,
+  Nutrition,
   Purchase,
   Recipe,
   RecipeSummary,
@@ -478,6 +479,10 @@ export const serviceClient: KitchenClient = {
   },
   cooks: demoClient.cooks,
   markCooked: demoClient.markCooked,
+  async nutrition(id) {
+    if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
+    return request<Nutrition>("/v1/recipes/" + encodeURIComponent(id) + "/nutrition").catch(() => null);
+  },
   async pdf(id, onProgress) {
     if (samples.some((s) => s.id === id) || id.startsWith("local-")) return null;
     const path = "/v1/recipes/" + encodeURIComponent(id) + "/book";

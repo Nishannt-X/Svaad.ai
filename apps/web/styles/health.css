@@ -1,0 +1,277 @@
+/* Nutrition card: review page and the book. One hue (steel) for the range
+   bars; status colours only on the highlight notes, always with an icon. */
+.nut {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--color-page);
+  border-radius: 16px;
+  color: var(--color-ink);
+}
+.nut-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: start;
+}
+.nut-head > svg {
+  width: 22px;
+  height: 22px;
+  margin-top: 3px;
+  color: var(--color-chilli);
+}
+.nut-head h2 {
+  margin: 0;
+}
+.nut-sub {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+.nut-conf {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-steel-wash);
+  color: var(--color-steel);
+  white-space: nowrap;
+}
+.nut-conf.very_rough {
+  background: var(--color-turmeric-wash);
+  color: #7a4a10;
+}
+.nut-conf.good {
+  background: var(--color-leaf-wash);
+  color: var(--color-leaf);
+}
+.nut-kcal {
+  margin: 0;
+  font-family: var(--font-display);
+  line-height: 1;
+}
+.nut-kcal strong {
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.nut-kcal span {
+  font-size: 1rem;
+  opacity: 0.7;
+}
+.nut-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.nut-row {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.92rem;
+}
+.nut-row:not(:has(.nut-bar)) {
+  grid-template-columns: 1fr auto;
+}
+.nut-name {
+  opacity: 0.85;
+}
+.nut-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--color-rule);
+  overflow: hidden;
+}
+.nut-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+}
+.nut-hi {
+  background: color-mix(in srgb, var(--color-steel) 35%, transparent);
+}
+.nut-lo {
+  background: var(--color-steel);
+}
+.nut-val {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+  min-width: 6.5rem;
+}
+.nut-scale {
+  margin: -4px 0 0;
+  font-size: 0.78rem;
+  opacity: 0.65;
+}
+.nut-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.nut-notes li {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  background: var(--color-paper);
+}
+.nut-notes li svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+}
+.nut-notes li.watch {
+  background: var(--color-chilli-wash);
+}
+.nut-notes li.watch svg {
+  color: var(--color-chilli-ink);
+}
+.nut-notes li.good {
+  background: var(--color-leaf-wash);
+}
+.nut-notes li.good svg {
+  color: var(--color-leaf);
+}
+.nut-notes li.info svg {
+  color: var(--color-steel);
+}
+.nut-swaps h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+.nut-swaps h3 svg {
+  width: 16px;
+  height: 16px;
+  color: var(--color-leaf);
+}
+.nut-swaps ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.92rem;
+  display: grid;
+  gap: 4px;
+}
+.nut-more {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--tap);
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--color-chilli-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.nut-more svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.2s var(--ease-out);
+}
+.nut-more svg.up {
+  transform: rotate(180deg);
+}
+.nut-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.nut-item {
+  padding: 8px 0;
+  border-top: 1px solid var(--color-rule);
+}
+.nut-item-top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.nut-item-name {
+  font-weight: 600;
+}
+.nut-tag {
+  font-size: 0.72rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-paper);
+}
+.nut-item.typical .nut-tag {
+  background: var(--color-turmeric-wash);
+}
+.nut-item.none .nut-tag {
+  background: var(--color-chilli-wash);
+}
+.nut-item-kcal {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+.nut-why,
+.nut-src {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  opacity: 0.8;
+}
+.nut-src {
+  opacity: 0.6;
+}
+.nut-left {
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+.nut-foot {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-rule);
+  font-size: 0.76rem;
+  opacity: 0.65;
+}
+
+/* The nutrition page of the book (A5 leaf; sizes in container units like the rest of the book). */
+.nut-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6em 0 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+.nut-table th,
+.nut-table td {
+  padding: 0.38em 0;
+  border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  font-weight: 400;
+}
+.nut-table td {
+  text-align: right;
+  font-weight: 600;
+}
+.nut-table tr:first-child th,
+.nut-table tr:first-child td {
+  font-size: 1.15em;
+  font-weight: 700;
+}
+.nut-book-notes li {
+  font-size: 0.92em;
+}
+.nut-book-src {
+  margin-top: 1.2em;
+  font-size: 0.8em;
+}

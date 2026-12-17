@@ -18,6 +18,7 @@ Exit: a spoken Hinglish conversation builds a correct recipe state, end to end, 
 - [ ] DynamoDB, S3, Cognito wired; web app on the real backend
 - [ ] Bilingual recipe book with photos; PDF download with correct Hindi shaping
 - [ ] Deployed on AWS (web + realtime service)
+- [x] Nutrition per serving as honest ranges (IFCT 2017 first, USDA fallback) on the review page, the book and the PDF
 
 Exit: a real cooking session gives a downloadable book on a public link.
 

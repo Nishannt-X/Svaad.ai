@@ -14,6 +14,7 @@ import { useApp, useLoad } from "@/lib/app";
 import { canListen, listen } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
+import { NutritionCard, useNutrition } from "@/components/health/nutrition";
 import { Khata } from "./khata";
 
 /** What Svaad's second look at the session found and fixed. */
@@ -59,6 +60,7 @@ export function Review({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState<ReviewInfo | null>(null);
   const [writing, setWriting] = useState(false);
+  const nutrition = useNutrition(id, ledger && !writing ? ledger.version : null);
 
   useEffect(() => {
     if (!book.data) return;
@@ -213,23 +215,26 @@ export function Review({ id }: { id: string }) {
             <Khata ledger={ledger} compact />
           </section>
         </div>
-        <aside className="card rv-card" aria-label={t("Story", "कहानी")}>
-          <h2 className="display h3">{t("In your words", "आपके शब्दों में")}</h2>
-          {ledger.story ? <p>{b(ledger.story)}</p> : null}
-          {ledger.dish.description ? <p className="muted">{b(ledger.dish.description)}</p> : null}
-          {!ledger.story && !ledger.dish.description && (
-            <p className="muted">
-              {t(
-                "When you share a memory about this dish, Svaad keeps it for the first page of the book.",
-                "इस पकवान से जुड़ी कोई याद बताएँगी, तो Svaad उसे किताब के पहले पन्ने के लिए रख लेगा।",
-              )}
-            </p>
-          )}
-          <Link href={`/record/${id}`} className="btn secondary block" style={{ marginTop: 8 }}>
-            <RotateCcw aria-hidden />
-            {t("Continue recording", "रिकॉर्डिंग जारी रखें")}
-          </Link>
-        </aside>
+        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          <aside className="card rv-card" aria-label={t("Story", "कहानी")}>
+            <h2 className="display h3">{t("In your words", "आपके शब्दों में")}</h2>
+            {ledger.story ? <p>{b(ledger.story)}</p> : null}
+            {ledger.dish.description ? <p className="muted">{b(ledger.dish.description)}</p> : null}
+            {!ledger.story && !ledger.dish.description && (
+              <p className="muted">
+                {t(
+                  "When you share a memory about this dish, Svaad keeps it for the first page of the book.",
+                  "इस पकवान से जुड़ी कोई याद बताएँगी, तो Svaad उसे किताब के पहले पन्ने के लिए रख लेगा।",
+                )}
+              </p>
+            )}
+            <Link href={`/record/${id}`} className="btn secondary block" style={{ marginTop: 8 }}>
+              <RotateCcw aria-hidden />
+              {t("Continue recording", "रिकॉर्डिंग जारी रखें")}
+            </Link>
+          </aside>
+          {nutrition && <NutritionCard n={nutrition} />}
+        </div>
       </div>
 
       <div className="rv-actions">

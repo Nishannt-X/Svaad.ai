@@ -1,0 +1,3588 @@
+{
+ "source": "Indian Food Composition Tables 2017 (NIN, ICMR); USDA FoodData Central SR Legacy for foods IFCT does not list and for spoon and cup weights",
+ "sources": [
+  {
+   "db": "IFCT 2017",
+   "cite": "Longvah T., Ananthan R., Bhaskarachary K., Venkaiah K. Indian Food Composition Tables 2017. National Institute of Nutrition (ICMR), Hyderabad.",
+   "via": "ifct2017 open dataset (npm @ifct2017/compositions, MIT), https://github.com/ifct2017/compositions"
+  },
+  {
+   "db": "USDA SR Legacy",
+   "cite": "U.S. Department of Agriculture, FoodData Central, SR Legacy (April 2018). Public domain (CC0).",
+   "via": "https://fdc.nal.usda.gov/"
+  }
+ ],
+ "foods": [
+  {
+   "key": "ghee",
+   "names": [
+    "ghee",
+    "घी",
+    "desi ghee",
+    "clarified butter"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "T013",
+    "description": "Ghee"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 71.02,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 0
+   },
+   "grams": {},
+   "gPerMl": 0.91
+  },
+  {
+   "key": "butter",
+   "names": [
+    "butter",
+    "मक्खन",
+    "makkhan",
+    "white butter"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "173410",
+    "description": "Butter, salted"
+   },
+   "per100g": {
+    "kcal": 717,
+    "protein": 0.85,
+    "fat": 81.11,
+    "satFat": 51.368,
+    "carbs": 0.06,
+    "fibre": 0,
+    "sugar": 0.06,
+    "sodium": 643
+   },
+   "grams": {
+    "tbsp": 14.2,
+    "cup": 227
+   },
+   "gPerMl": 0.946
+  },
+  {
+   "key": "mustard_oil",
+   "names": [
+    "mustard oil",
+    "सरसों का तेल",
+    "sarson tel",
+    "kachi ghani"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "T006",
+    "description": "Mustard oil"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 5.72,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 0
+   },
+   "grams": {
+    "tsp": 4.5,
+    "tbsp": 14,
+    "cup": 218
+   },
+   "gPerMl": 0.908
+  },
+  {
+   "key": "oil",
+   "names": [
+    "oil",
+    "तेल",
+    "refined oil",
+    "vegetable oil",
+    "cooking oil",
+    "sunflower oil",
+    "soybean oil"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "T012",
+    "description": "Sunflower oil"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 11.39,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 0
+   },
+   "grams": {
+    "tsp": 4.5,
+    "tbsp": 13.6,
+    "cup": 218
+   },
+   "gPerMl": 0.908
+  },
+  {
+   "key": "groundnut_oil",
+   "names": [
+    "groundnut oil",
+    "peanut oil",
+    "मूंगफली का तेल"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "T005",
+    "description": "Groundnut oil"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 18.94,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 0
+   },
+   "grams": {
+    "tsp": 4.5,
+    "tbsp": 13.5,
+    "cup": 216
+   },
+   "gPerMl": 0.9
+  },
+  {
+   "key": "coconut_oil",
+   "names": [
+    "coconut oil",
+    "नारियल तेल"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "T001",
+    "description": "Coconut oil"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 90.86,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 0
+   },
+   "grams": {
+    "tsp": 4.5,
+    "tbsp": 13.6,
+    "cup": 218
+   },
+   "gPerMl": 0.908
+  },
+  {
+   "key": "olive_oil",
+   "names": [
+    "olive oil"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171413",
+    "description": "Oil, olive, salad or cooking"
+   },
+   "per100g": {
+    "kcal": 884,
+    "protein": 0,
+    "fat": 100,
+    "satFat": 13.808,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 2
+   },
+   "grams": {
+    "tsp": 4.5,
+    "tbsp": 13.5,
+    "cup": 216
+   },
+   "gPerMl": 0.9
+  },
+  {
+   "key": "milk",
+   "names": [
+    "milk",
+    "दूध",
+    "doodh",
+    "full cream milk"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "L002",
+    "description": "Milk, whole, Cow"
+   },
+   "per100g": {
+    "kcal": 73,
+    "protein": 3.26,
+    "fat": 4.48,
+    "satFat": 2.707,
+    "carbs": 4.94,
+    "fibre": 0,
+    "sugar": 4.89,
+    "sodium": 25.5
+   },
+   "grams": {
+    "tbsp": 15,
+    "cup": 244
+   },
+   "gPerMl": 1.017
+  },
+  {
+   "key": "curd",
+   "names": [
+    "curd",
+    "dahi",
+    "दही",
+    "yogurt",
+    "yoghurt"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171284",
+    "description": "Yogurt, plain, whole milk"
+   },
+   "per100g": {
+    "kcal": 61,
+    "protein": 3.47,
+    "fat": 3.25,
+    "satFat": 2.096,
+    "carbs": 4.66,
+    "fibre": 0,
+    "sugar": 4.66,
+    "sodium": 46
+   },
+   "grams": {
+    "cup": 245
+   },
+   "gPerMl": 1.021
+  },
+  {
+   "key": "paneer",
+   "names": [
+    "paneer",
+    "पनीर",
+    "cottage cheese"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "L003",
+    "description": "Paneer"
+   },
+   "per100g": {
+    "kcal": 258,
+    "protein": 18.86,
+    "fat": 14.78,
+    "satFat": 8.851,
+    "carbs": 12.41,
+    "fibre": 0,
+    "sugar": 11.57,
+    "sodium": 18
+   },
+   "grams": {
+    "cup": 248
+   },
+   "gPerMl": 1.033
+  },
+  {
+   "key": "cream",
+   "names": [
+    "cream",
+    "malai",
+    "मलाई",
+    "fresh cream",
+    "क्रीम"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170859",
+    "description": "Cream, fluid, heavy whipping"
+   },
+   "per100g": {
+    "kcal": 340,
+    "protein": 2.84,
+    "fat": 36.08,
+    "satFat": 23.032,
+    "carbs": 2.84,
+    "fibre": 0,
+    "sugar": 2.92,
+    "sodium": 27
+   },
+   "grams": {
+    "tbsp": 15,
+    "cup": 120
+   },
+   "gPerMl": 1
+  },
+  {
+   "key": "condensed_milk",
+   "names": [
+    "condensed milk",
+    "milkmaid"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171275",
+    "description": "Milk, canned, condensed, sweetened"
+   },
+   "per100g": {
+    "kcal": 321,
+    "protein": 7.91,
+    "fat": 8.7,
+    "satFat": 5.486,
+    "carbs": 54.4,
+    "fibre": 0,
+    "sugar": 54.4,
+    "sodium": 127
+   },
+   "grams": {
+    "cup": 306
+   },
+   "gPerMl": 1.275
+  },
+  {
+   "key": "cheese",
+   "names": [
+    "cheese",
+    "चीज़",
+    "processed cheese"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170853",
+    "description": "Cheese, pasteurized process, American, fortified with vitamin D"
+   },
+   "per100g": {
+    "kcal": 366,
+    "protein": 18.13,
+    "fat": 30.71,
+    "satFat": 18.057,
+    "carbs": 4.78,
+    "fibre": 0,
+    "sugar": 2.26,
+    "sodium": 1671
+   },
+   "grams": {
+    "cup": 244
+   },
+   "gPerMl": 1.017
+  },
+  {
+   "key": "rice",
+   "names": [
+    "rice",
+    "चावल",
+    "chawal",
+    "basmati",
+    "basmati rice"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A015",
+    "description": "Rice, raw, milled"
+   },
+   "per100g": {
+    "kcal": 360,
+    "protein": 7.94,
+    "fat": 0.52,
+    "satFat": 0.184,
+    "carbs": 78.24,
+    "fibre": 2.81,
+    "sugar": 0.69,
+    "sodium": 2.3
+   },
+   "grams": {
+    "cup": 185
+   },
+   "gPerMl": 0.771
+  },
+  {
+   "key": "atta",
+   "names": [
+    "atta",
+    "आटा",
+    "wheat flour",
+    "whole wheat flour",
+    "gehun ka atta"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A019",
+    "description": "Wheat flour, atta"
+   },
+   "per100g": {
+    "kcal": 339,
+    "protein": 10.57,
+    "fat": 1.53,
+    "satFat": 0.206,
+    "carbs": 64.17,
+    "fibre": 11.36,
+    "sugar": 1.8,
+    "sodium": 2
+   },
+   "grams": {
+    "cup": 120
+   },
+   "gPerMl": 0.5
+  },
+  {
+   "key": "maida",
+   "names": [
+    "maida",
+    "मैदा",
+    "all purpose flour",
+    "refined flour"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A018",
+    "description": "Wheat flour, refined"
+   },
+   "per100g": {
+    "kcal": 356,
+    "protein": 10.36,
+    "fat": 0.76,
+    "satFat": 0.09855,
+    "carbs": 74.27,
+    "fibre": 2.76,
+    "sugar": 1.79,
+    "sodium": 1.5
+   },
+   "grams": {
+    "cup": 125
+   },
+   "gPerMl": 0.521
+  },
+  {
+   "key": "sooji",
+   "names": [
+    "sooji",
+    "suji",
+    "सूजी",
+    "rava",
+    "semolina"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A022",
+    "description": "Wheat, semolina"
+   },
+   "per100g": {
+    "kcal": 349,
+    "protein": 11.38,
+    "fat": 0.74,
+    "satFat": 0.08887,
+    "carbs": 68.43,
+    "fibre": 9.72,
+    "sugar": 1.65,
+    "sodium": 2.3
+   },
+   "grams": {
+    "cup": 167
+   },
+   "gPerMl": 0.696
+  },
+  {
+   "key": "besan",
+   "names": [
+    "besan",
+    "बेसन",
+    "gram flour",
+    "chickpea flour"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "174288",
+    "description": "Chickpea flour (besan)"
+   },
+   "per100g": {
+    "kcal": 387,
+    "protein": 22.39,
+    "fat": 6.69,
+    "satFat": 0.693,
+    "carbs": 57.82,
+    "fibre": 10.8,
+    "sugar": 10.85,
+    "sodium": 64
+   },
+   "grams": {
+    "cup": 92
+   },
+   "gPerMl": 0.383
+  },
+  {
+   "key": "poha",
+   "names": [
+    "poha",
+    "पोहा",
+    "flattened rice",
+    "chivda"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A011",
+    "description": "Rice flakes"
+   },
+   "per100g": {
+    "kcal": 359,
+    "protein": 7.44,
+    "fat": 1.14,
+    "satFat": 0.284,
+    "carbs": 76.75,
+    "fibre": 3.46,
+    "sugar": 0.34,
+    "sodium": 2.6
+   },
+   "grams": {
+    "cup": 185
+   },
+   "gPerMl": 0.35
+  },
+  {
+   "key": "oats",
+   "names": [
+    "oats",
+    "ओट्स",
+    "rolled oats"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "173904",
+    "description": "Cereals, oats, regular and quick, not fortified, dry"
+   },
+   "per100g": {
+    "kcal": 379,
+    "protein": 13.15,
+    "fat": 6.52,
+    "satFat": 1.11,
+    "carbs": 67.7,
+    "fibre": 10.1,
+    "sugar": 0.99,
+    "sodium": 6
+   },
+   "grams": {
+    "cup": 81
+   },
+   "gPerMl": 0.338
+  },
+  {
+   "key": "cornflour",
+   "names": [
+    "cornflour",
+    "corn starch",
+    "cornstarch",
+    "कॉर्नफ्लोर"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "169698",
+    "description": "Cornstarch"
+   },
+   "per100g": {
+    "kcal": 381,
+    "protein": 0.26,
+    "fat": 0.05,
+    "satFat": 0.009,
+    "carbs": 91.27,
+    "fibre": 0.9,
+    "sugar": 0,
+    "sodium": 9
+   },
+   "grams": {
+    "cup": 128
+   },
+   "gPerMl": 0.533
+  },
+  {
+   "key": "bread",
+   "names": [
+    "bread",
+    "ब्रेड",
+    "pav",
+    "pao"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "174924",
+    "description": "Bread, white, commercially prepared (includes soft bread crumbs)"
+   },
+   "per100g": {
+    "kcal": 266,
+    "protein": 8.85,
+    "fat": 3.33,
+    "satFat": 0.698,
+    "carbs": 49.42,
+    "fibre": 2.7,
+    "sugar": 5.67,
+    "sodium": 490
+   },
+   "grams": {
+    "cup": 45
+   },
+   "gPerMl": 0.188
+  },
+  {
+   "key": "instant_noodles",
+   "names": [
+    "maggi",
+    "मैगी",
+    "instant noodles",
+    "maggi noodles",
+    "noodles"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171177",
+    "description": "Soup, ramen noodle, any flavor, dry"
+   },
+   "per100g": {
+    "kcal": 440,
+    "protein": 10.17,
+    "fat": 17.59,
+    "satFat": 8.117,
+    "carbs": 60.26,
+    "fibre": 2.9,
+    "sugar": 1.98,
+    "sodium": 1855
+   },
+   "grams": {
+    "piece": 70
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "vermicelli",
+   "names": [
+    "vermicelli",
+    "seviyan",
+    "सेवइयां",
+    "semiya"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A023",
+    "description": "Wheat, vermicelli"
+   },
+   "per100g": {
+    "kcal": 347,
+    "protein": 9.7,
+    "fat": 0.45,
+    "satFat": 0.06459,
+    "carbs": 70.39,
+    "fibre": 9.28,
+    "sugar": 1.68,
+    "sodium": 2.7
+   },
+   "grams": {
+    "cup": 91
+   },
+   "gPerMl": 0.379
+  },
+  {
+   "key": "toor_dal",
+   "names": [
+    "toor dal",
+    "arhar dal",
+    "अरहर दाल",
+    "तूर दाल",
+    "tuvar",
+    "pigeon peas"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B021",
+    "description": "Red gram, dal"
+   },
+   "per100g": {
+    "kcal": 344,
+    "protein": 21.7,
+    "fat": 1.56,
+    "satFat": 0.257,
+    "carbs": 55.23,
+    "fibre": 9.06,
+    "sugar": 2.08,
+    "sodium": 18
+   },
+   "grams": {
+    "cup": 205
+   },
+   "gPerMl": 0.854
+  },
+  {
+   "key": "moong_dal",
+   "names": [
+    "moong dal",
+    "मूंग दाल",
+    "green gram",
+    "mung"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B010",
+    "description": "Green gram, dal"
+   },
+   "per100g": {
+    "kcal": 341,
+    "protein": 23.88,
+    "fat": 1.35,
+    "satFat": 0.247,
+    "carbs": 52.59,
+    "fibre": 9.37,
+    "sugar": 0.95,
+    "sodium": 10.1
+   },
+   "grams": {
+    "tbsp": 13,
+    "cup": 207
+   },
+   "gPerMl": 0.863
+  },
+  {
+   "key": "masoor_dal",
+   "names": [
+    "masoor dal",
+    "मसूर दाल",
+    "red lentils",
+    "lentils"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B013",
+    "description": "Lentil dal"
+   },
+   "per100g": {
+    "kcal": 339,
+    "protein": 24.35,
+    "fat": 0.75,
+    "satFat": 0.09102,
+    "carbs": 52.53,
+    "fibre": 10.43,
+    "sugar": 1.95,
+    "sodium": 10.3
+   },
+   "grams": {
+    "cup": 192
+   },
+   "gPerMl": 0.8
+  },
+  {
+   "key": "urad_dal",
+   "names": [
+    "urad dal",
+    "उड़द दाल",
+    "black gram",
+    "kali dal",
+    "sabut urad",
+    "whole black urad dal"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B003",
+    "description": "Black gram, dal"
+   },
+   "per100g": {
+    "kcal": 339,
+    "protein": 23.06,
+    "fat": 1.69,
+    "satFat": 0.276,
+    "carbs": 51,
+    "fibre": 11.93,
+    "sugar": 0.84,
+    "sodium": 18.9
+   },
+   "grams": {
+    "cup": 207
+   },
+   "gPerMl": 0.863
+  },
+  {
+   "key": "chana",
+   "names": [
+    "chana dal",
+    "चना दाल",
+    "chana",
+    "chole",
+    "kabuli chana",
+    "छोले",
+    "chickpeas",
+    "kala chana",
+    "bengal gram"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B001",
+    "description": "Bengal gram, dal"
+   },
+   "per100g": {
+    "kcal": 353,
+    "protein": 21.55,
+    "fat": 5.31,
+    "satFat": 0.469,
+    "carbs": 46.72,
+    "fibre": 15.15,
+    "sugar": 1.03,
+    "sodium": 20.8
+   },
+   "grams": {
+    "tbsp": 12.5,
+    "cup": 200
+   },
+   "gPerMl": 0.833
+  },
+  {
+   "key": "rajma",
+   "names": [
+    "rajma",
+    "राजमा",
+    "kidney beans"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B020",
+    "description": "Rajmah, red"
+   },
+   "per100g": {
+    "kcal": 326,
+    "protein": 19.91,
+    "fat": 1.77,
+    "satFat": 0.256,
+    "carbs": 48.61,
+    "fibre": 16.57,
+    "sugar": 1.52,
+    "sodium": 10.5
+   },
+   "grams": {
+    "tbsp": 12.2,
+    "cup": 184
+   },
+   "gPerMl": 0.767
+  },
+  {
+   "key": "lobia",
+   "names": [
+    "lobia",
+    "लोबिया",
+    "black eyed peas",
+    "chawli"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "B006",
+    "description": "Cowpea, white"
+   },
+   "per100g": {
+    "kcal": 337,
+    "protein": 21.25,
+    "fat": 1.14,
+    "satFat": 0.285,
+    "carbs": 53.77,
+    "fibre": 11.7,
+    "sugar": 1.18,
+    "sodium": 12.5
+   },
+   "grams": {
+    "tbsp": 10.5,
+    "cup": 167
+   },
+   "gPerMl": 0.696
+  },
+  {
+   "key": "peanuts",
+   "names": [
+    "peanuts",
+    "मूंगफली",
+    "moongphali",
+    "groundnuts"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H012",
+    "description": "Ground nut"
+   },
+   "per100g": {
+    "kcal": 537,
+    "protein": 23.65,
+    "fat": 39.63,
+    "satFat": 8.144,
+    "carbs": 17.27,
+    "fibre": 10.38,
+    "sugar": 4.42,
+    "sodium": 12.2
+   },
+   "grams": {
+    "cup": 146
+   },
+   "gPerMl": 0.608
+  },
+  {
+   "key": "soya_chunks",
+   "names": [
+    "soya chunks",
+    "soya",
+    "nutrela",
+    "सोया"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "174275",
+    "description": "Soy flour, defatted",
+    "approx": "soya chunks are defatted soy flour, shaped"
+   },
+   "per100g": {
+    "kcal": 327,
+    "protein": 51.46,
+    "fat": 1.22,
+    "satFat": 0.136,
+    "carbs": 33.92,
+    "fibre": 17.5,
+    "sugar": 16.42,
+    "sodium": 20
+   },
+   "grams": {
+    "tbsp": 6.6,
+    "cup": 105
+   },
+   "gPerMl": 0.438
+  },
+  {
+   "key": "onion",
+   "names": [
+    "onion",
+    "प्याज",
+    "प्याज़",
+    "pyaz",
+    "kanda"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G017",
+    "description": "Onion, big"
+   },
+   "per100g": {
+    "kcal": 52,
+    "protein": 1.5,
+    "fat": 0.24,
+    "satFat": 0.06081,
+    "carbs": 9.56,
+    "fibre": 2.45,
+    "sugar": 5.88,
+    "sodium": 5.5
+   },
+   "grams": {
+    "tbsp": 10,
+    "cup": 160,
+    "piece": 110
+   },
+   "gPerMl": 0.667
+  },
+  {
+   "key": "tomato",
+   "names": [
+    "tomato",
+    "टमाटर",
+    "tamatar"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D076",
+    "description": "Tomato, ripe, local"
+   },
+   "per100g": {
+    "kcal": 22,
+    "protein": 0.9,
+    "fat": 0.47,
+    "satFat": 0.07956,
+    "carbs": 2.71,
+    "fibre": 1.77,
+    "sugar": 1.34,
+    "sodium": 9.7
+   },
+   "grams": {
+    "cup": 149,
+    "piece": 123
+   },
+   "gPerMl": 0.621
+  },
+  {
+   "key": "tomato_puree",
+   "names": [
+    "tomato puree",
+    "टमाटर प्यूरी"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170460",
+    "description": "Tomato products, canned, puree, without salt added"
+   },
+   "per100g": {
+    "kcal": 38,
+    "protein": 1.65,
+    "fat": 0.21,
+    "satFat": 0.029,
+    "carbs": 8.98,
+    "fibre": 1.9,
+    "sugar": 4.83,
+    "sodium": 28
+   },
+   "grams": {
+    "cup": 250
+   },
+   "gPerMl": 1.042
+  },
+  {
+   "key": "potato",
+   "names": [
+    "potato",
+    "आलू",
+    "aloo"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F006",
+    "description": "Potato, brown skin, big"
+   },
+   "per100g": {
+    "kcal": 72,
+    "protein": 1.54,
+    "fat": 0.23,
+    "satFat": 0.04356,
+    "carbs": 14.89,
+    "fibre": 1.71,
+    "sugar": 0.32,
+    "sodium": 4.1
+   },
+   "grams": {
+    "cup": 150,
+    "piece": 213
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "garlic",
+   "names": [
+    "garlic",
+    "लहसुन",
+    "lehsun"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G011",
+    "description": "Garlic, big clove"
+   },
+   "per100g": {
+    "kcal": 129,
+    "protein": 6.92,
+    "fat": 0.16,
+    "satFat": 0.03352,
+    "carbs": 21.93,
+    "fibre": 5.22,
+    "sugar": 5.97,
+    "sodium": 9.4
+   },
+   "grams": {
+    "tsp": 2.8,
+    "cup": 136,
+    "piece": 3
+   },
+   "gPerMl": 0.567
+  },
+  {
+   "key": "ginger",
+   "names": [
+    "ginger",
+    "अदरक",
+    "adrak"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G014",
+    "description": "Ginger, fresh"
+   },
+   "per100g": {
+    "kcal": 63,
+    "protein": 2.22,
+    "fat": 0.85,
+    "satFat": 0.231,
+    "carbs": 8.97,
+    "fibre": 5.36,
+    "sugar": 1.31,
+    "sodium": 10
+   },
+   "grams": {
+    "tsp": 2,
+    "cup": 96
+   },
+   "gPerMl": 0.4
+  },
+  {
+   "key": "ginger_garlic_paste",
+   "names": [
+    "ginger garlic paste",
+    "अदरक लहसुन का पेस्ट",
+    "adrak lehsun paste"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G011",
+    "description": "Garlic, big clove",
+    "approx": "taken as garlic (half of the paste is ginger, which is lighter)"
+   },
+   "per100g": {
+    "kcal": 129,
+    "protein": 6.92,
+    "fat": 0.16,
+    "satFat": 0.03352,
+    "carbs": 21.93,
+    "fibre": 5.22,
+    "sugar": 5.97,
+    "sodium": 9.4
+   },
+   "grams": {
+    "tsp": 2.8,
+    "cup": 136,
+    "piece": 3
+   },
+   "gPerMl": 0.567
+  },
+  {
+   "key": "green_chilli",
+   "names": [
+    "green chilli",
+    "हरी मिर्च",
+    "hari mirch",
+    "green chili"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G008",
+    "description": "Chillies, green - all varieties"
+   },
+   "per100g": {
+    "kcal": 49,
+    "protein": 2.36,
+    "fat": 0.72,
+    "satFat": 0.129,
+    "carbs": 5.86,
+    "fibre": 4.77,
+    "sugar": 0.67,
+    "sodium": 2.5
+   },
+   "grams": {
+    "cup": 150,
+    "piece": 5
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "coriander_leaves",
+   "names": [
+    "coriander leaves",
+    "हरा धनिया",
+    "dhania",
+    "cilantro",
+    "dhaniya patta",
+    "coriander"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G009",
+    "description": "Coriander leaves"
+   },
+   "per100g": {
+    "kcal": 37,
+    "protein": 3.52,
+    "fat": 0.7,
+    "satFat": 0.228,
+    "carbs": 1.93,
+    "fibre": 4.66,
+    "sugar": 0.17,
+    "sodium": 37
+   },
+   "grams": {
+    "cup": 16
+   },
+   "gPerMl": 0.067
+  },
+  {
+   "key": "mint",
+   "names": [
+    "mint",
+    "पुदीना",
+    "pudina"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G016",
+    "description": "Mint leaves"
+   },
+   "per100g": {
+    "kcal": 46,
+    "protein": 4.66,
+    "fat": 0.65,
+    "satFat": 0.125,
+    "carbs": 2.39,
+    "fibre": 5.89,
+    "sugar": 0.08,
+    "sodium": 16.9
+   },
+   "grams": {
+    "tbsp": 5.7
+   },
+   "gPerMl": 0.38
+  },
+  {
+   "key": "spinach",
+   "names": [
+    "spinach",
+    "पालक",
+    "palak"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "C033",
+    "description": "Spinach"
+   },
+   "per100g": {
+    "kcal": 27,
+    "protein": 2.14,
+    "fat": 0.64,
+    "satFat": 0.183,
+    "carbs": 2.05,
+    "fibre": 2.38,
+    "sugar": 0.24,
+    "sodium": 42.6
+   },
+   "grams": {
+    "cup": 30,
+    "piece": 10
+   },
+   "gPerMl": 0.125
+  },
+  {
+   "key": "peas",
+   "names": [
+    "peas",
+    "मटर",
+    "matar",
+    "green peas"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D061",
+    "description": "Peas, fresh"
+   },
+   "per100g": {
+    "kcal": 91,
+    "protein": 7.25,
+    "fat": 0.13,
+    "satFat": 0.01901,
+    "carbs": 11.88,
+    "fibre": 6.32,
+    "sugar": 0.97,
+    "sodium": 3.7
+   },
+   "grams": {
+    "cup": 145
+   },
+   "gPerMl": 0.604
+  },
+  {
+   "key": "cauliflower",
+   "names": [
+    "cauliflower",
+    "गोभी",
+    "phool gobhi",
+    "gobi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D036",
+    "description": "Cauliflower"
+   },
+   "per100g": {
+    "kcal": 28,
+    "protein": 2.15,
+    "fat": 0.44,
+    "satFat": 0.117,
+    "carbs": 2.03,
+    "fibre": 3.71,
+    "sugar": 0.47,
+    "sodium": 30.7
+   },
+   "grams": {
+    "cup": 107,
+    "piece": 588
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "cabbage",
+   "names": [
+    "cabbage",
+    "पत्ता गोभी",
+    "patta gobhi",
+    "band gobhi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "C015",
+    "description": "Cabbage, green"
+   },
+   "per100g": {
+    "kcal": 25,
+    "protein": 1.36,
+    "fat": 0.12,
+    "satFat": 0.04654,
+    "carbs": 3.25,
+    "fibre": 2.76,
+    "sugar": 1,
+    "sodium": 15
+   },
+   "grams": {
+    "cup": 89,
+    "piece": 908
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "carrot",
+   "names": [
+    "carrot",
+    "गाजर",
+    "gajar"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F002",
+    "description": "Carrot, orange"
+   },
+   "per100g": {
+    "kcal": 39,
+    "protein": 0.95,
+    "fat": 0.47,
+    "satFat": 0.08771,
+    "carbs": 5.55,
+    "fibre": 4.18,
+    "sugar": 3.23,
+    "sodium": 52.3
+   },
+   "grams": {
+    "cup": 122,
+    "piece": 61
+   },
+   "gPerMl": 0.508
+  },
+  {
+   "key": "capsicum",
+   "names": [
+    "capsicum",
+    "शिमला मिर्च",
+    "shimla mirch",
+    "bell pepper"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D033",
+    "description": "Capsicum, green"
+   },
+   "per100g": {
+    "kcal": 19,
+    "protein": 1.11,
+    "fat": 0.34,
+    "satFat": 0.07703,
+    "carbs": 1.84,
+    "fibre": 2.06,
+    "sugar": 0.86,
+    "sodium": 1.8
+   },
+   "grams": {
+    "tbsp": 9.3,
+    "cup": 149,
+    "piece": 119
+   },
+   "gPerMl": 0.62
+  },
+  {
+   "key": "brinjal",
+   "names": [
+    "brinjal",
+    "बैंगन",
+    "baingan",
+    "eggplant"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D031",
+    "description": "Brinjal - all varieties"
+   },
+   "per100g": {
+    "kcal": 31,
+    "protein": 1.48,
+    "fat": 0.32,
+    "satFat": 0.07115,
+    "carbs": 3.52,
+    "fibre": 3.98,
+    "sugar": 0.97,
+    "sodium": 3.6
+   },
+   "grams": {
+    "cup": 82
+   },
+   "gPerMl": 0.342
+  },
+  {
+   "key": "okra",
+   "names": [
+    "okra",
+    "भिंडी",
+    "bhindi",
+    "lady finger"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D056",
+    "description": "Ladies finger"
+   },
+   "per100g": {
+    "kcal": 33,
+    "protein": 2.08,
+    "fat": 0.22,
+    "satFat": 0.06937,
+    "carbs": 3.62,
+    "fibre": 4.08,
+    "sugar": 0.48,
+    "sodium": 7.4
+   },
+   "grams": {
+    "cup": 100
+   },
+   "gPerMl": 0.417
+  },
+  {
+   "key": "bottle_gourd",
+   "names": [
+    "bottle gourd",
+    "लौकी",
+    "lauki",
+    "ghiya",
+    "dudhi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D007",
+    "description": "Bottle gourd, elongate, pale green"
+   },
+   "per100g": {
+    "kcal": 14,
+    "protein": 0.53,
+    "fat": 0.13,
+    "satFat": 0.04144,
+    "carbs": 1.68,
+    "fibre": 2.12,
+    "sugar": 0.36,
+    "sodium": 1.5
+   },
+   "grams": {
+    "cup": 116,
+    "piece": 700
+   },
+   "gPerMl": 0.5
+  },
+  {
+   "key": "cucumber",
+   "names": [
+    "cucumber",
+    "खीरा",
+    "kheera"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D043",
+    "description": "Cucumber, green, elongate"
+   },
+   "per100g": {
+    "kcal": 23,
+    "protein": 0.71,
+    "fat": 0.16,
+    "satFat": 0.06417,
+    "carbs": 3.48,
+    "fibre": 2.14,
+    "sugar": 0.27,
+    "sodium": 6.3
+   },
+   "grams": {
+    "cup": 104
+   },
+   "gPerMl": 0.433
+  },
+  {
+   "key": "green_beans",
+   "names": [
+    "beans",
+    "फलियाँ",
+    "french beans",
+    "green beans"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D049",
+    "description": "French beans, country"
+   },
+   "per100g": {
+    "kcal": 32,
+    "protein": 2.49,
+    "fat": 0.26,
+    "satFat": 0.07107,
+    "carbs": 2.68,
+    "fibre": 4.38,
+    "sugar": 1.06,
+    "sodium": 8.8
+   },
+   "grams": {
+    "cup": 100,
+    "piece": 5
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "mushroom",
+   "names": [
+    "mushroom",
+    "मशरूम"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "J001",
+    "description": "Button mushroom, fresh"
+   },
+   "per100g": {
+    "kcal": 33,
+    "protein": 3.68,
+    "fat": 0.42,
+    "satFat": 0.06289,
+    "carbs": 1.98,
+    "fibre": 3.11,
+    "sugar": 0.1,
+    "sodium": 7.7
+   },
+   "grams": {
+    "cup": 96,
+    "piece": 18
+   },
+   "gPerMl": 0.4
+  },
+  {
+   "key": "corn",
+   "names": [
+    "corn",
+    "भुट्टा",
+    "makka",
+    "sweet corn"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A008",
+    "description": "Maize, tender, sweet"
+   },
+   "per100g": {
+    "kcal": 102,
+    "protein": 4.16,
+    "fat": 1.35,
+    "satFat": 0.123,
+    "carbs": 16.42,
+    "fibre": 3.3,
+    "sugar": 4.67,
+    "sodium": 2.2
+   },
+   "grams": {
+    "cup": 145,
+    "piece": 102
+   },
+   "gPerMl": 0.604
+  },
+  {
+   "key": "pumpkin",
+   "names": [
+    "pumpkin",
+    "कद्दू",
+    "kaddu",
+    "sitaphal"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D066",
+    "description": "Pumpkin, orange, round"
+   },
+   "per100g": {
+    "kcal": 26,
+    "protein": 0.84,
+    "fat": 0.16,
+    "satFat": 0.04458,
+    "carbs": 4,
+    "fibre": 2.56,
+    "sugar": 2.97,
+    "sodium": 8.8
+   },
+   "grams": {
+    "cup": 116
+   },
+   "gPerMl": 0.483
+  },
+  {
+   "key": "radish",
+   "names": [
+    "radish",
+    "मूली",
+    "mooli"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F010",
+    "description": "Radish, elongate, white skin"
+   },
+   "per100g": {
+    "kcal": 36,
+    "protein": 0.77,
+    "fat": 0.15,
+    "satFat": 0.04388,
+    "carbs": 6.56,
+    "fibre": 2.65,
+    "sugar": 0.95,
+    "sodium": 28.2
+   },
+   "grams": {
+    "cup": 116,
+    "piece": 4.5
+   },
+   "gPerMl": 0.483
+  },
+  {
+   "key": "beetroot",
+   "names": [
+    "beetroot",
+    "चुकंदर",
+    "beet"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F001",
+    "description": "Beet root"
+   },
+   "per100g": {
+    "kcal": 41,
+    "protein": 1.95,
+    "fat": 0.14,
+    "satFat": 0.03117,
+    "carbs": 6.18,
+    "fibre": 3.31,
+    "sugar": 4.35,
+    "sodium": 69.4
+   },
+   "grams": {
+    "cup": 136
+   },
+   "gPerMl": 0.567
+  },
+  {
+   "key": "sweet_potato",
+   "names": [
+    "sweet potato",
+    "शकरकंद",
+    "shakarkandi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F013",
+    "description": "Sweet potato, brown skin"
+   },
+   "per100g": {
+    "kcal": 114,
+    "protein": 1.33,
+    "fat": 0.26,
+    "satFat": 0.0661,
+    "carbs": 24.25,
+    "fibre": 3.99,
+    "sugar": 3.63,
+    "sodium": 29.6
+   },
+   "grams": {
+    "cup": 133
+   },
+   "gPerMl": 0.554
+  },
+  {
+   "key": "methi_leaves",
+   "names": [
+    "methi",
+    "मेथी",
+    "fenugreek leaves"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "C020",
+    "description": "Fenugreek leaves"
+   },
+   "per100g": {
+    "kcal": 40,
+    "protein": 3.68,
+    "fat": 0.83,
+    "satFat": 0.199,
+    "carbs": 2.17,
+    "fibre": 4.9,
+    "sugar": 0.88,
+    "sodium": 47
+   },
+   "grams": {
+    "cup": 30,
+    "piece": 10
+   },
+   "gPerMl": 0.125
+  },
+  {
+   "key": "lemon",
+   "names": [
+    "lemon",
+    "नींबू",
+    "nimbu",
+    "lime",
+    "lemon juice"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E033",
+    "description": "Lemon, juice"
+   },
+   "per100g": {
+    "kcal": 8,
+    "protein": 0.41,
+    "fat": 0.75,
+    "satFat": 0.202,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 2.59,
+    "sodium": 1.2
+   },
+   "grams": {
+    "cup": 244,
+    "piece": 30
+   },
+   "gPerMl": 1.017
+  },
+  {
+   "key": "coconut",
+   "names": [
+    "coconut",
+    "नारियल",
+    "nariyal",
+    "fresh coconut",
+    "grated coconut"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H007",
+    "description": "Coconut, kernel, fresh"
+   },
+   "per100g": {
+    "kcal": 427,
+    "protein": 3.84,
+    "fat": 41.38,
+    "satFat": 28.048,
+    "carbs": 6.3,
+    "fibre": 10.42,
+    "sugar": 6.2,
+    "sodium": 8.1
+   },
+   "grams": {
+    "cup": 80,
+    "piece": 397
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "dry_coconut",
+   "names": [
+    "dry coconut",
+    "desiccated coconut",
+    "copra",
+    "सूखा नारियल"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H006",
+    "description": "Coconut, kernal, dry"
+   },
+   "per100g": {
+    "kcal": 652,
+    "protein": 7.27,
+    "fat": 63.26,
+    "satFat": 43.138,
+    "carbs": 8.01,
+    "fibre": 15.88,
+    "sugar": 6.93,
+    "sodium": 16.7
+   },
+   "grams": {},
+   "gPerMl": 0.35
+  },
+  {
+   "key": "coconut_milk",
+   "names": [
+    "coconut milk",
+    "नारियल का दूध"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170173",
+    "description": "Nuts, coconut milk, canned (liquid expressed from grated meat and water)"
+   },
+   "per100g": {
+    "kcal": 197,
+    "protein": 2.02,
+    "fat": 21.33,
+    "satFat": 18.915,
+    "carbs": 2.81,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 13
+   },
+   "grams": {
+    "tbsp": 15,
+    "cup": 226
+   },
+   "gPerMl": 0.942
+  },
+  {
+   "key": "tamarind",
+   "names": [
+    "tamarind",
+    "इमली",
+    "imli"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E064",
+    "description": "Tamarind, pulp"
+   },
+   "per100g": {
+    "kcal": 297,
+    "protein": 2.92,
+    "fat": 0.15,
+    "satFat": 0.02726,
+    "carbs": 67.35,
+    "fibre": 5.31,
+    "sugar": 52.88,
+    "sodium": 24.9
+   },
+   "grams": {
+    "cup": 120,
+    "piece": 2
+   },
+   "gPerMl": 0.5
+  },
+  {
+   "key": "banana",
+   "names": [
+    "banana",
+    "केला",
+    "kela"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E012",
+    "description": "Banana, ripe, robusta"
+   },
+   "per100g": {
+    "kcal": 108,
+    "protein": 1.23,
+    "fat": 0.33,
+    "satFat": 0.114,
+    "carbs": 23.63,
+    "fibre": 1.94,
+    "sugar": 13.65,
+    "sodium": 0.9
+   },
+   "grams": {
+    "cup": 225,
+    "piece": 118
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "mango",
+   "names": [
+    "mango",
+    "आम",
+    "aam"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E036",
+    "description": "Mango, ripe, banganapalli"
+   },
+   "per100g": {
+    "kcal": 44,
+    "protein": 0.54,
+    "fat": 0.55,
+    "satFat": 0.17,
+    "carbs": 8.18,
+    "fibre": 1.88,
+    "sugar": 7.77,
+    "sodium": 1.3
+   },
+   "grams": {
+    "cup": 165,
+    "piece": 336
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "apple",
+   "names": [
+    "apple",
+    "सेब",
+    "seb"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E001",
+    "description": "Apple, big"
+   },
+   "per100g": {
+    "kcal": 65,
+    "protein": 0.29,
+    "fat": 0.64,
+    "satFat": 0.154,
+    "carbs": 13.11,
+    "fibre": 2.59,
+    "sugar": 9.53,
+    "sodium": 1.4
+   },
+   "grams": {
+    "cup": 109,
+    "piece": 182
+   },
+   "gPerMl": 0.454
+  },
+  {
+   "key": "salt",
+   "names": [
+    "salt",
+    "नमक",
+    "namak",
+    "sendha namak",
+    "rock salt",
+    "black salt",
+    "kala namak"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "173468",
+    "description": "Salt, table"
+   },
+   "per100g": {
+    "kcal": 0,
+    "protein": 0,
+    "fat": 0,
+    "satFat": 0,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 38758
+   },
+   "grams": {
+    "tsp": 6,
+    "tbsp": 18,
+    "cup": 292
+   },
+   "gPerMl": 1.217
+  },
+  {
+   "key": "sugar",
+   "names": [
+    "sugar",
+    "चीनी",
+    "cheeni",
+    "shakkar",
+    "powdered sugar"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "169655",
+    "description": "Sugars, granulated"
+   },
+   "per100g": {
+    "kcal": 387,
+    "protein": 0,
+    "fat": 0,
+    "satFat": 0,
+    "carbs": 99.98,
+    "fibre": 0,
+    "sugar": 99.8,
+    "sodium": 1
+   },
+   "grams": {
+    "tsp": 4.2,
+    "cup": 200
+   },
+   "gPerMl": 0.833
+  },
+  {
+   "key": "jaggery",
+   "names": [
+    "jaggery",
+    "गुड़",
+    "gud",
+    "gur"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "I001",
+    "description": "Jaggery, cane"
+   },
+   "per100g": {
+    "kcal": 354,
+    "protein": 1.85,
+    "fat": 0.16,
+    "satFat": 0.06923,
+    "carbs": 84.87,
+    "fibre": 0,
+    "sugar": 84.32,
+    "sodium": 25.4
+   },
+   "grams": {
+    "tsp": 3,
+    "cup": 220
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "honey",
+   "names": [
+    "honey",
+    "शहद",
+    "shahad"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "169640",
+    "description": "Honey"
+   },
+   "per100g": {
+    "kcal": 304,
+    "protein": 0.3,
+    "fat": 0,
+    "satFat": 0,
+    "carbs": 82.4,
+    "fibre": 0.2,
+    "sugar": 82.12,
+    "sodium": 4
+   },
+   "grams": {
+    "tbsp": 21,
+    "cup": 339
+   },
+   "gPerMl": 1.413
+  },
+  {
+   "key": "turmeric",
+   "names": [
+    "turmeric",
+    "हल्दी",
+    "haldi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G033",
+    "description": "Turmeric powder"
+   },
+   "per100g": {
+    "kcal": 316,
+    "protein": 7.66,
+    "fat": 5.03,
+    "satFat": 1.634,
+    "carbs": 49.22,
+    "fibre": 21.38,
+    "sugar": 1.23,
+    "sodium": 24.4
+   },
+   "grams": {
+    "tsp": 3,
+    "tbsp": 9.4
+   },
+   "gPerMl": 0.627
+  },
+  {
+   "key": "red_chilli",
+   "names": [
+    "red chilli powder",
+    "लाल मिर्च",
+    "lal mirch",
+    "chilli powder",
+    "kashmiri mirch",
+    "red chilli",
+    "dry red chilli"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G022",
+    "description": "Chillies, red"
+   },
+   "per100g": {
+    "kcal": 287,
+    "protein": 12.69,
+    "fat": 6.4,
+    "satFat": 1.141,
+    "carbs": 29.46,
+    "fibre": 31.15,
+    "sugar": 4.7,
+    "sodium": 19.5
+   },
+   "grams": {
+    "tsp": 2.7,
+    "tbsp": 8
+   },
+   "gPerMl": 0.533
+  },
+  {
+   "key": "cumin",
+   "names": [
+    "cumin",
+    "जीरा",
+    "jeera",
+    "zeera",
+    "cumin seeds",
+    "jeera powder"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G025",
+    "description": "Cumin seeds"
+   },
+   "per100g": {
+    "kcal": 354,
+    "protein": 13.91,
+    "fat": 16.64,
+    "satFat": 0.619,
+    "carbs": 22.62,
+    "fibre": 30.35,
+    "sugar": 1.38,
+    "sodium": 125
+   },
+   "grams": {
+    "tsp": 2.1,
+    "tbsp": 6,
+    "piece": 2.1
+   },
+   "gPerMl": 0.4
+  },
+  {
+   "key": "coriander_powder",
+   "names": [
+    "coriander powder",
+    "धनिया पाउडर",
+    "dhania powder",
+    "coriander seeds"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G024",
+    "description": "Coriander seeds"
+   },
+   "per100g": {
+    "kcal": 336,
+    "protein": 10.66,
+    "fat": 17.47,
+    "satFat": 0.952,
+    "carbs": 12.98,
+    "fibre": 44.81,
+    "sugar": 2.38,
+    "sodium": 34.4
+   },
+   "grams": {
+    "tsp": 1.8,
+    "tbsp": 5
+   },
+   "gPerMl": 0.333
+  },
+  {
+   "key": "garam_masala",
+   "names": [
+    "garam masala",
+    "गरम मसाला",
+    "masala",
+    "sabzi masala",
+    "chhole masala",
+    "kitchen king"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170924",
+    "description": "Spices, curry powder",
+    "approx": "neither IFCT nor USDA lists garam masala; curry powder is the closest spice blend"
+   },
+   "per100g": {
+    "kcal": 325,
+    "protein": 14.29,
+    "fat": 14.01,
+    "satFat": 1.648,
+    "carbs": 55.83,
+    "fibre": 53.2,
+    "sugar": 2.76,
+    "sodium": 52
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 6.3
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "maggi_masala",
+   "names": [
+    "maggi masala",
+    "मैगी मसाला",
+    "tastemaker"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170924",
+    "description": "Spices, curry powder",
+    "approx": "taken as a spice blend; the sachet's salt is in the noodles entry"
+   },
+   "per100g": {
+    "kcal": 325,
+    "protein": 14.29,
+    "fat": 14.01,
+    "satFat": 1.648,
+    "carbs": 55.83,
+    "fibre": 53.2,
+    "sugar": 2.76,
+    "sodium": 52
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 6.3,
+    "piece": 5
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "mustard_seeds",
+   "names": [
+    "mustard seeds",
+    "राई",
+    "rai",
+    "sarson"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H013",
+    "description": "Mustard seeds"
+   },
+   "per100g": {
+    "kcal": 530,
+    "protein": 19.51,
+    "fat": 40.19,
+    "satFat": 2.112,
+    "carbs": 16.8,
+    "fibre": 14.1,
+    "sugar": 5.07,
+    "sodium": 4
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 6.3
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "fenugreek_seeds",
+   "names": [
+    "fenugreek seeds",
+    "मेथी दाना",
+    "methi dana"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G026",
+    "description": "Fenugreek seeds"
+   },
+   "per100g": {
+    "kcal": 288,
+    "protein": 25.41,
+    "fat": 5.72,
+    "satFat": 0.77,
+    "carbs": 10.57,
+    "fibre": 47.55,
+    "sugar": 0.55,
+    "sodium": 40.2
+   },
+   "grams": {
+    "tsp": 3.7,
+    "tbsp": 11.1
+   },
+   "gPerMl": 0.74
+  },
+  {
+   "key": "black_pepper",
+   "names": [
+    "black pepper",
+    "काली मिर्च",
+    "kali mirch",
+    "pepper"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G031",
+    "description": "Pepper, black"
+   },
+   "per100g": {
+    "kcal": 276,
+    "protein": 10.12,
+    "fat": 2.74,
+    "satFat": 0.654,
+    "carbs": 36.22,
+    "fibre": 33.16,
+    "sugar": 0.32,
+    "sodium": 24.1
+   },
+   "grams": {
+    "tsp": 2.3,
+    "tbsp": 6.9,
+    "piece": 2.9
+   },
+   "gPerMl": 0.46
+  },
+  {
+   "key": "cardamom",
+   "names": [
+    "cardamom",
+    "इलायची",
+    "elaichi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G020",
+    "description": "Cardamom, green"
+   },
+   "per100g": {
+    "kcal": 294,
+    "protein": 8.1,
+    "fat": 2.6,
+    "satFat": 0.624,
+    "carbs": 47.76,
+    "fibre": 23.1,
+    "sugar": 4.28,
+    "sodium": 15.5
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 5.8
+   },
+   "gPerMl": 0.387
+  },
+  {
+   "key": "cinnamon",
+   "names": [
+    "cinnamon",
+    "दालचीनी",
+    "dalchini"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171320",
+    "description": "Spices, cinnamon, ground"
+   },
+   "per100g": {
+    "kcal": 247,
+    "protein": 3.99,
+    "fat": 1.24,
+    "satFat": 0.345,
+    "carbs": 80.59,
+    "fibre": 53.1,
+    "sugar": 2.17,
+    "sodium": 10
+   },
+   "grams": {
+    "tsp": 2.6,
+    "tbsp": 7.8
+   },
+   "gPerMl": 0.52
+  },
+  {
+   "key": "cloves",
+   "names": [
+    "cloves",
+    "लौंग",
+    "laung"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G023",
+    "description": "Cloves"
+   },
+   "per100g": {
+    "kcal": 240,
+    "protein": 5.86,
+    "fat": 8.41,
+    "satFat": 2.679,
+    "carbs": 18.73,
+    "fibre": 34.52,
+    "sugar": 2.1,
+    "sodium": 183
+   },
+   "grams": {
+    "tsp": 2.1,
+    "tbsp": 6.5
+   },
+   "gPerMl": 0.433
+  },
+  {
+   "key": "bay_leaf",
+   "names": [
+    "bay leaf",
+    "तेज पत्ता",
+    "tej patta"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170917",
+    "description": "Spices, bay leaf"
+   },
+   "per100g": {
+    "kcal": 313,
+    "protein": 7.61,
+    "fat": 8.36,
+    "satFat": 2.28,
+    "carbs": 74.97,
+    "fibre": 26.3,
+    "sugar": 0,
+    "sodium": 23
+   },
+   "grams": {
+    "tsp": 0.6,
+    "tbsp": 1.8
+   },
+   "gPerMl": 0.12
+  },
+  {
+   "key": "fennel",
+   "names": [
+    "fennel",
+    "सौंफ",
+    "saunf"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171323",
+    "description": "Spices, fennel seed"
+   },
+   "per100g": {
+    "kcal": 345,
+    "protein": 15.8,
+    "fat": 14.87,
+    "satFat": 0.48,
+    "carbs": 52.29,
+    "fibre": 39.8,
+    "sugar": 0,
+    "sodium": 88
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 5.8,
+    "piece": 2
+   },
+   "gPerMl": 0.387
+  },
+  {
+   "key": "ajwain",
+   "names": [
+    "ajwain",
+    "अजवाइन",
+    "carom seeds"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G029",
+    "description": "Omum"
+   },
+   "per100g": {
+    "kcal": 390,
+    "protein": 15.89,
+    "fat": 21.11,
+    "satFat": 1.112,
+    "carbs": 24.53,
+    "fibre": 20.58,
+    "sugar": 2.76,
+    "sodium": 28.6
+   },
+   "grams": {
+    "tsp": 2.1,
+    "tbsp": 6.6
+   },
+   "gPerMl": 0.44
+  },
+  {
+   "key": "kasuri_methi",
+   "names": [
+    "kasuri methi",
+    "कसूरी मेथी",
+    "dried fenugreek leaves"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "171324",
+    "description": "Spices, fenugreek seed",
+    "approx": "taken as fenugreek"
+   },
+   "per100g": {
+    "kcal": 323,
+    "protein": 23,
+    "fat": 6.41,
+    "satFat": 1.46,
+    "carbs": 58.35,
+    "fibre": 24.6,
+    "sugar": 0,
+    "sodium": 67
+   },
+   "grams": {
+    "tsp": 3.7,
+    "tbsp": 11.1
+   },
+   "gPerMl": 0.74
+  },
+  {
+   "key": "saffron",
+   "names": [
+    "saffron",
+    "केसर",
+    "kesar"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170934",
+    "description": "Spices, saffron"
+   },
+   "per100g": {
+    "kcal": 310,
+    "protein": 11.43,
+    "fat": 5.85,
+    "satFat": 1.586,
+    "carbs": 65.37,
+    "fibre": 3.9,
+    "sugar": 0,
+    "sodium": 148
+   },
+   "grams": {
+    "tsp": 0.7,
+    "tbsp": 2.1
+   },
+   "gPerMl": 0.14
+  },
+  {
+   "key": "hing",
+   "names": [
+    "hing",
+    "हींग",
+    "asafoetida"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G019",
+    "description": "Asafoetida"
+   },
+   "per100g": {
+    "kcal": 339,
+    "protein": 6.34,
+    "fat": 1.26,
+    "satFat": 0.242,
+    "carbs": 71.95,
+    "fibre": 5.13,
+    "sugar": 0.93,
+    "sodium": 16
+   },
+   "grams": {
+    "tsp": 3.1,
+    "tbsp": 9.7
+   },
+   "gPerMl": 0.647
+  },
+  {
+   "key": "amchur",
+   "names": [
+    "amchur",
+    "अमचूर",
+    "dry mango powder"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "170924",
+    "description": "Spices, curry powder",
+    "approx": "neither IFCT nor USDA lists amchur; counted as a spice blend"
+   },
+   "per100g": {
+    "kcal": 325,
+    "protein": 14.29,
+    "fat": 14.01,
+    "satFat": 1.648,
+    "carbs": 55.83,
+    "fibre": 53.2,
+    "sugar": 2.76,
+    "sodium": 52
+   },
+   "grams": {
+    "tsp": 2,
+    "tbsp": 6.3
+   },
+   "gPerMl": 0.42
+  },
+  {
+   "key": "egg",
+   "names": [
+    "egg",
+    "अंडा",
+    "anda",
+    "eggs"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "M001",
+    "description": "Egg, poultry, whole, raw"
+   },
+   "per100g": {
+    "kcal": 135,
+    "protein": 13.28,
+    "fat": 9.15,
+    "satFat": 2.958,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 123
+   },
+   "grams": {
+    "cup": 243,
+    "piece": 44
+   },
+   "gPerMl": 1.013
+  },
+  {
+   "key": "chicken",
+   "names": [
+    "chicken",
+    "चिकन",
+    "murgh"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "N001",
+    "description": "Chicken, poultry, leg, skinless",
+    "approx": "IFCT lists chicken by cut; curry-cut is taken as leg meat"
+   },
+   "per100g": {
+    "kcal": 191,
+    "protein": 19.44,
+    "fat": 12.64,
+    "satFat": 1.157,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 65.1
+   },
+   "grams": {
+    "piece": 40
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "mutton",
+   "names": [
+    "mutton",
+    "मटन",
+    "goat meat",
+    "gosht",
+    "lamb"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "O001",
+    "description": "Goat, shoulder, meat"
+   },
+   "per100g": {
+    "kcal": 188,
+    "protein": 20.33,
+    "fat": 11.94,
+    "satFat": 5.444,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 47.3
+   },
+   "grams": {
+    "piece": 40
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "fish",
+   "names": [
+    "fish",
+    "मछली",
+    "machli",
+    "rohu",
+    "katla"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "S006",
+    "description": "Rohu",
+    "approx": "taken as rohu, the most common river fish"
+   },
+   "per100g": {
+    "kcal": 101,
+    "protein": 19.71,
+    "fat": 2.39,
+    "satFat": 2.047,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 35.6
+   },
+   "grams": {
+    "piece": 80
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "prawns",
+   "names": [
+    "prawns",
+    "झींगा",
+    "jhinga",
+    "shrimp"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "S009",
+    "description": "Prawns, small"
+   },
+   "per100g": {
+    "kcal": 60,
+    "protein": 13.07,
+    "fat": 0.78,
+    "satFat": 0.197,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 77.7
+   },
+   "grams": {
+    "piece": 12
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "cashew",
+   "names": [
+    "cashew",
+    "काजू",
+    "kaju"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H005",
+    "description": "Cashew nut"
+   },
+   "per100g": {
+    "kcal": 587,
+    "protein": 18.78,
+    "fat": 45.2,
+    "satFat": 7.816,
+    "carbs": 25.46,
+    "fibre": 3.86,
+    "sugar": 3.11,
+    "sodium": 9
+   },
+   "grams": {
+    "piece": 1.5
+   },
+   "gPerMl": 0.55
+  },
+  {
+   "key": "almond",
+   "names": [
+    "almonds",
+    "बादाम",
+    "badam",
+    "almond"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H001",
+    "description": "Almond"
+   },
+   "per100g": {
+    "kcal": 629,
+    "protein": 18.41,
+    "fat": 58.49,
+    "satFat": 4.358,
+    "carbs": 3.04,
+    "fibre": 13.06,
+    "sugar": 2.23,
+    "sodium": 1.5
+   },
+   "grams": {
+    "cup": 143,
+    "piece": 1.2
+   },
+   "gPerMl": 0.596
+  },
+  {
+   "key": "raisins",
+   "names": [
+    "raisins",
+    "किशमिश",
+    "kishmish"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E058",
+    "description": "Raisins, dried, golden"
+   },
+   "per100g": {
+    "kcal": 303,
+    "protein": 2.76,
+    "fat": 0.35,
+    "satFat": 0.121,
+    "carbs": 68.79,
+    "fibre": 4.56,
+    "sugar": 57.12,
+    "sodium": 10.2
+   },
+   "grams": {
+    "cup": 165,
+    "piece": 0.5
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "pistachio",
+   "names": [
+    "pistachio",
+    "पिस्ता",
+    "pista"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H018",
+    "description": "Pistachio nuts"
+   },
+   "per100g": {
+    "kcal": 555,
+    "protein": 23.35,
+    "fat": 42.49,
+    "satFat": 4.043,
+    "carbs": 15.82,
+    "fibre": 10.64,
+    "sugar": 7.9,
+    "sodium": 6.9
+   },
+   "grams": {
+    "cup": 123
+   },
+   "gPerMl": 0.513
+  },
+  {
+   "key": "ketchup",
+   "names": [
+    "ketchup",
+    "tomato sauce",
+    "सॉस"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "168556",
+    "description": "Catsup"
+   },
+   "per100g": {
+    "kcal": 101,
+    "protein": 1.04,
+    "fat": 0.1,
+    "satFat": 0.014,
+    "carbs": 27.4,
+    "fibre": 0.3,
+    "sugar": 21.27,
+    "sodium": 907
+   },
+   "grams": {
+    "tbsp": 17,
+    "cup": 240
+   },
+   "gPerMl": 1
+  },
+  {
+   "key": "soy_sauce",
+   "names": [
+    "soy sauce",
+    "सोया सॉस"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "174278",
+    "description": "Soy sauce made from soy (tamari)"
+   },
+   "per100g": {
+    "kcal": 60,
+    "protein": 10.51,
+    "fat": 0.1,
+    "satFat": 0.011,
+    "carbs": 5.57,
+    "fibre": 0.8,
+    "sugar": 1.7,
+    "sodium": 5586
+   },
+   "grams": {
+    "tsp": 6,
+    "tbsp": 18
+   },
+   "gPerMl": 1.2
+  },
+  {
+   "key": "vinegar",
+   "names": [
+    "vinegar",
+    "सिरका",
+    "sirka"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "172237",
+    "description": "Vinegar, distilled"
+   },
+   "per100g": {
+    "kcal": 18,
+    "protein": 0,
+    "fat": 0,
+    "satFat": 0,
+    "carbs": 0.04,
+    "fibre": 0,
+    "sugar": 0.04,
+    "sodium": 2
+   },
+   "grams": {
+    "tsp": 5,
+    "tbsp": 14.9,
+    "cup": 238
+   },
+   "gPerMl": 0.992
+  },
+  {
+   "key": "tea",
+   "names": [
+    "tea",
+    "चाय पत्ती",
+    "chai patti",
+    "tea leaves"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "173227",
+    "description": "Beverages, tea, black, brewed, prepared with tap water",
+    "approx": "counted as brewed tea"
+   },
+   "per100g": {
+    "kcal": 1,
+    "protein": 0,
+    "fat": 0,
+    "satFat": 0.002,
+    "carbs": 0.3,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 3
+   },
+   "grams": {
+    "cup": 237
+   },
+   "gPerMl": 0.988
+  },
+  {
+   "key": "water",
+   "names": [
+    "water",
+    "पानी",
+    "paani",
+    "pani"
+   ],
+   "source": {
+    "db": "USDA SR Legacy",
+    "id": "173647",
+    "description": "Beverages, water, tap, drinking"
+   },
+   "per100g": {
+    "kcal": 0,
+    "protein": 0,
+    "fat": 0,
+    "satFat": 0,
+    "carbs": 0,
+    "fibre": 0,
+    "sugar": 0,
+    "sodium": 4
+   },
+   "grams": {},
+   "gPerMl": 1
+  },
+  {
+   "key": "curry_leaves",
+   "names": [
+    "curry leaves",
+    "करी पत्ता",
+    "कढ़ी पत्ता",
+    "kadi patta",
+    "curry patta",
+    "meetha neem"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G010",
+    "description": "Curry leaves"
+   },
+   "per100g": {
+    "kcal": 90,
+    "protein": 7.41,
+    "fat": 1.06,
+    "satFat": 0.267,
+    "carbs": 4.51,
+    "fibre": 16.83,
+    "sugar": 0.6,
+    "sodium": 18.7
+   },
+   "grams": {
+    "piece": 0.1
+   },
+   "gPerMl": 0.1
+  },
+  {
+   "key": "khoa",
+   "names": [
+    "khoa",
+    "khoya",
+    "mawa",
+    "खोया",
+    "मावा"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "L004",
+    "description": "Khoa"
+   },
+   "per100g": {
+    "kcal": 316,
+    "protein": 16.34,
+    "fat": 20.62,
+    "satFat": 12.936,
+    "carbs": 16.53,
+    "fibre": 0,
+    "sugar": 16.14,
+    "sodium": 48.1
+   },
+   "grams": {},
+   "gPerMl": 0.6
+  },
+  {
+   "key": "ragi",
+   "names": [
+    "ragi",
+    "रागी",
+    "nachni",
+    "finger millet"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A010",
+    "description": "Ragi"
+   },
+   "per100g": {
+    "kcal": 339,
+    "protein": 7.16,
+    "fat": 1.92,
+    "satFat": 0.317,
+    "carbs": 66.82,
+    "fibre": 11.18,
+    "sugar": 0.34,
+    "sodium": 4.8
+   },
+   "grams": {},
+   "gPerMl": 0.5
+  },
+  {
+   "key": "bajra",
+   "names": [
+    "bajra",
+    "बाजरा",
+    "pearl millet"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A003",
+    "description": "Bajra"
+   },
+   "per100g": {
+    "kcal": 366,
+    "protein": 10.96,
+    "fat": 5.43,
+    "satFat": 0.875,
+    "carbs": 61.78,
+    "fibre": 11.49,
+    "sugar": 0.81,
+    "sodium": 4.1
+   },
+   "grams": {},
+   "gPerMl": 0.5
+  },
+  {
+   "key": "jowar",
+   "names": [
+    "jowar",
+    "ज्वार",
+    "sorghum"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "A005",
+    "description": "Jowar"
+   },
+   "per100g": {
+    "kcal": 350,
+    "protein": 9.97,
+    "fat": 1.73,
+    "satFat": 0.163,
+    "carbs": 67.68,
+    "fibre": 10.22,
+    "sugar": 1.27,
+    "sodium": 5.4
+   },
+   "grams": {},
+   "gPerMl": 0.5
+  },
+  {
+   "key": "bitter_gourd",
+   "names": [
+    "karela",
+    "करेला",
+    "bitter gourd"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D005",
+    "description": "Bitter gourd, jagged, teeth ridges, short"
+   },
+   "per100g": {
+    "kcal": 25,
+    "protein": 1.34,
+    "fat": 0.24,
+    "satFat": 0.139,
+    "carbs": 2.53,
+    "fibre": 3.49,
+    "sugar": 0.06,
+    "sodium": 12.6
+   },
+   "grams": {
+    "piece": 100
+   },
+   "gPerMl": 0.4
+  },
+  {
+   "key": "drumstick",
+   "names": [
+    "drumstick",
+    "सहजन",
+    "sahjan",
+    "moringa"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D046",
+    "description": "Drumstick"
+   },
+   "per100g": {
+    "kcal": 40,
+    "protein": 2.62,
+    "fat": 0.12,
+    "satFat": 0.02905,
+    "carbs": 3.76,
+    "fibre": 6.83,
+    "sugar": 1.47,
+    "sodium": 22.4
+   },
+   "grams": {
+    "piece": 40
+   },
+   "gPerMl": null
+  },
+  {
+   "key": "parwal",
+   "names": [
+    "parwal",
+    "परवल",
+    "pointed gourd"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D060",
+    "description": "Parwar"
+   },
+   "per100g": {
+    "kcal": 28,
+    "protein": 1.4,
+    "fat": 0.3,
+    "satFat": 0.09593,
+    "carbs": 3.54,
+    "fibre": 2.61,
+    "sugar": 0.37,
+    "sodium": 2.3
+   },
+   "grams": {
+    "piece": 30
+   },
+   "gPerMl": 0.45
+  },
+  {
+   "key": "tinda",
+   "names": [
+    "tinda",
+    "टिंडा"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D073",
+    "description": "Tinda, tender"
+   },
+   "per100g": {
+    "kcal": 17,
+    "protein": 1.02,
+    "fat": 0.17,
+    "satFat": 0.04897,
+    "carbs": 1.9,
+    "fibre": 2,
+    "sugar": 0.44,
+    "sodium": 20.6
+   },
+   "grams": {
+    "piece": 60
+   },
+   "gPerMl": 0.45
+  },
+  {
+   "key": "arbi",
+   "names": [
+    "arbi",
+    "अरबी",
+    "colocasia",
+    "taro"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F004",
+    "description": "Colocasia"
+   },
+   "per100g": {
+    "kcal": 94,
+    "protein": 3.31,
+    "fat": 0.17,
+    "satFat": 0.04184,
+    "carbs": 17.85,
+    "fibre": 3.22,
+    "sugar": 0.9,
+    "sodium": 4.5
+   },
+   "grams": {
+    "piece": 40
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "jimikand",
+   "names": [
+    "jimikand",
+    "जिमीकंद",
+    "suran",
+    "elephant yam"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "F017",
+    "description": "Yam, elephant"
+   },
+   "per100g": {
+    "kcal": 91,
+    "protein": 2.56,
+    "fat": 0.14,
+    "satFat": 0.03572,
+    "carbs": 17.46,
+    "fibre": 4.17,
+    "sugar": 1.58,
+    "sodium": 14.3
+   },
+   "grams": {},
+   "gPerMl": 0.6
+  },
+  {
+   "key": "raw_banana",
+   "names": [
+    "raw banana",
+    "कच्चा केला",
+    "kachcha kela",
+    "plantain"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D063",
+    "description": "Plantain, green"
+   },
+   "per100g": {
+    "kcal": 85,
+    "protein": 1.18,
+    "fat": 0.23,
+    "satFat": 0.05713,
+    "carbs": 17.58,
+    "fibre": 3.6,
+    "sugar": 0.86,
+    "sodium": 18.6
+   },
+   "grams": {
+    "piece": 150
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "mustard_greens",
+   "names": [
+    "sarson ka saag",
+    "सरसों का साग",
+    "mustard greens",
+    "sarson saag"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "C026",
+    "description": "Mustard leaves"
+   },
+   "per100g": {
+    "kcal": 36,
+    "protein": 3.52,
+    "fat": 0.51,
+    "satFat": 0.142,
+    "carbs": 2.41,
+    "fibre": 3.92,
+    "sugar": 0.04,
+    "sodium": 19.1
+   },
+   "grams": {},
+   "gPerMl": 0.12
+  },
+  {
+   "key": "sesame",
+   "names": [
+    "til",
+    "तिल",
+    "sesame",
+    "sesame seeds"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "H011",
+    "description": "Gingelly seeds, white"
+   },
+   "per100g": {
+    "kcal": 545,
+    "protein": 21.7,
+    "fat": 43.05,
+    "satFat": 6.43,
+    "carbs": 10.83,
+    "fibre": 16.99,
+    "sugar": 0.67,
+    "sodium": 15.4
+   },
+   "grams": {},
+   "gPerMl": 0.6
+  },
+  {
+   "key": "poppy_seeds",
+   "names": [
+    "khus khus",
+    "खसखस",
+    "poppy seeds",
+    "khas khas"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G032",
+    "description": "Poppy seeds"
+   },
+   "per100g": {
+    "kcal": 452,
+    "protein": 20.31,
+    "fat": 30.38,
+    "satFat": 2.074,
+    "carbs": 12.37,
+    "fibre": 26.68,
+    "sugar": 1.85,
+    "sodium": 25.4
+   },
+   "grams": {},
+   "gPerMl": 0.55
+  },
+  {
+   "key": "dates",
+   "names": [
+    "dates",
+    "खजूर",
+    "khajoor",
+    "khajur"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "E018",
+    "description": "Dates, dry, dark brown"
+   },
+   "per100g": {
+    "kcal": 325,
+    "protein": 2.38,
+    "fat": 0.35,
+    "satFat": 0.114,
+    "carbs": 72.67,
+    "fibre": 9.1,
+    "sugar": 68.84,
+    "sodium": 3.1
+   },
+   "grams": {
+    "piece": 8
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "black_cardamom",
+   "names": [
+    "black cardamom",
+    "बड़ी इलायची",
+    "badi elaichi"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G021",
+    "description": "Cardamom, black"
+   },
+   "per100g": {
+    "kcal": 310,
+    "protein": 6.69,
+    "fat": 2.8,
+    "satFat": 0.493,
+    "carbs": 52.53,
+    "fibre": 23.46,
+    "sugar": 2.3,
+    "sodium": 16.3
+   },
+   "grams": {
+    "piece": 1.5
+   },
+   "gPerMl": 0.4
+  },
+  {
+   "key": "nutmeg",
+   "names": [
+    "nutmeg",
+    "जायफल",
+    "jaiphal"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G028",
+    "description": "Nutmeg"
+   },
+   "per100g": {
+    "kcal": 484,
+    "protein": 6.3,
+    "fat": 36.52,
+    "satFat": 3.359,
+    "carbs": 27.64,
+    "fibre": 11.99,
+    "sugar": 1.08,
+    "sodium": 14.3
+   },
+   "grams": {},
+   "gPerMl": 0.45
+  },
+  {
+   "key": "raw_mango",
+   "names": [
+    "raw mango",
+    "कच्ची कैरी",
+    "कैरी",
+    "kairi",
+    "keri",
+    "कच्चा आम",
+    "kachcha aam",
+    "green mango"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "D057",
+    "description": "Mango, green, raw"
+   },
+   "per100g": {
+    "kcal": 52,
+    "protein": 0.69,
+    "fat": 0.08,
+    "satFat": 0.02728,
+    "carbs": 10.59,
+    "fibre": 3.01,
+    "sugar": 2.42,
+    "sodium": 33.2
+   },
+   "grams": {
+    "piece": 200
+   },
+   "gPerMl": 0.6
+  },
+  {
+   "key": "mace",
+   "names": [
+    "mace",
+    "जावित्री",
+    "javitri"
+   ],
+   "source": {
+    "db": "IFCT 2017",
+    "id": "G027",
+    "description": "Mace"
+   },
+   "per100g": {
+    "kcal": 388,
+    "protein": 6.24,
+    "fat": 24.41,
+    "satFat": 9.304,
+    "carbs": 26.51,
+    "fibre": 20.31,
+    "sugar": 0.85,
+    "sodium": 27.2
+   },
+   "grams": {},
+   "gPerMl": 0.35
+  }
+ ]
+}

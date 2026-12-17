@@ -6,6 +6,7 @@
 import type { RecipeLedger } from "@svaad/contracts";
 import { existsSync } from "node:fs";
 import type { MediaStore } from "../store/media";
+import { nutritionFor } from "../health/service";
 import { renderBookHtml, type BookLanguage } from "./template";
 
 const LOCAL_CHROME = [
@@ -57,7 +58,9 @@ export async function renderBookPdf(html: string): Promise<Uint8Array> {
 }
 
 export async function buildBook(media: MediaStore, l: RecipeLedger, language: BookLanguage) {
-  const html = renderBookHtml(l, { language, photos: await photoDataUrls(media, l) });
+  // Nutrition is a bonus page: if it cannot be worked out, the book is made without it.
+  const nutrition = await nutritionFor(media, l.id, l).catch(() => null);
+  const html = renderBookHtml(l, { language, photos: await photoDataUrls(media, l), nutrition });
   const pdf = await renderBookPdf(html);
   return { html, pdf };
 }

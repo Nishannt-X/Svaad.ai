@@ -27,6 +27,7 @@ import { cors } from "hono/cors";
 import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
+import { nutritionFor } from "../health/service";
 import { config } from "../config";
 import { pickStt, ttsChain } from "../voice";
 import type { ListingRecord, RecipeRecord } from "../store/types";
@@ -307,6 +308,15 @@ export function restApi() {
     const access = await recipeAccess(store, r, user?.userId ?? null);
     if (!access) throw notFound("recipe not found");
     return c.json(await toRecipe(r, access));
+  });
+  api.get("/recipes/:id/nutrition", async (c) => {
+    const user = c.get("user");
+    const { store, media } = getApp();
+    const r = await store.getRecipe(c.req.param("id"));
+    if (!r) throw notFound("recipe not found");
+    const access = await recipeAccess(store, r, user?.userId ?? null);
+    if (!access) throw notFound("recipe not found");
+    return c.json(await nutritionFor(media, r.recipeId, r.ledger));
   });
   api.patch("/recipes/:id", async (c) => {
     const u = requireUser(c);
