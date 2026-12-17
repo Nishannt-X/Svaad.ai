@@ -155,7 +155,6 @@ function Auth() {
             <div className="seg au-tabs" role="tablist" aria-label={t("Sign in or sign up", "लॉग इन या साइन अप")}>
               <button
                 role="tab"
-                aria-pressed={mode === "signin"}
                 aria-selected={mode === "signin"}
                 onClick={() => {
                   setMode("signin");
@@ -167,7 +166,6 @@ function Auth() {
               </button>
               <button
                 role="tab"
-                aria-pressed={mode === "signup"}
                 aria-selected={mode === "signup"}
                 onClick={() => {
                   setMode("signup");
