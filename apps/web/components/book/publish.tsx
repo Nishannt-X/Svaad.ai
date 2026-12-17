@@ -4,7 +4,7 @@
  * or list it on the Svaad market at a whole-rupee price.
  */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, Check, Copy, Lock, Store, Users } from "lucide-react";
 import type { Visibility } from "@svaad/contracts";
 import { client } from "@/lib/api";
@@ -43,8 +43,6 @@ function PublishForm({ book }: { book: Book }) {
   const [hi, setHi] = useState(desc?.hi || "");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Book | null>(null);
-  const [link, setLink] = useState("");
-  useEffect(() => setLink(window.location.origin + "/book/" + book.id), [book.id]);
 
   const l = book.ledger;
   const pending =
@@ -70,6 +68,7 @@ function PublishForm({ book }: { book: Book }) {
   }
 
   async function copy() {
+    const link = window.location.origin + "/book/" + book.id;
     try {
       await navigator.clipboard.writeText(link);
       toast(t("Link copied", "लिंक कॉपी हो गया"), "ok");
