@@ -46,6 +46,32 @@ export async function startMic(
 type Tts = ServerMessageOf<"tts.audio">;
 type PlaybackState = "started" | "ended" | "stopped";
 
+/** Rate of Svaad's voice (Gnani PCM). Playing at it avoids per-chunk resampling. */
+const VOICE_RATE = 24000;
+/** Seconds of audio buffered before playback starts, and again after it runs dry. */
+export const PLAYBACK_LEAD = 0.15;
+
+/**
+ * Start time for the next chunk. Chunks are 20–85 ms long, so a short stall on
+ * the main thread (mic and camera start-up, React renders) would let playback
+ * run dry and crack between chunks. Contiguous chunks play back to back; after
+ * a stall, playback waits for a fresh lead instead of starting each late chunk
+ * immediately. Times snap to whole output frames so chunks never overlap or
+ * leave sub-sample gaps.
+ */
+export function nextStart(tail: number, now: number, rate: number, lead = PLAYBACK_LEAD) {
+  const t = tail > now + 0.005 ? tail : now + lead;
+  return Math.round(t * rate) / rate;
+}
+
+function playbackContext() {
+  try {
+    return new AudioContext({ sampleRate: VOICE_RATE, latencyHint: "playback" });
+  } catch {
+    return new AudioContext();
+  }
+}
+
 /**
  * Plays tts.audio chunks in seq order per utterance. stop() flushes
  * everything (tts.stop or a tap to interrupt) and reports "stopped".
@@ -64,7 +90,7 @@ export class Speaker {
 
   /** Call from a user gesture so mobile browsers allow audio. */
   unlock() {
-    this.ctx ||= new AudioContext();
+    this.ctx ||= playbackContext();
     void this.ctx.resume();
   }
 
@@ -108,7 +134,7 @@ export class Speaker {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.connect(ctx.destination);
-      this.tail = Math.max(this.tail, ctx.currentTime + 0.02);
+      this.tail = nextStart(this.tail, ctx.currentTime, ctx.sampleRate);
       src.start(this.tail);
       this.tail += buf.duration;
       this.live.add(src);
@@ -131,7 +157,7 @@ export class Speaker {
     if (msg.encoding === "pcm_s16le") {
       const n = Math.floor(bytes.length / 2);
       const view = new DataView(bytes.buffer);
-      const buf = this.ctx!.createBuffer(1, n, msg.sampleRate || 24000);
+      const buf = this.ctx!.createBuffer(1, n, msg.sampleRate || VOICE_RATE);
       const ch = buf.getChannelData(0);
       for (let i = 0; i < n; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
       return buf;

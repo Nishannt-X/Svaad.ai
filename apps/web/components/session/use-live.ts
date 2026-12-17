@@ -61,6 +61,7 @@ export function useLive(o: LiveOptions) {
   const mutedRef = useRef(false);
   const agentRef = useRef<AgentStateValue>("idle");
   const changeSeq = useRef(0);
+  const unmounted = useRef(false);
   const opts = useRef(o);
   useEffect(() => {
     opts.current = o;
@@ -206,6 +207,24 @@ export function useLive(o: LiveOptions) {
       if (cur.base) startTextFallback();
       return;
     }
+    // Open the mic before connecting: getUserMedia reconfigures the audio
+    // device (echo cancellation, Bluetooth headset profile), which cracks any
+    // voice already playing. Connecting afterwards keeps the greeting clean.
+    let micFailed = false;
+    try {
+      stopMic.current = await startMic(
+        (pcm) => {
+          if (!mutedRef.current) link.current?.audio(pcm);
+        },
+        (rms) => setLevel(mutedRef.current ? 0 : Math.min(1, rms * 6)),
+      );
+    } catch {
+      micFailed = true;
+    }
+    if (unmounted.current) {
+      stopMic.current?.();
+      return;
+    }
     link.current = connect(
       { mode: "capture", lang: cur.lang, recipeId: cur.id === "new" ? undefined : cur.id },
       handle,
@@ -216,14 +235,7 @@ export function useLive(o: LiveOptions) {
         }
       },
     );
-    try {
-      stopMic.current = await startMic(
-        (pcm) => {
-          if (!mutedRef.current) link.current?.audio(pcm);
-        },
-        (rms) => setLevel(mutedRef.current ? 0 : Math.min(1, rms * 6)),
-      );
-    } catch {
+    if (micFailed) {
       setError("The microphone is not available. Svaad will listen with this device's speech engine instead.");
       startTextFallback();
     }
@@ -261,6 +273,7 @@ export function useLive(o: LiveOptions) {
 
   useEffect(
     () => () => {
+      unmounted.current = true;
       link.current?.close();
       speaker.current?.close();
       stopMic.current?.();
