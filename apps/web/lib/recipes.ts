@@ -1,3 +1,4 @@
+import { regional } from "./regional";
 export type Lang = "en" | "hi";
 export type Pair = [string, string];
 export type Source = "said" | "seen" | "estimated" | "missing";
@@ -148,6 +149,7 @@ export const seeds: Recipe[] = [
     visibility: "public",
     photos: [],
   },
+  ...regional,
 ];
 export const translated = (pair: Pair, lang: Lang) =>
   pair[lang === "hi" ? 1 : 0];

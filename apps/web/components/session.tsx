@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Camera, Mic, Square, VolumeX } from "lucide-react";
-import { api, fromLedger, wsUrl } from "@/lib/api";
+import { api, fromLedger, read, write, wsUrl } from "@/lib/api";
 import { openSession, type LinkSession } from "@/lib/api/session";
 import { dictate } from "@/lib/dictate";
 import { microphone, Playback, speak } from "@/lib/media";
@@ -326,6 +326,10 @@ export function Session({ id, guide }: { id?: string; guide?: Recipe }) {
       ws.current?.send({ type: "guide.control", action: "goto", stepIndex: n });
     else if (guide) speak(p(guide.steps[n]), lang);
   }
+  function completeGuide(){
+    if(!guide)return;
+    const key="cooked."+guide.id;write(key,read<number>(key,0)+1);router.push("/book/"+guide.id);
+  }
   function answer(){
     const cue=guide?.ledger?.steps[step]?.sensoryCues[0];
     const response=cue?p([cue.en,cue.hi]):t("Look closely at this step: ","इस चरण पर ध्यान दें: ")+p(guide!.steps[step]);
@@ -364,7 +368,7 @@ export function Session({ id, guide }: { id?: string; guide?: Recipe }) {
     {!guide&&(!r?.ingredients.length?<p className="ledger-placeholder">{t("As you cook, ingredients and measures appear here in your own words.","पकाते समय सामग्री और माप आपके शब्दों में यहाँ दिखेंगे।")}</p>:<Ingredients r={r}/>)}
     {!guide&&r?.steps.map((entry,i)=><p className="ledger-step" key={i}><b>{String(i+1).padStart(2,"0")}</b> {p(entry)}</p>)}
     {photos.length>0&&<div className="filmstrip">{photos.map((src,i)=><Image key={i} src={src} width={85} height={60} unoptimized alt={t("Captured frame ","फ़ोटो ")+(i+1)}/>)}</div>}
-    {guide&&<><div className="actions"><Button disabled={!step} variant="secondary" onClick={()=>move(step-1)}>{t("Back","पीछे")}</Button><Button onClick={()=>step+1<guide.steps.length?move(step+1):router.push("/book/"+guide.id)}>{step+1<guide.steps.length?t("Next step","अगला चरण"):t("Finish cooking","खाना तैयार")}</Button></div><Button variant="quiet" onClick={()=>speak(p(guide.steps[step]),lang)}>{t("Repeat aloud","दोबारा सुनें")}</Button>
+    {guide&&<><div className="actions"><Button disabled={!step} variant="secondary" onClick={()=>move(step-1)}>{t("Back","पीछे")}</Button><Button onClick={()=>step+1<guide.steps.length?move(step+1):completeGuide()}>{step+1<guide.steps.length?t("Next step","अगला चरण"):t("Finish cooking","खाना तैयार")}</Button></div><Button variant="quiet" onClick={()=>speak(p(guide.steps[step]),lang)}>{t("Repeat aloud","दोबारा सुनें")}</Button>
     <div className="timer-tray"><small>{t("Kitchen timers","रसोई टाइमर")}</small>{[1,3,5].map(m=><button key={m} onClick={()=>{setNow(Date.now());setClocks([...clocks,{id:crypto.randomUUID(),label:t("Step ","चरण ")+(step+1),until:Date.now()+m*60000}])}}>+ {m} min</button>)}{clocks.map(c=><button key={c.id} onClick={()=>setClocks(clocks.filter(x=>x.id!==c.id))}>{c.label} · {Math.max(0,Math.ceil((c.until-now)/1000))}s ×</button>)}</div></>}
     {timer>0&&<p>{timer}s</p>}
     {!running?<><p>{wsUrl?t("Start to share microphone audio with Svaad.","शुरू करने पर आपकी आवाज़ स्वाद से साझा होगी।"):t("Replay a sample conversation. Your microphone stays off.","नमूना बातचीत चलाएँ। आपका माइक बंद रहेगा।")}</p><Button onClick={start}><Mic/>{wsUrl?t("Start microphone","माइक शुरू करें"):t("Start demo","डेमो शुरू करें")}</Button></>:<div className="studio-controls"><Button variant="secondary" onClick={ask}><Mic/>{guide?t("Ask by voice","बोलकर पूछें"):t("Speak","बोलें")}</Button><Button variant="secondary" onClick={()=>{audio.current?.stop();window.speechSynthesis?.cancel();ws.current?.send({type:"client.interrupt"});setState("listening")}}><VolumeX/>{t("Interrupt","रोकें")}</Button><Button variant="secondary" onClick={camera?()=>{snap();if(guide&&!wsUrl)answer()}:enableCamera}><Camera/>{camera?t("Take photo","फ़ोटो लें"):t("Enable camera","कैमरा खोलें")}</Button>{guide&&!wsUrl&&<Button variant="quiet" onClick={answer}>{t("Ask about this step","इस चरण पर सवाल")}</Button>}{!guide&&<Button disabled={!ready} onClick={()=>ws.current?.send({type:"session.end"})}><Square/>{t("Finish and review","समाप्त करें और जाँचें")}</Button>}</div>}

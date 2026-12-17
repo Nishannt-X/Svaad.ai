@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { Leaves } from "./leaves";
+import { read } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { ArrowRight, BookOpen, Download, Mic, Share2 } from "lucide-react";
 import { api, apiUrl, fetchBook, pdf, request, fromListing } from "@/lib/api";
@@ -80,6 +81,7 @@ export function BookFlow({ page, id }: { page: string; id: string }) {
     return (
       <section className="section">
         <Heading kicker={t("Home cook", "घरेलू रसोइया")} title={p(r.cook)} />
+        <div className="cook-story"><Art r={r.id==="dal"?{...r,art:"leela"}:r}/><div><p>{p(r.story)}</p><strong>{read<number>("cooked."+r.id,0)} {t("cooked it in this browser","बार इस ब्राउज़र में पकाया गया")}</strong>{["dal","dosa","achar"].includes(r.id)&&<div className="family-tree"><small>{t("Family variations · fictional archive","परिवार की विधियाँ · काल्पनिक संग्रह")}</small><p>{p(r.title)}</p>{(r.id==="dal"?[t("Mother's cumin tadka","माँ का जीरा तड़का"),t("Leela's dried chilli finish","लीला की सूखी मिर्च")]:r.id==="dosa"?[t("Mother's soft centre","माँ का नरम डोसा"),t("Padma's paper-thin edge","पद्मा का पतला किनारा")]:[t("Grandmother's sun-cured pickle","दादी का धूप का अचार"),t("Meera's fresh mango version","मीरा का ताज़ा आम")]).map(v=><p key={v}>↳ {v}</p>)}</div>}</div></div>
         <Cards
           recipes={shelf.recipes.filter(
             (x) => x.cook[0] === r.cook[0] && x.visibility === "public",
@@ -153,6 +155,7 @@ function Detail({
         {!checkout && r.ingredients.length > 0 && (
           <div className="preview-ingredients">
             <small>{t("Inside the book", "किताब के अंदर")}</small>
+            {r.steps[0]&&<blockquote>{p(r.steps[0])}</blockquote>}{!unlocked&&<small>{t("Full method and cook-along unlock with the book.","पूरी विधि और साथ पकाने की सुविधा खरीदने पर खुलेंगी।")}</small>}
             <p>{r.ingredients.map((i) => p(i.name)).join(" · ")}</p>
           </div>
         )}
@@ -288,93 +291,7 @@ function Book({ r, owned }: { r: Recipe; owned: boolean }) {
           </Button>
         </div>
       </div>
-      <article className="book">
-        <section
-          className={"book-page cover " + (page === 0 ? "selected" : "")}
-        >
-          <div>
-            <small>SVAAD.AI · {t("Family cookbook", "परिवार की रसोई")}</small>
-            <h1>{r.title[0]}</h1>
-            <h2 lang="hi">{r.title[1]}</h2>
-            <p>{p(r.cook)}</p>
-            <p>{r.story[0]}</p>
-            <p lang="hi">{r.story[1]}</p>
-          </div>
-          <Art r={r} />
-        </section>
-        <section className={"book-page " + (page === 1 ? "selected" : "")}>
-          <small>SVAAD.AI / 02</small>
-          <h2>Ingredients · सामग्री</h2>
-          {r.ledger?.servings &&
-            (r.ledger.servings.count || r.ledger.servings.text) && (
-              <p>
-                Servings · परोस{" "}
-                <strong>
-                  {r.ledger.servings.text || r.ledger.servings.count}
-                </strong>{" "}
-                <em>{r.ledger.servings.provenance}</em>
-              </p>
-            )}
-          {r.ingredients.map((i, k) => (
-            <div className="book-row" key={k}>
-              <strong>{i.name.join(" · ")}</strong>
-              <span>
-                {[...new Set(i.amount)].join(" / ")}{" "}
-                <em>
-                  {i.source} ·{" "}
-                  {
-                    {
-                      said: "बताया",
-                      seen: "देखा",
-                      estimated: "अनुमानित",
-                      missing: "पूछना है",
-                    }[i.source]
-                  }
-                </em>
-              </span>
-            </div>
-          ))}
-        </section>
-        <section className={"book-page " + (page === 2 ? "selected" : "")}>
-          <small>SVAAD.AI / 03</small>
-          <h2>Method · विधि</h2>
-          {r.steps.map((s, i) => (
-            <div className="method" key={i}>
-              <b>{String(i + 1).padStart(2, "0")}</b>
-              <div>
-                {s[0]}
-                <p lang="hi">{s[1]}</p>
-                {r.ledger?.steps[i]?.durationText && (
-                  <p>
-                    {r.ledger.steps[i].durationText} ·{" "}
-                    {r.ledger.steps[i].durationProvenance}
-                  </p>
-                )}
-                {r.ledger?.steps[i]?.sensoryCues.map((cue, k) => (
-                  <p key={k}>
-                    {cue.en} · {cue.hi}
-                  </p>
-                ))}
-                {r.ledger?.steps[i]?.tips.map((tip, k) => (
-                  <p key={k}>
-                    {tip.en} · {tip.hi}
-                  </p>
-                ))}
-              </div>
-            </div>
-          ))}
-          {r.photos.map((url, i) => (
-            <Image
-              unoptimized
-              key={i}
-              src={url}
-              width={180}
-              height={130}
-              alt={t("Kitchen photograph", "रसोई की फ़ोटो")}
-            />
-          ))}
-        </section>
-      </article>
+      <Leaves r={r} page={page} turn={setPage}/>
       <div className="actions book-tools">
         <Button
           variant="secondary"
@@ -383,10 +300,10 @@ function Book({ r, owned }: { r: Recipe; owned: boolean }) {
         >
           ← {t("Back", "पीछे")}
         </Button>
-        <span>{page + 1} / 3</span>
+        <span>{page + 1} / {6+r.steps.length}</span>
         <Button
           variant="secondary"
-          disabled={page === 2}
+          disabled={page === 5+r.steps.length}
           onClick={() => setPage(page + 1)}
         >
           {t("Next page", "अगला पृष्ठ")} →
