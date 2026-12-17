@@ -104,8 +104,14 @@ export class DynamoStore implements Store {
   getPurchase(buyerId: string, listingId: string) {
     return this.get<Purchase>(this.t.purchases, { buyerId, listingId });
   }
-  putPurchase(p: Purchase) {
-    return this.put(this.t.purchases, p);
+  async putPurchase(p: Purchase) {
+    try {
+      await this.db.send(new PutCommand({ TableName: this.t.purchases, Item: p, ConditionExpression: "attribute_not_exists(buyerId)" }));
+      return true;
+    } catch (e) {
+      if ((e as Error).name === "ConditionalCheckFailedException") return false;
+      throw e;
+    }
   }
   async listPurchasesByBuyer(buyerId: string) {
     const r = await this.db.send(

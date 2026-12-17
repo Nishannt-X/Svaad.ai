@@ -165,6 +165,7 @@ export class Session {
       case "audio.chunk":
         return this.onAudio(Uint8Array.from(Buffer.from(msg.data, "base64")));
       case "text.input":
+        if (msg.text.length > 2000) return this.error("bad_message", "text.input is limited to 2000 characters");
         this.send({ type: "stt.final", utteranceId: newId("utt"), text: msg.text, lang: isDevanagari(msg.text) ? "hi" : null });
         return this.onUtterance(msg.text);
       case "camera.frame":

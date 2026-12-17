@@ -58,7 +58,8 @@ export interface Store {
   listListingsByCook(cookId: string): Promise<ListingRecord[]>;
 
   getPurchase(buyerId: string, listingId: string): Promise<Purchase | null>;
-  putPurchase(p: Purchase): Promise<void>;
+  /** Stores a purchase once; false when this buyer already owns the listing. */
+  putPurchase(p: Purchase): Promise<boolean>;
   listPurchasesByBuyer(buyerId: string): Promise<Purchase[]>;
   listPurchasesByCook(cookId: string): Promise<Purchase[]>;
 }

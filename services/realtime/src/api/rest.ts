@@ -403,8 +403,10 @@ export function restApi() {
       purchasedAt: new Date().toISOString(),
     };
     await ensureUser(store, u.userId, { name: u.name });
-    await store.putPurchase(p);
-    await store.putListing({ ...l, salesCount: l.salesCount + 1 });
+    // Conditional write: a double tap or two tabs create one purchase, one sale.
+    if (!(await store.putPurchase(p))) return c.json((await store.getPurchase(u.userId, l.listingId))!);
+    const fresh = (await store.getListing(l.listingId)) ?? l;
+    await store.putListing({ ...fresh, salesCount: fresh.salesCount + 1 });
     return c.json(p, 201);
   });
 
@@ -445,7 +447,8 @@ export function restApi() {
 
   // ---------------------------------------------------------------- local media (dev only)
   api.get("/media/*", async (c) => {
-    if (config.mediaBucket) throw notFound();
+    // Unauthenticated local disk: only for AUTH_MODE=dev without a bucket.
+    if (config.mediaBucket || config.authMode !== "dev") throw notFound();
     const key = c.req.path.replace(/^\/v1\/media\//, "");
     const bytes = await getApp().media.get(key);
     if (!bytes) throw notFound();
@@ -453,7 +456,8 @@ export function restApi() {
     return c.body(bytes as unknown as ArrayBuffer, 200, { "Content-Type": type, "Cache-Control": "private, max-age=300" });
   });
   api.put("/media/*", async (c) => {
-    if (config.mediaBucket) throw notFound();
+    // Unauthenticated local disk: only for AUTH_MODE=dev without a bucket.
+    if (config.mediaBucket || config.authMode !== "dev") throw notFound();
     const key = c.req.path.replace(/^\/v1\/media\//, "");
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.length > 8_000_000) throw bad("file too large");

@@ -129,8 +129,11 @@ export class S3Store implements Store {
     return this.getJson<Purchase>(`purchases/${enc(buyerId)}/${enc(listingId)}.json`);
   }
   async putPurchase(p: Purchase) {
+    // Single-instance fallback store: check, then write (no conditional put).
+    if (await this.getPurchase(p.buyerId, p.listingId)) return false;
     await this.putJson(`purchases/${enc(p.buyerId)}/${enc(p.listingId)}.json`, p);
     await this.putJson(`idx/purchases-by-cook/${enc(p.cookId)}/${enc(p.buyerId)}__${enc(p.listingId)}`, 1);
+    return true;
   }
   async listPurchasesByBuyer(buyerId: string) {
     const files = await this.list(`purchases/${enc(buyerId)}/`);

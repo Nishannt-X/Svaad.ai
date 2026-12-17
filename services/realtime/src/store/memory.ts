@@ -94,8 +94,11 @@ export class MemoryStore implements Store {
     return structuredClone(this.d.purchases[`${buyerId}#${listingId}`] ?? null);
   }
   async putPurchase(p: Purchase) {
-    this.d.purchases[`${p.buyerId}#${p.listingId}`] = structuredClone(p);
+    const k = `${p.buyerId}#${p.listingId}`;
+    if (this.d.purchases[k]) return false;
+    this.d.purchases[k] = structuredClone(p);
     this.touch();
+    return true;
   }
   async listPurchasesByBuyer(buyerId: string) {
     return Object.values(this.d.purchases)
