@@ -160,6 +160,7 @@ export function answer(question: string, ledger: RecipeLedger, stepIndex: number
   const q = norm(question);
   const named = findIngredients(question, ledger.ingredients);
 
+  if (step && HEAT.test(q) && !named.length) return { kind: "heat", text: heatAnswer(step), ingredientIds: [] };
   if (QUANTITY.test(q) || (named.length && !TIME.test(q) && !HEAT.test(q))) {
     const list = named.length
       ? named

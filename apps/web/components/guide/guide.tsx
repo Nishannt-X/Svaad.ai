@@ -308,7 +308,6 @@ function Guide({ book }: { book: Book }) {
   // ---------- realtime service (guide mode) ----------
   const emit = useRef<(e: ServerMessage) => void>(() => {});
   // Refresh the handler after each render so it sees current state.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
   emit.current = (e: ServerMessage) => {
     switch (e.type) {
