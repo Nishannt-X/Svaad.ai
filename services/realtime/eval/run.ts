@@ -8,7 +8,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { emptyLedger } from "@svaad/contracts";
-import { CaptureBrain, greeting, type TurnOutcome } from "../src/brain/capture";
+import { CaptureBrain, sessionStartEvent, type TurnOutcome } from "../src/brain/capture";
 import { applyOps } from "../src/brain/ledger-ops";
 import { config } from "../src/config";
 import { CASES, type EvalCase } from "./cases";
@@ -57,8 +57,7 @@ async function runCase(c: EvalCase): Promise<{ checks: CheckResult[]; turns: Tur
   for (const h of c.setup?.history ?? []) brain.history.push(h);
   for (const a of c.setup?.asked ?? []) brain.markAsked(a.about, a.ref ?? null);
   if (c.greet) {
-    const g = greeting(c.lang === "en" ? "en" : "hi", brain.ledger);
-    brain.recordSvaad(g.text);
+    await brain.turn({ utterance: null, event: sessionStartEvent(c.lang === "en" ? "en" : "hi") });
     if (brain.ledger.cook.mode === "unknown") brain.markAsked("name", null);
     brain.markAsked("dish", null);
   }

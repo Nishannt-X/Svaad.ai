@@ -27,7 +27,7 @@ export function reportToLedger(r: Report, opts: { id: string; photoKeyAt?: (t: n
     status: r.doubts.length ? "draft" : "complete",
     dish: { name: r.dish, region: null, category: null, diet: null, description: null },
     servings: { count: null, text: null, provenance: "missing" },
-    cook: { mode: "anonymous", name: null, addressAs: "aap", userId: null },
+    cook: { mode: "anonymous", name: null, addressAs: "aap", gender: "unknown", userId: null },
     language: "hinglish",
     ingredients: r.ingredients.map((i, n) => {
       const q = split(i.quantity);

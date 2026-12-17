@@ -27,7 +27,7 @@ import {
   type ServerMessage,
   type SessionMode,
 } from "@svaad/contracts";
-import { CaptureBrain, greeting } from "../brain/capture";
+import { CaptureBrain, sessionStartEvent } from "../brain/capture";
 import { GuideBrain } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
 import { config } from "../config";
@@ -271,13 +271,16 @@ export class Session {
     log("session_start", { session: this.id, user: this.userId, recipe: this.recipe.recipeId, mode: this.mode });
 
     if (this.capture) {
-      const g = greeting(msg.lang, this.capture.ledger);
-      this.capture.recordSvaad(g.text);
-      if (this.capture.ledger.cook.mode === "unknown") this.capture.markAsked("name", null);
-      if (!this.capture.ledger.dish.name.en && !this.capture.ledger.dish.name.hi) this.capture.markAsked("dish", null);
-      this.speak(g.text, g.lang, "greet");
+      // The brain writes its own greeting from the ledger. Afterwards, whatever it
+      // asked about (name, dish) counts as asked, so it is not asked twice.
+      const brain = this.capture;
+      this.enqueue(async () => {
+        await this.runTurn({ event: sessionStartEvent(msg.lang) });
+        if (brain.ledger.cook.mode === "unknown") brain.markAsked("name", null);
+        if (!brain.ledger.dish.name.en && !brain.ledger.dish.name.hi) brain.markAsked("dish", null);
+      });
     } else {
-      this.enqueue(() => this.runTurn({ event: "The learner has opened the cook-along. Greet her, name the dish and the cook, and list what to gather. Ask if she is ready." }));
+      this.enqueue(() => this.runTurn({ event: "The learner has opened the cook-along. Greet them, name the dish and the cook, and list what to gather. Ask if they are ready." }));
     }
   }
 

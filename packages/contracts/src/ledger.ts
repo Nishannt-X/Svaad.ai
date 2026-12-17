@@ -113,11 +113,13 @@ export const Tip = z.object({
 export type Tip = z.infer<typeof Tip>;
 
 export const Cook = z.object({
-  /** "anonymous" when she declined or did not give a name. Never ask again. */
+  /** "anonymous" when the cook declined or did not give a name. Never ask again. */
   mode: z.enum(["unknown", "named", "anonymous"]).default("unknown"),
   name: z.string().nullable().default(null),
-  /** How the agent addresses her: "Sharda ji", "Dadi ji", "aap". */
+  /** How the agent addresses the cook: "Sharda ji", "Dadi ji", "aap". */
   addressAs: z.string().default("aap"),
+  /** Only what the cook revealed (own words or verb forms). Until then Svaad speaks gender-neutrally. */
+  gender: z.enum(["unknown", "female", "male"]).default("unknown"),
   /** Owning Svaad user, when signed in. */
   userId: z.string().nullable().default(null),
 });

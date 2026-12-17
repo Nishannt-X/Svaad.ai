@@ -43,21 +43,14 @@ export interface BrainOptions {
   now?: () => number;
 }
 
-export function greeting(lang: "hi" | "en" | "hinglish" | "auto", ledger: RecipeLedger): { text: string; lang: "hi" | "en" } {
-  const known = ledger.cook.mode !== "unknown";
-  const dish = ledger.dish.name.hi || ledger.dish.name.en;
-  if (lang === "en") {
-    if (dish) return { text: `Welcome back! Shall we continue with the ${ledger.dish.name.en || dish}?`, lang: "en" };
-    return {
-      text: known ? "Hello! What are you cooking today?" : "Hello, I'm Svaad. What are you cooking today, and what should I call you?",
-      lang: "en",
-    };
-  }
-  if (dish) return { text: `नमस्ते जी! ${dish} वहीं से आगे बढ़ाएँ?`, lang: "hi" };
-  return {
-    text: known ? "नमस्ते जी! आज क्या बना रही हैं?" : "नमस्ते जी, मैं स्वाद हूँ। आज क्या बनाने वाली हैं, और आपको किस नाम से बुलाऊँ?",
-    lang: "hi",
-  };
+/**
+ * The event that opens a capture session. The model writes the greeting itself
+ * from the ledger (new cook, returning cook, known dish), so nothing about the
+ * cook (gender, dish, name) is assumed in fixed text.
+ */
+export function sessionStartEvent(lang: "hi" | "en" | "hinglish" | "auto"): string {
+  const l = lang === "en" ? "English" : lang === "auto" ? "Hindi unless the cook speaks English" : "Hindi (Devanagari)";
+  return `The session has just started; the cook is waiting to hear you. Greet now as described under "Starting a session". Session language: ${l}.`;
 }
 
 export class CaptureBrain {
@@ -132,16 +125,20 @@ export class CaptureBrain {
     let timings = { firstTokenMs: null as number | null, sayMs: null as number | null, totalMs: 0 };
     let failed: string | undefined;
     try {
-      const res = await streamJson({
-        modelId: model,
-        system: CAPTURE_SYSTEM_PROMPT,
-        user,
-        images: input.images,
-        timeoutMs: this.timeoutMs,
-        onSay: hooks.onSay,
-        onSayDelta: hooks.onSayDelta,
-        signal: hooks.signal,
-      });
+      const call = () =>
+        streamJson({
+          modelId: model,
+          system: CAPTURE_SYSTEM_PROMPT,
+          user,
+          images: input.images,
+          timeoutMs: this.timeoutMs,
+          onSay: hooks.onSay,
+          onSayDelta: hooks.onSayDelta,
+          signal: hooks.signal,
+        });
+      // An event with nobody speaking (the session opening) has no later utterance to recover
+      // on, and the first call of a session can be slow while the model route warms: try twice.
+      const res = input.utterance == null && !hooks.signal?.aborted ? await call().catch(() => call()) : await call();
       timings = { firstTokenMs: res.firstTokenMs, sayMs: res.sayMs, totalMs: res.totalMs };
       decision = Decision.parse(res.json);
     } catch (e) {

@@ -77,9 +77,19 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
         } else if (op.address_as) {
           ledger.cook = { ...ledger.cook, addressAs: op.address_as };
         }
+        if (op.gender && op.gender !== ledger.cook.gender) {
+          ledger.cook = { ...ledger.cook, gender: op.gender };
+          changes.push(`Cook is ${op.gender}`);
+        }
         break;
       }
       case "dish": {
+        if (op.clear) {
+          ledger.dish = { ...ledger.dish, name: { hi: "", en: "" }, region: null, category: null, diet: null };
+          for (const q of ledger.openQuestions) if (q.about === "dish" && q.status === "answered") q.status = "open";
+          changes.push("Dish cleared (it was wrong)");
+          if (!op.hi && !op.en) break;
+        }
         ledger.dish.name = bi(op.hi, op.en, ledger.dish.name);
         if (op.region) ledger.dish.region = op.region;
         if (op.category) ledger.dish.category = op.category.toLowerCase();

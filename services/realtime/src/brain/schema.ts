@@ -25,13 +25,16 @@ const BiText = z.object({ hi: str, en: str });
 
 export const CookOp = z.object({
   op: z.literal("cook"),
-  mode: z.enum(["named", "anonymous"]),
+  mode: z.enum(["named", "anonymous"]).nullish().catch(null),
   name: str,
   address_as: str,
+  gender: z.enum(["female", "male"]).nullish().catch(null),
 });
 
 export const DishOp = z.object({
   op: z.literal("dish"),
+  /** The recorded dish was wrong: forget it (the cook said so). */
+  clear: z.boolean().nullish(),
   hi: str,
   en: str,
   region: str,
