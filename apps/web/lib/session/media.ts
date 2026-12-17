@@ -8,11 +8,14 @@ import { forSpeech } from "./pronounce";
 import type { ServerMessageOf } from "@svaad/contracts";
 import { load } from "../api/store";
 
+/** Stops the mic; `alive()` says whether it is still hearing (iOS can cut it off when another app takes the camera or audio). */
+export type Mic = (() => void) & { alive: () => Promise<boolean> };
+
 /** Start the microphone. Frames are 40 ms of 16 kHz Int16 PCM. */
 export async function startMic(
   onFrame: (pcm: ArrayBuffer) => void,
   onLevel?: (rms: number) => void,
-): Promise<() => void> {
+): Promise<Mic> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -38,7 +41,12 @@ export async function startMic(
     sink.gain.value = 0;
     ctx.createMediaStreamSource(stream).connect(node).connect(sink).connect(ctx.destination);
     await ctx.resume();
-    return stop;
+    return Object.assign(stop, {
+      alive: async () => {
+        if (ctx.state !== "running") await ctx.resume().catch(() => undefined);
+        return ctx.state === "running" && stream.getAudioTracks().every((t) => t.readyState === "live");
+      },
+    });
   } catch (e) {
     stop();
     throw e;
@@ -256,6 +264,24 @@ export async function openCamera(video: HTMLVideoElement, facing: "environment" 
     stream.getTracks().forEach((t) => t.stop());
     video.srcObject = null;
   };
+}
+
+/** A picture the cook took or chose (phone camera, gallery or files) as JPEG base64, ≤1024 px, upright. */
+export async function pictureToJpeg(file: File, maxEdge = 1024, quality = 0.8): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", quality).split(",")[1]!;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** JPEG of the current video frame: base64 without the data: prefix, ≤1024 px. */

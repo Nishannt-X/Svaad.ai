@@ -404,11 +404,12 @@ export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
     update(["Step 5 · 2 minutes"]);
     emit({ type: "timer.set", timerId: "t-maggi", seconds: 120, label: { en: "Maggi", hi: "मैगी" }, stepId: "s5" });
     await svaad("दो मिनट का टाइमर लगा दिया है।", "I've set a two-minute timer.", "confirm", 500);
-    // A finished-dish photo, taken without asking again.
+    // A finished-dish photo: Svaad asks, the cook takes it (or skips).
     const photoId = uid();
-    const pendingShot = waitFor((m) => m.type === "camera.frame" && m.requestId === photoId, 6000);
+    const pendingShot = waitFor((m) => (m.type === "camera.frame" || m.type === "camera.unavailable") && m.requestId === photoId, 60000);
     pendingShot.catch(() => undefined);
-    emit({ type: "agent.capture_photo", requestId: photoId, stepId: "s5", caption: { en: "Masala Maggi in the kadhai", hi: "कढ़ाई में मसाला मैगी" } });
+    await svaad("तैयार मैगी की एक फ़ोटो ले लीजिए।", "Take a photo of the finished Maggi.", "ask", 300);
+    emit({ type: "agent.capture_photo", requestId: photoId, prompt: "तैयार मैगी की एक फ़ोटो ले लीजिए।", stepId: "s5", caption: { en: "Masala Maggi in the kadhai", hi: "कढ़ाई में मसाला मैगी" } });
     const shot = await pendingShot;
     if (shot && shot.type === "camera.frame") {
       savePhoto(shot.jpeg, s5, "Masala Maggi in the kadhai", "कढ़ाई में मसाला मैगी");

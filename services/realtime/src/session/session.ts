@@ -176,9 +176,12 @@ export class Session {
       case "camera.frame":
         return this.onCameraFrame(msg.jpeg, msg.reason, msg.requestId, msg.stepId);
       case "camera.unavailable":
-        if (msg.requestId) this.cameraRequests.delete(msg.requestId);
+        if (msg.requestId) {
+          this.cameraRequests.delete(msg.requestId);
+          this.photoRequests.delete(msg.requestId);
+        }
         if (this.capture) this.capture.cameraPending = null;
-        return this.enqueue(() => this.runTurn({ event: "The camera is not available right now. Continue without it; do not ask for the camera again for this." }));
+        return this.enqueue(() => this.runTurn({ event: "The cook did not send a picture this time (skipped, or the camera was unavailable). Continue without it; do not ask for this picture again, and do not say a photo was taken." }));
       case "camera.state":
         if (this.capture) {
           const was = this.capture.cameraOn;
@@ -555,12 +558,22 @@ export class Session {
           this.send({ type: "agent.request_camera", requestId, reason: d.camera.reason, prompt: d.say, stepId: step?.id ?? null });
           if (!this.speaking) this.setState("watching");
         }
-        if (d.photo) {
+        // One ask at a time: a look already asks the cook for a picture.
+        if (d.photo && !d.camera) {
           const requestId = newId("pho");
           const step = (d.photo.step_ref && out.ledger.steps.find((s) => s.id === d.photo!.step_ref)) || out.ledger.steps.at(-1);
           const caption = d.photo.caption_en || d.photo.caption_hi ? { hi: d.photo.caption_hi ?? "", en: d.photo.caption_en ?? "" } : null;
           this.photoRequests.set(requestId, { stepId: step?.id ?? null, caption });
-          this.send({ type: "agent.capture_photo", requestId, stepId: step?.id ?? null, caption });
+          // The card shows what Svaad said only when that was the photo request; otherwise it names the photo.
+          const hindi = isDevanagari(d.say) || (!d.say && this.lang !== "en");
+          const prompt = /फ़ोटो|फोटो|photo/i.test(d.say)
+            ? d.say
+            : caption
+              ? hindi
+                ? `एक फ़ोटो: ${caption.hi || caption.en}`
+                : `A photo: ${caption.en || caption.hi}`
+              : "";
+          this.send({ type: "agent.capture_photo", requestId, prompt, stepId: step?.id ?? null, caption });
         }
         if (d.timer?.seconds && d.timer.seconds > 0) this.setTimer(d.timer.seconds, d.timer.label_hi, d.timer.label_en, out.ledger.steps.at(-1)?.id ?? null);
         this.turnsSinceScribe++;

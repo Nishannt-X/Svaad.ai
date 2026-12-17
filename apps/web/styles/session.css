@@ -852,8 +852,20 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   padding: calc(env(safe-area-inset-top) + 24px) 20px calc(env(safe-area-inset-bottom) + 20px);
-  background: radial-gradient(ellipse at 50% 38%, transparent 0 34%, rgb(10 14 11 / 0.82) 62%);
+  background: rgb(10 14 11 / 0.92);
   animation: ask-in 420ms var(--ease-out);
+}
+.ask-view {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+.ask-shot {
+  max-width: min(100%, 560px);
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
 }
 @keyframes ask-in {
   from {

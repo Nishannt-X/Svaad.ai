@@ -8,16 +8,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, ChevronUp, Clock, Hand, Keyboard, Mic, MicOff, SwitchCamera, Timer, X } from "lucide-react";
+import { Camera, CameraOff, ChevronUp, Clock, Hand, Images, Keyboard, Mic, MicOff, RotateCcw, Send, SwitchCamera, Timer, X } from "lucide-react";
 import type { RecipeLedger } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { serviceSessions } from "@/lib/session/link";
-import { grabJpeg, openCamera } from "@/lib/session/media";
+import { openCamera, pictureToJpeg } from "@/lib/session/media";
 import { startWatching } from "@/lib/session/watch";
 import type { Book } from "@/lib/model";
 import { Khata, Presence } from "./khata";
-import { shutter, useLive, type Line, type LiveTimer } from "./use-live";
+import { shutter, useLive, type CameraAsk as Ask, type Line, type LiveTimer } from "./use-live";
 
 type Lang = "hi" | "hinglish" | "en";
 
@@ -58,13 +58,8 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [fly, setFly] = useState<string | null>(null);
-
-  const grab = useCallback(async (): Promise<string | null> => {
-    const v = video.current;
-    if (v && v.srcObject && v.videoWidth > 0) return grabJpeg(v, 640, 0.72);
-    if (!serviceSessions || id.startsWith("local-")) return standIn();
-    return null;
-  }, [id]);
+  // Bumped to reopen the watching camera after the phone cut it off.
+  const [camEpoch, setCamEpoch] = useState(0);
 
   const onEnded = useCallback(
     (recipeId: string, ledger: RecipeLedger) => {
@@ -80,7 +75,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
     [router],
   );
 
-  const s = useLive({ id, lang, camera: cam, user, base, grab, onEnded });
+  const s = useLive({ id, lang, camera: cam, user, base, onEnded });
 
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
@@ -153,7 +148,27 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
       stop?.();
       stopCamera();
     };
-  }, [live, startCamera, stopCamera, watchFrame]);
+  }, [live, camEpoch, startCamera, stopCamera, watchFrame]);
+
+  // The phone's own camera app (or leaving the page) can cut off the mic and the
+  // watching camera on iOS. Coming back, reopen whatever stopped.
+  const { reviveMic } = s;
+  const revive = useCallback(() => {
+    void reviveMic();
+    const stream = video.current?.srcObject as MediaStream | null;
+    if (stream && stream.getVideoTracks().some((t) => t.readyState === "ended")) setCamEpoch((n) => n + 1);
+  }, [reviveMic]);
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && revive();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", revive);
+    window.addEventListener("pageshow", revive);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", revive);
+      window.removeEventListener("pageshow", revive);
+    };
+  }, [revive]);
 
   // Svaad knows whether it can look, so it never claims the camera is unavailable when it is on.
   const connected = s.phase === "live" && !s.demo;
@@ -189,22 +204,15 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
       }
     : null;
 
-  const answer = async (show: boolean) => {
-    if (!show) return s.answerCamera(null);
-    // "Show Svaad" turns the camera on if it was off.
-    if (!s.demo) {
-      setCamWanted(true);
-      if (!(await startCamera())) return s.answerCamera(null);
-      // A just-opened camera needs a moment before its first frame.
-      for (let i = 0; i < 20 && video.current && !video.current.videoWidth; i++) await new Promise((r) => setTimeout(r, 100));
-    }
-    const jpeg = await grab();
-    shutter();
+  /** The cook sent the picture they took or chose (or declined with null). */
+  const answer = (jpeg: string | null) => {
     if (jpeg) {
+      shutter();
       setFly("data:image/jpeg;base64," + jpeg);
       setTimeout(() => setFly(null), 1100);
     }
     s.answerCamera(jpeg);
+    revive();
   };
 
   return (
@@ -344,7 +352,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         </div>
       </aside>
 
-      {s.ask && <CameraAsk prompt={s.ask.prompt} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} reason={s.ask.reason} camOn={camWanted} demo={s.demo} onAnswer={answer} />}
+      {s.ask && <CameraAsk key={s.ask.requestId} ask={s.ask} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} demo={s.demo} onAnswer={answer} />}
       {s.flash > 0 && <div key={s.flash} className="live-flash" aria-hidden />}
       {fly && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -452,64 +460,88 @@ function TimerChip({ timer, now, onDismiss }: { timer: LiveTimer; now: number; o
   );
 }
 
-function CameraAsk({
-  prompt,
-  gloss,
-  reason,
-  camOn,
-  demo,
-  onAnswer,
-}: {
-  prompt: string;
-  gloss?: string;
-  reason: string;
-  camOn: boolean;
-  demo: boolean;
-  onAnswer: (show: boolean) => Promise<void> | void;
-}) {
-  const { t } = useApp();
-  const [count, setCount] = useState<number | null>(null);
-  const show = () => {
-    setCount(3);
-    let n = 3;
-    const i = setInterval(() => {
-      n--;
-      if (n === 0) {
-        clearInterval(i);
-        void onAnswer(true);
-      } else setCount(n);
-    }, 700);
+/**
+ * Svaad asks to see something or for a step photo. The cook answers with the
+ * phone's own camera or a picture from the gallery or files, sees it, and
+ * sends it. The live camera is not used, so nothing is taken without them.
+ */
+function CameraAsk({ ask, gloss, demo, onAnswer }: { ask: Ask; gloss?: string; demo: boolean; onAnswer: (jpeg: string | null) => void }) {
+  const { t, toast } = useApp();
+  const take = useRef<HTMLInputElement>(null);
+  const pick = useRef<HTMLInputElement>(null);
+  const [shot, setShot] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [again, setAgain] = useState<"take" | "pick">("take");
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>, from: "take" | "pick") => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAgain(from);
+    setReading(true);
+    try {
+      setShot(await pictureToJpeg(file));
+    } catch {
+      toast(t("That picture could not be opened. Try another one.", "यह फ़ोटो नहीं खुली। कोई दूसरी चुनिए।"), "error");
+    } finally {
+      setReading(false);
+    }
   };
+  const sample = async () => setShot(await standIn());
+
   return (
     <div className="ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
-      <div className="ask-frame" aria-hidden>
-        <span />
-        <span />
-        <span />
-        <span />
-        {count !== null && <b className="ask-count num">{count}</b>}
+      <div className="ask-view">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {shot && <img src={"data:image/jpeg;base64," + shot} alt={t("Your photo", "आपकी फ़ोटो")} className="ask-shot" />}
       </div>
       <div className="ask-card">
         <p className="ask-reason">
           <Camera aria-hidden size={16} />
-          {t("Svaad would like to look", "Svaad देखना चाहता है")}
-          <span className="sr-only">: {reason}</span>
+          {ask.kind === "photo" ? t("Svaad would like a photo", "Svaad एक फ़ोटो चाहता है") : t("Svaad would like to see", "Svaad देखना चाहता है")}
+          <span className="sr-only">: {ask.reason}</span>
         </p>
-        <h2 id="ask-prompt" className="display ask-prompt" lang={/[ऀ-ॿ]/.test(prompt) ? "hi" : "en"}>
-          {prompt}
-        </h2>
-        {gloss && <p className="ask-gloss">{gloss}</p>}
-        {count === null && (
-          <div className="ask-actions">
-            <button className="btn primary big" onClick={show}>
-              <Camera aria-hidden />
-              {demo ? t("Show a sample photo", "नमूना फ़ोटो दिखाएँ") : camOn ? t("Show Svaad", "दिखाइए") : t("Turn on camera and show", "कैमरा चालू करके दिखाइए")}
-            </button>
-            <button className="btn quiet ask-skip" onClick={() => onAnswer(false)}>
-              {t("Not now", "अभी नहीं")}
-            </button>
-          </div>
+        {ask.prompt && (
+          <h2 id="ask-prompt" className="display ask-prompt" lang={/[ऀ-ॿ]/.test(ask.prompt) ? "hi" : "en"}>
+            {ask.prompt}
+          </h2>
         )}
+        {gloss && !shot && <p className="ask-gloss">{gloss}</p>}
+        <input ref={take} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onFile(e, "take")} />
+        <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => onFile(e, "pick")} />
+        <div className="ask-actions">
+          {shot ? (
+            <>
+              <button className="btn primary big" onClick={() => onAnswer(shot)}>
+                <Send aria-hidden />
+                {t("Send to Svaad", "Svaad को भेजिए")}
+              </button>
+              <button className="btn secondary" onClick={() => (demo ? sample() : (again === "take" ? take : pick).current?.click())}>
+                <RotateCcw aria-hidden />
+                {again === "take" ? t("Take again", "फिर से लीजिए") : t("Choose another", "दूसरी चुनिए")}
+              </button>
+            </>
+          ) : demo ? (
+            <button className="btn primary big" onClick={sample}>
+              <Camera aria-hidden />
+              {t("Show a sample photo", "नमूना फ़ोटो दिखाएँ")}
+            </button>
+          ) : (
+            <>
+              <button className="btn primary big" onClick={() => take.current?.click()} disabled={reading}>
+                <Camera aria-hidden />
+                {reading ? t("Opening the photo…", "फ़ोटो खुल रही है…") : t("Take a photo", "फ़ोटो लीजिए")}
+              </button>
+              <button className="btn secondary" onClick={() => pick.current?.click()} disabled={reading}>
+                <Images aria-hidden />
+                {t("Choose from photos or files", "गैलरी या फ़ाइल से चुनिए")}
+              </button>
+            </>
+          )}
+          <button className="btn quiet ask-skip" onClick={() => onAnswer(null)}>
+            {t("Not now", "अभी नहीं")}
+          </button>
+        </div>
       </div>
     </div>
   );

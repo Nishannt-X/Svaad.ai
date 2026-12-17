@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentStateValue, Photo, RecipeLedger, ServerMessage, ServerMessageOf } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { connect, serviceSessions, type Link } from "@/lib/session/link";
-import { canListen, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
+import { canListen, hush, listen, say, Speaker, startMic, type Mic } from "@/lib/session/media";
 import { startReplay, type DemoLink } from "@/lib/session/replay";
 import type { Book, User } from "@/lib/model";
 
@@ -21,7 +21,8 @@ export type Line = {
   partial?: boolean;
   intent?: string;
 };
-export type CameraAsk = ServerMessageOf<"agent.request_camera">;
+/** Svaad asking the cook to show something (look) or for a step photo (photo). Either way the cook takes or picks the picture. */
+export type CameraAsk = { kind: "look" | "photo"; requestId: string; prompt: string; reason: string; stepId: string | null };
 export type LiveTimer = { id: string; label: { en: string; hi: string }; seconds: number; endsAt: number; done?: boolean };
 export type Change = { id: number; text: string };
 export type Phase = "gate" | "connecting" | "live" | "ending" | "error";
@@ -32,8 +33,6 @@ export interface LiveOptions {
   camera: boolean;
   user: User | null;
   base: Book | null;
-  /** Grab a frame for a camera request; null when there is no picture. */
-  grab: () => Promise<string | null>;
   onEnded: (recipeId: string, ledger: RecipeLedger) => void;
 }
 
@@ -43,6 +42,7 @@ export function useLive(o: LiveOptions) {
   const [lines, setLines] = useState<Line[]>([]);
   const [ledger, setLedger] = useState<RecipeLedger | null>(o.base?.ledger || null);
   const [ask, setAsk] = useState<CameraAsk | null>(null);
+  const askRef = useRef<CameraAsk | null>(null);
   const [flash, setFlash] = useState(0);
   const [timers, setTimers] = useState<LiveTimer[]>([]);
   const [changes, setChanges] = useState<Change[]>([]);
@@ -55,7 +55,7 @@ export function useLive(o: LiveOptions) {
 
   const link = useRef<Link | DemoLink | null>(null);
   const speaker = useRef<Speaker | null>(null);
-  const stopMic = useRef<(() => void) | null>(null);
+  const stopMic = useRef<Mic | null>(null);
   const stopListen = useRef<(() => void) | null>(null);
   const recipeId = useRef(o.id);
   const ledgerRef = useRef<RecipeLedger | null>(o.base?.ledger || null);
@@ -135,16 +135,19 @@ export function useLive(o: LiveOptions) {
           speaker.current?.stop();
           break;
         case "agent.request_camera":
-          setAsk(m);
+        case "agent.capture_photo": {
+          // One ask at a time; a second one while the cook is busy with the first is declined.
+          const next: CameraAsk =
+            m.type === "agent.request_camera"
+              ? { kind: "look", requestId: m.requestId, prompt: m.prompt, reason: m.reason, stepId: m.stepId }
+              : { kind: "photo", requestId: m.requestId, prompt: m.prompt || m.caption?.hi || m.caption?.en || "", reason: m.caption?.en || "step photo", stepId: m.stepId };
+          if (askRef.current) send({ type: "camera.unavailable", requestId: next.requestId });
+          else {
+            askRef.current = next;
+            setAsk(next);
+          }
           break;
-        case "agent.capture_photo":
-          void opts.current.grab().then((jpeg) => {
-            if (jpeg) {
-              setFlash((n) => n + 1);
-              send({ type: "camera.frame", reason: "photo", requestId: m.requestId, jpeg, ...(m.stepId ? { stepId: m.stepId } : {}) });
-            } else send({ type: "camera.unavailable", requestId: m.requestId });
-          });
-          break;
+        }
         case "photo.saved":
           pushChanges([m.photo.caption?.en ? "Photo · " + m.photo.caption.en : "Photo saved"]);
           setLedger((l) => (l ? attachPhoto(l, m.photo) : l));
@@ -184,6 +187,29 @@ export function useLive(o: LiveOptions) {
     },
     [pushChanges, send, startTextFallback],
   );
+
+  const openMic = useCallback(
+    () =>
+      startMic(
+        (pcm) => {
+          if (!mutedRef.current) link.current?.audio(pcm);
+        },
+        (rms) => setLevel(mutedRef.current ? 0 : Math.min(1, rms * 6)),
+      ),
+    [],
+  );
+
+  const reviveMic = useCallback(async () => {
+    const mic = stopMic.current;
+    if (!mic || (await mic.alive())) return;
+    mic();
+    stopMic.current = null;
+    try {
+      stopMic.current = await openMic();
+    } catch {
+      setError("The microphone stopped. Finish and continue the recording to carry on.");
+    }
+  }, [openMic]);
 
   const begin = useCallback(async () => {
     if (starting.current) return;
@@ -226,12 +252,7 @@ export function useLive(o: LiveOptions) {
     // voice already playing. Connecting afterwards keeps the greeting clean.
     let micFailed = false;
     try {
-      stopMic.current = await startMic(
-        (pcm) => {
-          if (!mutedRef.current) link.current?.audio(pcm);
-        },
-        (rms) => setLevel(mutedRef.current ? 0 : Math.min(1, rms * 6)),
-      );
+      stopMic.current = await openMic();
     } catch {
       micFailed = true;
     }
@@ -259,7 +280,7 @@ export function useLive(o: LiveOptions) {
       startTextFallback();
     }
     starting.current = false;
-  }, [handle, send, startTextFallback]);
+  }, [handle, openMic, send, startTextFallback]);
 
   // Simulated hearing level while the demo cook is talking.
   useEffect(() => {
@@ -332,14 +353,17 @@ export function useLive(o: LiveOptions) {
       hush();
     },
     answerCamera: (jpeg: string | null) => {
-      const a = ask;
+      const a = askRef.current;
+      askRef.current = null;
       setAsk(null);
       if (!a) return;
       if (jpeg) {
         setFlash((n) => n + 1);
-        send({ type: "camera.frame", reason: "requested", requestId: a.requestId, jpeg, ...(a.stepId ? { stepId: a.stepId } : {}) });
+        send({ type: "camera.frame", reason: a.kind === "photo" ? "photo" : "requested", requestId: a.requestId, jpeg, ...(a.stepId ? { stepId: a.stepId } : {}) });
       } else send({ type: "camera.unavailable", requestId: a.requestId });
     },
+    /** Reopen the mic if the phone cut it off (iOS does when its camera app opens). */
+    reviveMic,
     sendText: (text: string) => send({ type: "text.input", text }),
     /** A frame the phone sent by itself because the scene changed. */
     watchFrame: (jpeg: string) => send({ type: "camera.frame", reason: "watch", jpeg }),

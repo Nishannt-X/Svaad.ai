@@ -222,6 +222,8 @@ export const AgentRequestCamera = z.object({
 export const AgentCapturePhoto = z.object({
   type: z.literal("agent.capture_photo"),
   requestId: z.string(),
+  /** What Svaad said when asking for the photo, in the cook's language. */
+  prompt: z.string().default(""),
   stepId: z.string().nullable().default(null),
   caption: Bilingual.nullable().default(null),
 });
