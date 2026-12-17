@@ -88,7 +88,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
   }, []);
 
   const begin = async () => {
-    if (cam) void startCamera();
+    if (cam && !s.demo) void startCamera();
     await s.begin();
   };
 
@@ -117,7 +117,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
 
   const answer = async (show: boolean) => {
     if (!show) return s.answerCamera(null);
-    if (cam) await startCamera();
+    if (cam && !s.demo) await startCamera();
     const jpeg = await grab();
     shutter();
     if (jpeg) {
@@ -192,14 +192,14 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
             </button>
           ) : (
             <>
-              <button
+              {(!s.demo || base) && <button
                 className={"live-round" + (s.muted ? " off" : "")}
                 onClick={() => s.setMuted(!s.muted)}
                 aria-pressed={s.muted}
                 aria-label={s.muted ? t("Resume listening", "फिर से सुनो") : t("Pause listening", "सुनना रोकें")}
               >
                 {s.muted ? <MicOff /> : <Mic />}
-              </button>
+              </button>}
               {s.textMode && !s.demo && (
                 <button className="live-round" onClick={() => setTyping(true)} aria-label={t("Type instead", "टाइप करें")}>
                   <Keyboard />
@@ -239,7 +239,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         </div>
       </aside>
 
-      {s.ask && <CameraAsk prompt={s.ask.prompt} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} reason={s.ask.reason} cam={cam} onAnswer={answer} />}
+      {s.ask && <CameraAsk prompt={s.ask.prompt} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} reason={s.ask.reason} cam={cam} demo={s.demo} onAnswer={answer} />}
       {s.flash > 0 && <div key={s.flash} className="live-flash" aria-hidden />}
       {fly && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -334,12 +334,14 @@ function CameraAsk({
   gloss,
   reason,
   cam,
+  demo,
   onAnswer,
 }: {
   prompt: string;
   gloss?: string;
   reason: string;
   cam: boolean;
+  demo: boolean;
   onAnswer: (show: boolean) => Promise<void> | void;
 }) {
   const { t } = useApp();
@@ -376,12 +378,12 @@ function CameraAsk({
         {gloss && <p className="ask-gloss">{gloss}</p>}
         {count === null && (
           <div className="ask-actions">
-            <button className="btn primary big" onClick={show}>
+            {(cam || demo) && <button className="btn primary big" onClick={show}>
               <Camera aria-hidden />
-              {cam ? t("Show Svaad", "दिखाइए") : t("Show a sample photo", "नमूना फ़ोटो दिखाएँ")}
-            </button>
+              {demo ? t("Show a sample photo", "नमूना फ़ोटो दिखाएँ") : t("Show Svaad", "दिखाइए")}
+            </button>}
             <button className="btn quiet ask-skip" onClick={() => onAnswer(false)}>
-              {t("Not now", "अभी नहीं")}
+              {cam || demo ? t("Not now", "अभी नहीं") : t("Continue with voice", "बोलकर जारी रखें")}
             </button>
           </div>
         )}

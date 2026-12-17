@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Camera, CameraOff, ChevronRight, Mic, ShieldCheck } from "lucide-react";
+import { BookOpen, Camera, CameraOff, ChevronRight, Mic, Play, ShieldCheck } from "lucide-react";
 import { client } from "@/lib/api";
 import { load, save } from "@/lib/api/store";
 import { useApp, useLoad } from "@/lib/app";
@@ -48,25 +48,25 @@ export function RecordStart() {
 
   return (
     <div className="rs">
-      <TopBar title={t("Record a recipe", "रेसिपी रिकॉर्ड करें")} />
+      <TopBar title={serviceSessions ? t("Record a recipe", "रेसिपी रिकॉर्ड करें") : t("Try a sample session", "नमूना सत्र देखें")} />
       <section className="rs-hero">
         <div className="rs-hero-art" aria-hidden>
           <Cover art="kitchen" className="rs-hero-cover" priority sizes="(max-width: 900px) 100vw, 50vw" />
         </div>
         <div className="rs-hero-text">
-          <p className="label">{serviceSessions ? t("Live kitchen", "लाइव रसोई") : t("Demo kitchen · a sample conversation plays", "डेमो रसोई · एक नमूना बातचीत चलेगी")}</p>
-          <h1 className="display h1">{t("Cook as you always do. Just talk.", "जैसे हमेशा बनाती हैं, वैसे बनाइए। बस बोलती जाइए।")}</h1>
+          <p className="label">{serviceSessions ? t("Live kitchen", "लाइव रसोई") : t("Sample conversation", "नमूना बातचीत")}</p>
+          <h1 className="display h1">{serviceSessions ? t("Cook as you always do. Just talk.", "जैसे हमेशा बनाती हैं, वैसे बनाइए। बस बोलती जाइए।") : t("Masala Maggi, step by step", "मसाला मैगी, एक-एक चरण")}</h1>
           <p className="lede">
-            {t(
+            {serviceSessions ? t(
               "Svaad listens, writes the recipe in your words, and asks only for what is missing. No typing.",
               "Svaad सुनता है, आपके शब्दों में रेसिपी लिखता है, और सिर्फ़ वही पूछता है जो छूट गया। कुछ टाइप नहीं करना।",
-            )}
+            ) : t("Follow a cook and Svaad as their conversation becomes a recipe. Your microphone and camera stay off during the sample.", "देखिए कैसे रसोइए और Svaad की बातचीत से रेसिपी बनती है। नमूना चलते समय आपका माइक और कैमरा बंद रहेंगे।")}
           </p>
         </div>
       </section>
 
       <section className="rs-panel card">
-        <h2 className="rs-q">{t("Which language will you speak?", "आप किस भाषा में बोलेंगी?")}</h2>
+        <h2 className="rs-q">{serviceSessions ? t("Which language will you speak?", "आप किस भाषा में बोलेंगी?") : t("Choose Svaad’s voice language", "Svaad की आवाज़ की भाषा चुनें")}</h2>
         <div className="rs-langs" role="radiogroup" aria-label={t("Speaking language", "बोलने की भाषा")}>
           {langs.map((l) => (
             <button key={l.id} role="radio" aria-checked={speech === l.id} className="rs-lang" onClick={() => setSpeech(l.id)}>
@@ -76,14 +76,14 @@ export function RecordStart() {
           ))}
         </div>
 
-        <button className="rs-cam" role="switch" aria-checked={camera} onClick={() => setCamera(!camera)}>
+        {serviceSessions && <button className="rs-cam" role="switch" aria-checked={camera} onClick={() => setCamera(!camera)}>
           {camera ? <Camera aria-hidden /> : <CameraOff aria-hidden />}
           <span>
             <b>{camera ? t("Camera allowed when Svaad asks", "Svaad पूछे तो कैमरा चलेगा") : t("Camera off", "कैमरा बंद")}</b>
             <small>{t("Svaad asks before every look. You can always say not now.", "हर बार पहले पूछेगा। आप कभी भी मना कर सकती हैं।")}</small>
           </span>
           <span className="rs-switch" aria-hidden />
-        </button>
+        </button>}
 
         {needsSignIn ? (
           <Link href="/auth?next=/record" className="btn primary big block">
@@ -91,10 +91,11 @@ export function RecordStart() {
           </Link>
         ) : (
           <button className="btn primary big block rs-go" onClick={() => go("new")} data-tour="record-start">
-            <Mic aria-hidden />
-            {t("Start cooking", "खाना बनाना शुरू करें")}
+            {serviceSessions ? <Mic aria-hidden /> : <Play aria-hidden />}
+            {serviceSessions ? t("Start cooking", "खाना बनाना शुरू करें") : t("Play sample session", "नमूना सत्र चलाएँ")}
           </button>
         )}
+        {!serviceSessions && <Link href="/book/leela-dal-tadka" className="btn secondary block"><BookOpen aria-hidden />{t("Read a sample book · Dal Tadka", "नमूना किताब पढ़ें · दाल तड़का")}</Link>}
         <p className="rs-consent">
           <ShieldCheck aria-hidden size={18} />
           <span>
@@ -104,8 +105,8 @@ export function RecordStart() {
                   "माइक सिर्फ़ सत्र के दौरान चालू रहता है। रेसिपी आपकी है, और जब तक आप न चाहें, निजी रहती है।",
                 )
               : t(
-                  "This demo plays a recorded sample conversation. Your microphone stays off. The recipe it makes is saved only in this browser.",
-                  "यह डेमो एक रिकॉर्ड की हुई नमूना बातचीत चलाता है। आपका माइक बंद रहता है। रेसिपी सिर्फ़ इसी ब्राउज़र में रहती है।",
+                  "The sample recipe is saved in this browser.",
+                  "नमूना रेसिपी इसी ब्राउज़र में सहेजी जाती है।",
                 )}
           </span>
         </p>
