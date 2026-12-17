@@ -13,8 +13,7 @@ import type { RecipeLedger } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { serviceSessions } from "@/lib/session/link";
-import { firstFrame, grabJpeg, openCamera } from "@/lib/session/media";
-import { startWatching } from "@/lib/session/watch";
+import { firstFrame, recordClip, type Clip } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
 import { Khata, Presence } from "./khata";
 import { shutter, useLive, type CameraAsk as Ask, type Line, type LiveTimer } from "./use-live";
@@ -46,25 +45,18 @@ export function LiveSession({ id }: { id: string }) {
 function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; base: Book | null; userKey: string }) {
   const { t, b, user, toast } = useApp();
   const router = useRouter();
-  const video = useRef<HTMLVideoElement>(null);
-  const stopCam = useRef<(() => void) | null>(null);
-  const [camOn, setCamOn] = useState(false);
-  // The start screen's choice is only where the camera begins: it can be turned on, off or flipped any time.
-  const [camWanted, setCamWanted] = useState(cam);
-  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  // No camera runs during the call. The start screen's choice says whether Svaad may open it for a short clip.
+  const camAllowed = cam;
   const [sheet, setSheet] = useState(false);
   const [history, setHistory] = useState(false);
   const [typing, setTyping] = useState(false);
   const [started] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [fly, setFly] = useState<string | null>(null);
-  // Bumped to reopen the watching camera after the phone cut it off.
-  const [camEpoch, setCamEpoch] = useState(0);
 
   const onEnded = useCallback(
     (recipeId: string, ledger: RecipeLedger) => {
       void (async () => {
-        stopCam.current?.();
         if (!serviceSessions || recipeId.startsWith("local-")) {
           const existing = await client.book(recipeId);
           if (existing) await client.saveLedger(recipeId, ledger).catch(() => undefined);
@@ -84,82 +76,9 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
     return () => clearInterval(i);
   }, []);
 
-  useEffect(() => () => stopCam.current?.(), []);
-
-  const opening = useRef<Promise<boolean> | null>(null);
-  const stopCamera = useCallback(() => {
-    stopCam.current?.();
-    stopCam.current = null;
-    setCamOn(false);
-  }, []);
-
-  /** Open the camera; on failure say why (blocked permission, no camera) and leave it off. */
-  const startCamera = useCallback(async (): Promise<boolean> => {
-    if (!video.current || stopCam.current) return !!stopCam.current;
-    // One open at a time: "Show Svaad" and the watcher can ask together.
-    if (opening.current) return opening.current.catch(() => false);
-    const el = video.current;
-    opening.current = openCamera(el, facing).then(
-      (stop) => {
-        stopCam.current = stop;
-        setCamOn(true);
-        return true;
-      },
-      (e) => {
-        throw e;
-      },
-    );
-    try {
-      return await opening.current;
-    } catch (e) {
-      const name = e instanceof DOMException ? e.name : "";
-      setCamWanted(false);
-      toast(
-        name === "NotAllowedError" || name === "SecurityError"
-          ? t(
-              "Camera permission is blocked. Allow the camera for this site in the browser settings, then tap the camera button.",
-              "कैमरे की अनुमति बंद है। ब्राउज़र सेटिंग में इस साइट के लिए कैमरा चालू कीजिए, फिर कैमरा बटन दबाइए।",
-            )
-          : name === "NotFoundError" || name === "OverconstrainedError"
-            ? t("No camera found on this device.", "इस फ़ोन में कैमरा नहीं मिला।")
-            : t("The camera could not start. Keep cooking; you can try again.", "कैमरा शुरू नहीं हुआ। आप पकाते रहिए, फिर से कोशिश कर सकते हैं।"),
-        "error",
-      );
-      return false;
-    } finally {
-      opening.current = null;
-    }
-  }, [facing, t, toast]);
-
-  // While the camera is on, it watches by itself: a frame goes to Svaad only when the scene changes.
-  const live = s.phase === "live" && camWanted && !s.demo;
-  const { watchFrame, cameraState } = s;
-  useEffect(() => {
-    if (!live) return;
-    let stop: (() => void) | null = null;
-    let cancelled = false;
-    // Opened from a timer, not the effect body: opening the camera updates state.
-    const open = setTimeout(() => {
-      void startCamera().then((ok) => {
-        if (ok && !cancelled && video.current) stop = startWatching(video.current, watchFrame);
-      });
-    }, 0);
-    return () => {
-      cancelled = true;
-      clearTimeout(open);
-      stop?.();
-      stopCamera();
-    };
-  }, [live, camEpoch, startCamera, stopCamera, watchFrame]);
-
-  // The phone's own camera app (or leaving the page) can cut off the mic and the
-  // watching camera on iOS. Coming back, reopen whatever stopped.
-  const { reviveMic } = s;
-  const revive = useCallback(() => {
-    void reviveMic();
-    const stream = video.current?.srcObject as MediaStream | null;
-    if (stream && stream.getVideoTracks().some((t) => t.readyState === "ended")) setCamEpoch((n) => n + 1);
-  }, [reviveMic]);
+  // Leaving the page (or the camera taking over the audio on iOS) can cut off the mic. Coming back, reopen it.
+  const { reviveMic, cameraState } = s;
+  const revive = useCallback(() => void reviveMic(), [reviveMic]);
   useEffect(() => {
     const back = () => document.visibilityState === "visible" && revive();
     document.addEventListener("visibilitychange", back);
@@ -172,11 +91,11 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
     };
   }, [revive]);
 
-  // Svaad knows whether it can look, so it never claims the camera is unavailable when it is on.
+  // Svaad knows whether the cook allowed short camera clips.
   const connected = s.phase === "live" && !s.demo;
   useEffect(() => {
-    if (connected) cameraState(camWanted);
-  }, [connected, camWanted, cameraState]);
+    if (connected) cameraState(camAllowed);
+  }, [connected, camAllowed, cameraState]);
 
   const begin = async () => {
     await s.begin();
@@ -206,14 +125,13 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
       }
     : null;
 
-  /** The cook sent the picture they took or chose (or declined with null). */
-  const answer = (jpeg: string | null) => {
-    if (jpeg) {
-      shutter();
-      setFly("data:image/jpeg;base64," + jpeg);
+  /** The clip is done (picture + clip), or the cook said not now (null). */
+  const answer = (shot: { jpeg: string; clip: Clip | null } | null) => {
+    if (shot) {
+      setFly("data:image/jpeg;base64," + shot.jpeg);
       setTimeout(() => setFly(null), 1100);
     }
-    s.answerCamera(jpeg);
+    s.answerCamera(shot?.jpeg ?? null, shot?.clip ?? null);
     revive();
   };
 
@@ -221,10 +139,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
     <div className="live on-dark">
       <div className="live-stage">
         <div className="live-scene">
-          <video ref={video} className={"live-video" + (camOn ? " on" : "")} playsInline muted aria-hidden />
-          {!camOn && (
-            <Image src="/art/kitchen.webp" alt="" fill priority sizes="(max-width: 900px) 100vw, 60vw" className="live-art" />
-          )}
+          <Image src="/art/kitchen.webp" alt="" fill priority sizes="(max-width: 900px) 100vw, 60vw" className="live-art" />
           <div className="live-scene-fade" />
           <header className="live-top">
             <button className="live-icon" onClick={() => (s.phase === "live" ? s.finish() : router.push("/record"))} aria-label={t("Leave session", "सत्र छोड़ें")}>
@@ -236,27 +151,6 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
             </span>
             {s.demo && <span className="live-chip quiet">{t("Demo replay", "डेमो")}</span>}
             <span className="live-spacer" />
-            {!s.demo && s.phase !== "gate" && (
-              <>
-                {camOn && (
-                  <button
-                    className="live-icon"
-                    onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))}
-                    aria-label={t("Flip camera", "कैमरा पलटें")}
-                  >
-                    <SwitchCamera />
-                  </button>
-                )}
-                <button
-                  className={"live-icon" + (camWanted ? "" : " off")}
-                  onClick={() => setCamWanted((w) => !w)}
-                  aria-pressed={camWanted}
-                  aria-label={camWanted ? t("Turn camera off", "कैमरा बंद करें") : t("Turn camera on", "कैमरा चालू करें")}
-                >
-                  {camWanted ? <Camera /> : <CameraOff />}
-                </button>
-              </>
-            )}
             {s.lastMs && <span className="live-chip quiet num" title={t("Last reply time", "पिछला जवाब")}>{(s.lastMs / 1000).toFixed(1)} s</span>}
           </header>
           {(s.timers.length > 0 || running.length > 0) && (
@@ -354,20 +248,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         </div>
       </aside>
 
-      {s.ask && (
-        <CameraAsk
-          key={s.ask.requestId}
-          ask={s.ask}
-          gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss}
-          demo={s.demo}
-          watching={() => {
-            // The camera that is already watching, if any: the viewfinder shares it (a phone gives a page one camera at a time).
-            const stream = camOn ? (video.current?.srcObject as MediaStream | null) : null;
-            return stream && stream.getVideoTracks().some((x) => x.readyState === "live") ? stream : null;
-          }}
-          onAnswer={answer}
-        />
-      )}
+      {s.ask && <ClipAsk key={s.ask.requestId} ask={s.ask} gloss={s.lines.findLast((l) => l.who === "svaad")?.gloss} demo={s.demo} allowed={camAllowed} onAnswer={answer} />}
       {s.flash > 0 && <div key={s.flash} className="live-flash" aria-hidden />}
       {fly && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -476,89 +357,108 @@ function TimerChip({ timer, now, onDismiss }: { timer: LiveTimer; now: number; o
 }
 
 /**
- * Svaad asks to see something or for a step photo. The card opens the camera
- * live in a viewfinder; the cook frames it, takes the picture, checks it and
- * sends it. Nothing is taken without them. A camera opened just for this
- * closes again with the card; a camera that was already watching keeps going.
+ * Svaad asks to see something or for a step photo. The camera opens by
+ * itself, gives the cook a moment to point it, records a 3–4 second clip,
+ * keeps its sharpest picture and closes. The cook only points the phone and
+ * can say "Not now" at any time.
  */
-function CameraAsk({
+function ClipAsk({
   ask,
   gloss,
   demo,
-  watching,
+  allowed,
   onAnswer,
 }: {
   ask: Ask;
   gloss?: string;
   demo: boolean;
-  watching: () => MediaStream | null;
-  onAnswer: (jpeg: string | null) => void;
+  allowed: boolean;
+  onAnswer: (shot: { jpeg: string; clip: Clip | null } | null) => void;
 }) {
   const { t } = useApp();
   const view = useRef<HTMLVideoElement>(null);
-  const own = useRef<MediaStream | null>(null);
-  const [state, setState] = useState<"opening" | "ready" | "blocked" | "failed">("opening");
+  const stream = useRef<MediaStream | null>(null);
+  const run = useRef(0);
+  const [state, setState] = useState<"opening" | "aim" | "recording" | "done" | "blocked" | "failed">("opening");
+  const [count, setCount] = useState(3);
   const [facing, setFacing] = useState<"environment" | "user">("environment");
-  const [shared, setShared] = useState(false);
-  const [shot, setShot] = useState<string | null>(null);
 
-  const closeOwn = useCallback(() => {
-    own.current?.getTracks().forEach((x) => x.stop());
-    own.current = null;
+  const close = useCallback(() => {
+    stream.current?.getTracks().forEach((x) => x.stop());
+    stream.current = null;
   }, []);
 
-  const open = useCallback(
+  const go = useCallback(
     async (face: "environment" | "user") => {
+      const my = ++run.current;
+      const live = () => my === run.current;
       const v = view.current;
       if (!v) return;
+      close();
       setState("opening");
       try {
-        let stream = own.current ? null : watching();
-        setShared(!!stream);
-        if (!stream) {
-          closeOwn();
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
-          own.current = stream;
-        }
-        v.srcObject = stream;
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: face }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        if (!live()) return s.getTracks().forEach((x) => x.stop());
+        stream.current = s;
+        v.srcObject = s;
         v.muted = true;
         v.playsInline = true;
         void v.play().catch(() => undefined);
-        // Ready only once a real frame is showing, so a picture is never black.
         await firstFrame(v, 8000);
-        setState("ready");
+        // A moment to point the phone at it.
+        setState("aim");
+        for (let n = 3; n > 0; n--) {
+          if (!live()) return;
+          setCount(n);
+          await sleep(800);
+        }
+        if (!live()) return;
+        setState("recording");
+        const shot = await recordClip(v, s, 3600);
+        if (!live()) return;
+        setState("done");
+        shutter();
+        close();
+        onAnswer(shot);
       } catch (e) {
+        if (!live()) return;
+        close();
         const name = e instanceof DOMException ? e.name : "";
         setState(name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "failed");
       }
     },
-    [closeOwn, watching],
+    [close, onAnswer],
   );
 
   useEffect(() => {
     if (demo) return;
-    // Opened from a timer, not the effect body: opening updates state.
-    const go = setTimeout(() => void open("environment"), 0);
+    // The cook did not allow the camera: decline at once.
+    if (!allowed) return onAnswer(null);
+    const start = setTimeout(() => void go("environment"), 0);
     return () => {
-      clearTimeout(go);
-      closeOwn();
+      clearTimeout(start);
+      // A counter, not a DOM node: bumping it stops a clip still in progress.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      run.current++;
+      close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const snap = () => {
-    const v = view.current;
-    if (!v || state !== "ready" || !v.videoWidth) return;
-    shutter();
-    setShot(grabJpeg(v));
-  };
   const flip = () => {
     const next = facing === "environment" ? "user" : "environment";
     setFacing(next);
-    closeOwn();
-    void open(next);
+    void go(next);
   };
-  const sample = async () => setShot(await standIn());
+  const sample = async () => {
+    const jpeg = await standIn();
+    if (jpeg) onAnswer({ jpeg, clip: null });
+  };
+  const skip = () => {
+    run.current++;
+    close();
+    onAnswer(null);
+  };
 
   return (
     <div className="ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
@@ -566,7 +466,14 @@ function CameraAsk({
         {!demo && (
           <div className={"ask-finder" + (facing === "user" ? " mirror" : "")}>
             <video ref={view} playsInline muted autoPlay aria-label={t("Camera", "कैमरा")} />
-            {state === "opening" && <p className="ask-note">{t("Opening the camera…", "कैमरा खुल रहा है…")}</p>}
+            {state === "aim" && <b className="ask-count num">{count}</b>}
+            {state === "recording" && (
+              <span className="ask-rec">
+                <span className="live-rec on" aria-hidden />
+                {t("Recording", "रिकॉर्ड हो रहा है")}
+              </span>
+            )}
+            {state === "opening" && <p className="ask-note">{t("Turning the camera on…", "कैमरा ऑन हो रहा है…")}</p>}
             {state === "blocked" && (
               <p className="ask-note">
                 {t(
@@ -576,20 +483,24 @@ function CameraAsk({
               </p>
             )}
             {state === "failed" && <p className="ask-note">{t("The camera did not start.", "कैमरा शुरू नहीं हुआ।")}</p>}
-            {state === "ready" && !shared && !shot && (
+            {state === "aim" && (
               <button className="live-icon ask-flip" onClick={flip} aria-label={t("Flip camera", "कैमरा पलटें")}>
                 <SwitchCamera />
               </button>
             )}
           </div>
         )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {shot && <img src={"data:image/jpeg;base64," + shot} alt={t("Your photo", "आपकी फ़ोटो")} className="ask-shot" />}
       </div>
       <div className="ask-card">
         <p className="ask-reason">
           <Camera aria-hidden size={16} />
-          {ask.kind === "photo" ? t("Svaad would like a photo", "Svaad एक फ़ोटो चाहता है") : t("Svaad would like to see", "Svaad देखना चाहता है")}
+          {state === "aim"
+            ? t("Point the phone at it", "फ़ोन उस तरफ़ कीजिए")
+            : state === "recording"
+              ? t("Hold steady for a few seconds", "कुछ सेकंड फ़ोन स्थिर रखिए")
+              : ask.kind === "photo"
+                ? t("A short clip for your recipe", "आपकी रेसिपी के लिए छोटी वीडियो")
+                : t("Svaad would like to see", "Svaad देखना चाहता है")}
           <span className="sr-only">: {ask.reason}</span>
         </p>
         {ask.prompt && (
@@ -597,36 +508,22 @@ function CameraAsk({
             {ask.prompt}
           </h2>
         )}
-        {gloss && !shot && <p className="ask-gloss">{gloss}</p>}
+        {gloss && <p className="ask-gloss">{gloss}</p>}
         <div className="ask-actions">
-          {shot ? (
-            <>
-              <button className="btn primary big" onClick={() => onAnswer(shot)}>
-                <Send aria-hidden />
-                {t("Send to Svaad", "Svaad को भेजिए")}
-              </button>
-              <button className="btn secondary" onClick={() => (demo ? sample() : setShot(null))}>
-                <RotateCcw aria-hidden />
-                {t("Take again", "फिर से लीजिए")}
-              </button>
-            </>
-          ) : demo ? (
+          {demo ? (
             <button className="btn primary big" onClick={sample}>
               <Camera aria-hidden />
               {t("Show a sample photo", "नमूना फ़ोटो दिखाएँ")}
             </button>
-          ) : state === "blocked" || state === "failed" ? (
-            <button className="btn primary big" onClick={() => void open(facing)}>
-              <RotateCcw aria-hidden />
-              {t("Try the camera again", "कैमरा फिर से खोलिए")}
-            </button>
           ) : (
-            <button className="btn primary big" onClick={snap} disabled={state !== "ready"}>
-              <Camera aria-hidden />
-              {state === "ready" ? t("Take the photo", "फ़ोटो लीजिए") : t("Opening the camera…", "कैमरा खुल रहा है…")}
-            </button>
+            (state === "blocked" || state === "failed") && (
+              <button className="btn primary big" onClick={() => void go(facing)}>
+                <RotateCcw aria-hidden />
+                {t("Try the camera again", "कैमरा फिर से खोलिए")}
+              </button>
+            )
           )}
-          <button className="btn quiet ask-skip" onClick={() => onAnswer(null)}>
+          <button className="btn quiet ask-skip" onClick={skip}>
             {t("Not now", "अभी नहीं")}
           </button>
         </div>
@@ -634,6 +531,8 @@ function CameraAsk({
     </div>
   );
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Demo stand-in frame when the camera is off: a crop of the dal plate art. */
 async function standIn(): Promise<string | null> {

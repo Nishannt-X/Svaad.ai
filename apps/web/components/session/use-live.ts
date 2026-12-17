@@ -352,7 +352,7 @@ export function useLive(o: LiveOptions) {
       speaker.current?.stop();
       hush();
     },
-    answerCamera: (jpeg: string | null) => {
+    answerCamera: (jpeg: string | null, clip?: { mime: string; data: string } | null) => {
       const a = askRef.current;
       askRef.current = null;
       setAsk(null);
@@ -360,6 +360,8 @@ export function useLive(o: LiveOptions) {
       if (jpeg) {
         setFlash((n) => n + 1);
         send({ type: "camera.frame", reason: a.kind === "photo" ? "photo" : "requested", requestId: a.requestId, jpeg, ...(a.stepId ? { stepId: a.stepId } : {}) });
+        // The clip follows its picture and is kept with it.
+        if (clip) send({ type: "camera.clip", requestId: a.requestId, mime: clip.mime, data: clip.data });
       } else send({ type: "camera.unavailable", requestId: a.requestId });
     },
     /** Reopen the mic if the phone cut it off (iOS does when its camera app opens). */

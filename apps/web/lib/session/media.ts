@@ -282,6 +282,83 @@ export function firstFrame(video: HTMLVideoElement, timeoutMs = 8000) {
   });
 }
 
+export type Clip = { mime: string; data: string };
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+/** How sharp a frame is (variance of a Laplacian on a small grey copy): blurry, moving frames score low. */
+function sharpness(video: HTMLVideoElement) {
+  const w = 160;
+  const h = Math.max(1, Math.round((w * (video.videoHeight || 3)) / (video.videoWidth || 4)));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(video, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const grey = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) grey[i] = 0.299 * d[i * 4]! + 0.587 * d[i * 4 + 1]! + 0.114 * d[i * 4 + 2]!;
+  let sum = 0;
+  let sq = 0;
+  let n = 0;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const lap = grey[i - 1]! + grey[i + 1]! + grey[i - w]! + grey[i + w]! - 4 * grey[i]!;
+      sum += lap;
+      sq += lap * lap;
+      n++;
+    }
+  return n ? sq / n - (sum / n) ** 2 : 0;
+}
+
+async function toBase64(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/**
+ * Records a short clip from a live camera and keeps its sharpest moment as the
+ * picture. The clip is kept when the phone can record one (MP4 on iPhone,
+ * WebM elsewhere) and it is small enough to send.
+ */
+export async function recordClip(video: HTMLVideoElement, stream: MediaStream, ms = 3600): Promise<{ jpeg: string; clip: Clip | null }> {
+  const types = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+  const mime = typeof MediaRecorder !== "undefined" ? types.find((m) => MediaRecorder.isTypeSupported(m)) : undefined;
+  const chunks: Blob[] = [];
+  let rec: MediaRecorder | null = null;
+  if (mime) {
+    try {
+      rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1_500_000 });
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.start();
+    } catch {
+      rec = null;
+    }
+  }
+  const t0 = performance.now();
+  const frames: { jpeg: string; score: number }[] = [];
+  for (const f of [0.3, 0.55, 0.8]) {
+    await wait(f * ms - (performance.now() - t0));
+    if (video.videoWidth) frames.push({ score: sharpness(video), jpeg: grabJpeg(video) });
+  }
+  await wait(ms - (performance.now() - t0));
+  let clip: Clip | null = null;
+  if (rec && rec.state !== "inactive") {
+    await new Promise<void>((done) => {
+      rec!.onstop = () => done();
+      rec!.stop();
+    });
+    const blob = new Blob(chunks, { type: mime });
+    if (blob.size > 1000 && blob.size < 2_500_000) clip = { mime: mime!.split(";")[0]!, data: await toBase64(blob) };
+  }
+  const best = frames.sort((a, b) => b.score - a.score)[0];
+  if (!best) throw new Error("no picture from the camera");
+  return { jpeg: best.jpeg, clip };
+}
+
 /** JPEG of the current video frame: base64 without the data: prefix, ≤1024 px. */
 export function grabJpeg(video: HTMLVideoElement, maxEdge = 1024, quality = 0.8) {
   const w = video.videoWidth || 640;

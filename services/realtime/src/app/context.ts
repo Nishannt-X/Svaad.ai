@@ -88,6 +88,7 @@ export async function withPhotoUrls(media: MediaStore, ledger: RecipeLedger): Pr
   const l = structuredClone(ledger);
   const sign = async (p: Photo) => {
     p.url = await media.getUrl(p.key).catch(() => null);
+    if (p.clipKey) p.clipUrl = await media.getUrl(p.clipKey).catch(() => null);
   };
   await Promise.all(l.steps.flatMap((s) => s.photos.map(sign)));
   return l;

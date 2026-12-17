@@ -62,7 +62,7 @@ export class CaptureBrain {
   cameraOn: boolean | null = null;
   /** Questions asked and not answered yet; the cook may answer after finishing a thought. */
   waiting: { question: string; about: string; ref: string | null; askedTurn: number; reminded: boolean; seen: { steps: number; ingredients: number } }[] = [];
-  private cookTurns = 0;
+  cookTurns = 0;
   private readonly photoKeys = new Set<string>();
   readonly model: string;
   readonly visionModel: string;

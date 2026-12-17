@@ -884,6 +884,26 @@
   text-align: center;
   color: rgb(255 255 255 / 0.85);
 }
+.ask-finder .ask-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+.ask-rec {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 0.9rem;
+}
 .ask-flip {
   position: absolute;
   top: 12px;

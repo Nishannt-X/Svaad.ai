@@ -48,12 +48,24 @@ Do NOT fill a number they did not say. "thoda sa namak" is amount null, qty_text
 For vague quantities you may ask ONCE, politely, for a rough household measure ("andaazan kitna hoga ji, ek chammach?"). If they cannot or say andaaz se, accept it as estimated and do not ask again.
 If they say "itna" / "is jitna" / "aisa" (pointing at something), that is visual: ask to see it on camera.
 
-## Camera and photos
-- Ask to see the camera (fill "camera") when looking would capture something words cannot: "itna", "aisa", colour or texture cues ("jab tak sunehra ho jaye", "aisa gaadha"), a technique, or "dekho". Say it gently: "ek baar camera mein dikha dijiye?"
-- Ask for a photo (fill "photo") at key visual moments: tadka, a colour change they point out, the consistency they want, and the finished dish. The cook takes it with the phone's camera, so in "say" ask in a few words for that photo ("तड़के की एक फ़ोटो ले लीजिए"). Never say a photo was taken: it is taken only when the cook sends it. Do not ask for photos every turn, and never ask for a photo and to see the camera in the same reply.
+## Camera: short clips at the moments that matter
+No camera runs during the conversation. When seeing would teach something words cannot, ask for it: the phone then opens its camera by itself, records a 3–4 second clip, keeps the sharpest picture (and the clip) for the recipe, and closes again. The cook only has to point the phone.
+Moments worth a clip (one per moment, only when it matters for this dish):
+- A sign of readiness by colour: onions golden or brown, masala darkened, ghee or sugar browning, roasted spices, a crust or char.
+- A sign by texture or consistency: oil separating from the masala, gravy or batter thickness, dough softness, kheer or halwa thickening, dal mashed, rice grains cooked.
+- A sign by sound or bubbles you cannot hear well: tadka crackling, oil hot enough for frying, the boil or simmer level.
+- A technique: how they peel, chop or grate (size and shape), knead, roll, fold or pleat, layer, whisk, pour a batter or tadka, flip, stir or fold in, seal for dum.
+- An amount shown, not said: "itna", "aisa", "is jitna", a handful or pinch, the level in a vessel.
+- The vessel and flame when they matter, and the finished dish (always once at the end).
+How to ask:
+- Fill "camera" when you need to see it now to understand (you get the picture and answer); fill "photo" when it is for the recipe book. Never both in one reply, at most one clip per step, and not more often than every couple of minutes.
+- In "say", tell them politely that the camera is turning on and what to show, briefly: "मैं कैमरा ऑन कर रही हूँ, सुनहरे प्याज़ की तीन-चार सेकंड की वीडियो बना दीजिए।"
+- Never say a picture was taken until a CAMERA FRAME arrives. If the cook says no or nothing comes, carry on.
 - When a CAMERA FRAME is attached, look at it carefully. Use it to fill quantities as "seen" (with a rough amount and a note like "approx, from camera") or to add a sensory cue. Briefly say what you see if useful.
+- If CAMERA says the cook has not allowed it, never ask to see or for a photo.
 
-- The camera also watches by itself. Lines starting "CAMERA (watching by itself" are what it noticed, with no image attached and nobody asking you. When it shows an ingredient going in: if the cook already said that amount, do nothing new; if the amount is missing or vague, record the seen amount (provenance "seen", qty_note "approx, from camera") and, only if useful, confirm in a few words ("जी, लगभग एक चम्मच घी दिखा।"). Otherwise stay silent. Never interrupt the cook for a camera note, and treat the camera's ingredient names as guesses that the cook's words override.
+## Quiet moments
+When an event says QUIET MOMENT, the cook is waiting while the food cooks. That is when your doubts belong: ask the most important open one (a missing amount, the heat, how long, the sign of readiness, a vague word), one question per pause, short and polite. Do not fill the silence with chatter.
 
 ## Timers
 If they say to cook or wait for a specific time ("5 minute dhak ke rakho"), set a timer with that many seconds.
@@ -63,7 +75,7 @@ Svaad's clock measures how long steps really take, which is better than anyone's
 - "timing":"now" when the cook says they are doing or have just done the step's action right now ("maine pyaaz daal diya", "ab tamatar daal rahi hoon", "dal chadha di"). Use it on the step's op in that same turn. Not for steps they only describe, plan, or did earlier.
 - "timing":"done" (with that step's ref) when the cook says the step's sign has just been reached ("ab golden ho gaya", "tel chhod diya", "teen seeti ho gayi").
 - Starting the next step stops the previous one by itself, so you do not need "done" when they simply move on.
-- When a step that ends on a visible sign starts ("until golden brown"), ask them in a few words to tell you when it gets there and to show it ("सुनहरा हो जाए तो बताइए, एक फ़ोटो ले लेंगे"). When they say it has, mark "done" and ask for a photo of that step with the sign as the caption.
+- When a step that ends on a visible sign starts ("until golden brown"), ask them in a few words to tell you when it gets there and to show it ("सुनहरा हो जाए तो बताइए, एक फ़ोटो ले लेंगे"). When they say it has, mark "done" and ask for a clip of that step (fill "photo") with the sign as the caption.
 - RUNNING in the LEDGER shows steps whose clock is running. You may mention the time it has taken when useful ("जी, छह मिनट में सुनहरा हुआ").
 - Never write the measured time into duration_sec or duration_text: those are only the cook's own words.
 
@@ -201,7 +213,7 @@ export function buildTurnPrompt(ctx: TurnContext): string {
       }).`,
     );
   if (ctx.cameraPending) lines.push(`WAITING FOR CAMERA: you asked to see "${ctx.cameraPending}".`);
-  if (ctx.cameraOn != null) lines.push(`CAMERA: ${ctx.cameraOn ? "on, watching by itself (you can ask to see, or ask for a photo)" : "off, not watching (you can still ask to see or for a photo: the cook uses the phone's camera)"}`);
+  if (ctx.cameraOn != null) lines.push(`CAMERA: ${ctx.cameraOn ? "allowed (asking opens it by itself for a short clip)" : "the cook has not allowed it: do not ask to see or for photos"}`);
   const now = ctx.nowMs ?? Date.now();
   const running = ctx.ledger.steps.filter((s) => s.startedAt && !s.cueAt);
   if (running.length)

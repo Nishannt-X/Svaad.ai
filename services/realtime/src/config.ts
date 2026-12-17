@@ -38,6 +38,8 @@ export const config = {
   sttMinSilenceMs: Number(env("STT_MIN_SILENCE_MS", "350")),
   /** After she pauses, hold a ready reply this long if she starts talking again before it plays. */
   speechHoldMs: Number(env("SPEECH_HOLD_MS", "1800")),
+  /** Silence after which Svaad uses the pause to ask an open doubt. */
+  quietAskMs: Number(env("QUIET_ASK_MS", "20000")),
   sarvamApiKey: env("SARVAM_API_KEY", ""),
 
   /**

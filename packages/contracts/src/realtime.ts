@@ -76,6 +76,17 @@ export const TextInput = z.object({
   text: z.string().min(1),
 });
 
+/** The few-second clip a picture was taken from (after its camera.frame). */
+export const CameraClip = z.object({
+  type: z.literal("camera.clip"),
+  requestId: z.string(),
+  /** "video/mp4" (iPhone) or "video/webm". */
+  mime: z.string(),
+  /** Base64, no data: prefix. Keep under ~2.5 MB. */
+  data: z.string(),
+});
+export type CameraClip = z.infer<typeof CameraClip>;
+
 export const CameraFrame = z.object({
   type: z.literal("camera.frame"),
   /** Echo of agent.request_camera.requestId or agent.capture_photo.requestId. */
@@ -133,6 +144,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
   AudioChunk,
   TextInput,
   CameraFrame,
+  CameraClip,
   CameraUnavailable,
   CameraState,
   ClientInterrupt,

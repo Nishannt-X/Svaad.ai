@@ -67,6 +67,10 @@ export const Photo = z.object({
   caption: Bilingual.nullable().default(null),
   source: PhotoSource.default("agent"),
   takenAt: z.string(), // ISO-8601
+  /** The short clip the photo was taken from (S3 key), when there is one. */
+  clipKey: z.string().nullish(),
+  /** Short-lived URL for the clip. */
+  clipUrl: z.string().nullish(),
 });
 export type Photo = z.infer<typeof Photo>;
 

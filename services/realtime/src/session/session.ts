@@ -118,6 +118,14 @@ export class Session {
   /** Heard + seen evidence with times, saved next to the recipe for the understanding workflow. */
   private timeline: LiveTimeline | null = null;
   private lastCameraTurn = 0;
+  /** The photo saved for each camera request, so its clip can be attached when it arrives. */
+  private photoFor = new Map<string, Promise<Photo | null>>();
+  /** Last time anyone spoke (cook voice, a transcript, or Svaad), for quiet-moment questions. */
+  private lastVoiceAt = performance.now();
+  private quietTimer: ReturnType<typeof setInterval> | null = null;
+  private lastQuietAsk = 0;
+  /** Quiet-moment questions since the cook last spoke; stops nagging an absent cook. */
+  private quietAsksUnanswered = 0;
   private guide: GuideBrain | null = null;
   private state: AgentStateValue = "idle";
   private stt: SttStream | null = null;
@@ -175,6 +183,8 @@ export class Session {
         return this.onUtterance(msg.text);
       case "camera.frame":
         return this.onCameraFrame(msg.jpeg, msg.reason, msg.requestId, msg.stepId);
+      case "camera.clip":
+        return this.onCameraClip(msg.requestId, msg.mime, msg.data);
       case "camera.unavailable":
         if (msg.requestId) {
           this.cameraRequests.delete(msg.requestId);
@@ -253,6 +263,7 @@ export class Session {
       }
       this.recipe = r;
       this.capture = new CaptureBrain(r.ledger, this.model ? { model: this.model, visionModel: this.model } : {});
+      this.quietTimer = setInterval(() => this.quietCheck(), 4000);
       this.timeline = new LiveTimeline({
         recipeId: r.recipeId,
         sessionId: this.id,
@@ -351,6 +362,7 @@ export class Session {
   private async end(reason: string, notify = true) {
     if (this.ended) return;
     this.ended = true;
+    if (this.quietTimer) clearInterval(this.quietTimer);
     this.inflight?.abort.abort();
     this.stopSpeaking(false);
     this.tts.close?.();
@@ -417,6 +429,7 @@ export class Session {
   // ------------------------------------------------------------ STT events
 
   private onSpeechStart() {
+    this.lastVoiceAt = performance.now();
     if (this.speaking && performance.now() - this.speaking.startedAt > 350) this.bargeIn("voice");
     // She is talking again while a reply to her last words is being prepared:
     // hold it until we know whether she is continuing the same thought.
@@ -458,6 +471,8 @@ export class Session {
       if (held) this.releaseHold(held);
       return;
     }
+    this.lastVoiceAt = performance.now();
+    this.quietAsksUnanswered = 0;
     this.send({ type: "stt.final", utteranceId, text: clean, lang: lang === "en" ? "en" : lang ? "hi" : null });
     this.onUtterance(clean);
   }
@@ -589,7 +604,7 @@ export class Session {
           this.photoRequests.set(requestId, { stepId: step?.id ?? null, caption });
           // The card shows what Svaad said only when that was the photo request; otherwise it names the photo.
           const hindi = isDevanagari(d.say) || (!d.say && this.lang !== "en");
-          const prompt = /फ़ोटो|फोटो|photo/i.test(d.say)
+          const prompt = /फ़ोटो|फोटो|photo|कैमरा|camera|वीडियो|video/i.test(d.say)
             ? d.say
             : caption
               ? hindi
@@ -740,6 +755,7 @@ export class Session {
     if (sp.endTimer) clearTimeout(sp.endTimer);
     this.speaking = null;
     this.lastSaid = { text: sp.text, endedAt: performance.now() };
+    this.lastVoiceAt = performance.now();
     const pending = this.afterSpeechFns.splice(0);
     if (!this.ended) this.setState(this.cameraRequests.size ? "watching" : "listening");
     for (const fn of pending) fn();
@@ -788,7 +804,11 @@ export class Session {
     }
     const ledger = this.currentLedger();
     const targetStep = stepId ?? photoReq?.stepId ?? ledger.steps.at(-1)?.id ?? null;
-    if (this.mode === "capture") await this.savePhoto(bytes, targetStep, photoReq?.caption ?? null, reason === "cook" ? "cook" : "agent");
+    if (this.mode === "capture") {
+      const saving = this.savePhoto(bytes, targetStep, photoReq?.caption ?? null, reason === "cook" ? "cook" : "agent").then((p) => p ?? null);
+      if (requestId) this.photoFor.set(requestId, saving);
+      await saving;
+    }
     if (reason === "requested" || (reason === "cook" && this.mode === "guide")) {
       this.enqueue(() => this.runTurn({ images: [bytes], event: camReason ? `The cook is showing the camera because you asked: ${camReason}.` : "The cook is showing you the camera." }));
     } else if (!this.speaking && !this.inflight) {
@@ -813,7 +833,61 @@ export class Session {
     }
   }
 
-  private async savePhoto(bytes: Uint8Array, stepId: string | null, caption: Photo["caption"], source: "agent" | "cook") {
+  /** The clip a requested picture was taken from: kept with that photo. */
+  private async onCameraClip(requestId: string, mime: string, b64: string) {
+    const saving = this.photoFor.get(requestId);
+    this.photoFor.delete(requestId);
+    const photo = saving ? await saving : null;
+    if (!photo || !this.capture || !this.recipe) return;
+    const bytes = Uint8Array.from(Buffer.from(b64, "base64"));
+    if (bytes.length < 1000 || bytes.length > 3_000_000) return this.error("bad_message", "clip must be under 3 MB");
+    const type = mime.startsWith("video/mp4") ? "video/mp4" : "video/webm";
+    const key = `recipes/${this.recipe.recipeId}/clips/${photo.id}.${type === "video/mp4" ? "mp4" : "webm"}`;
+    const { media } = getApp();
+    try {
+      await media.put(key, bytes, type);
+    } catch (e) {
+      return log("clip_save_failed", { session: this.id, error: String(e) });
+    }
+    const l = structuredClone(this.capture.ledger);
+    const p = l.steps.flatMap((s) => s.photos).find((x) => x.id === photo.id);
+    if (!p) return;
+    p.clipKey = key;
+    l.version += 1;
+    l.updatedAt = new Date().toISOString();
+    this.capture.ledger = l;
+    this.recipe.ledger = l;
+    this.schedulePersist();
+  }
+
+  /**
+   * Food is cooking and nobody has spoken for a while: the right moment for
+   * Svaad's open doubts. Asks one at a time, never over speech or an open
+   * camera request, and stops after two unanswered tries.
+   */
+  private quietCheck() {
+    const c = this.capture;
+    if (this.ended || this.mode !== "capture" || !c || this.speaking || this.inflight || this.cameraRequests.size || this.photoRequests.size) return;
+    const now = performance.now();
+    if (now - this.lastVoiceAt < config.quietAskMs || now - this.lastQuietAsk < config.quietAskMs * 2) return;
+    if (this.quietAsksUnanswered >= 2 || c.cookTurns < 2) return;
+    const l = c.ledger;
+    const open =
+      c.waiting.length +
+      l.ingredients.filter((i) => i.quantity.provenance === "missing").length +
+      l.openQuestions.filter((q) => q.status === "open" || q.status === "asked").length;
+    if (!open) return;
+    this.lastQuietAsk = now;
+    this.quietAsksUnanswered++;
+    const secs = Math.round((now - this.lastVoiceAt) / 1000);
+    this.enqueue(() =>
+      this.runTurn({
+        event: `QUIET MOMENT: nobody has spoken for ${secs} s; the food is probably cooking. This is the time for your open doubts: ask the single most important one now, short and polite. If a question is WAITING FOR ANSWER, ask it again in other words. If nothing important is open, stay silent.`,
+      }),
+    );
+  }
+
+  private async savePhoto(bytes: Uint8Array, stepId: string | null, caption: Photo["caption"], source: "agent" | "cook"): Promise<Photo | undefined> {
     if (!this.capture || !this.recipe) return;
     const { media } = getApp();
     const photoId = newId("ph");
@@ -822,7 +896,8 @@ export class Session {
       await media.put(key, bytes, "image/jpeg");
     } catch (e) {
       log("photo_save_failed", { error: String(e) });
-      return this.error("internal", "could not save photo", true);
+      this.error("internal", "could not save photo", true);
+      return;
     }
     const photo: Photo = { id: photoId, key, url: null, stepId, caption, source, takenAt: new Date().toISOString() };
     const l = structuredClone(this.capture.ledger);
@@ -841,6 +916,7 @@ export class Session {
     this.send({ type: "photo.saved", photo });
     this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, l), changes: ["Photo saved"] });
     this.schedulePersist();
+    return photo;
   }
 
   private setTimer(seconds: number, hi: string | null, en: string | null, stepId: string | null) {

@@ -80,8 +80,13 @@ export function RecordStart() {
         {serviceSessions && <button className="rs-cam" role="switch" aria-checked={camera} onClick={() => setCamera(!camera)}>
           {camera ? <Camera aria-hidden /> : <CameraOff aria-hidden />}
           <span>
-            <b>{camera ? t("Camera allowed when Svaad asks", "Svaad पूछे तो कैमरा चलेगा") : t("Camera off", "कैमरा बंद")}</b>
-            <small>{t("Svaad asks before every look. You can always say not now.", "हर बार पहले पूछेगा। आप कभी भी मना कर सकती हैं।")}</small>
+            <b>{camera ? t("Short camera clips allowed", "छोटी कैमरा वीडियो की अनुमति") : t("Camera off", "कैमरा बंद")}</b>
+            <small>
+              {t(
+                "At key moments Svaad says so, records a few seconds and turns the camera off. You can always say not now.",
+                "ज़रूरी पल पर Svaad बताकर कुछ सेकंड की वीडियो लेगा, फिर कैमरा बंद। आप कभी भी मना कर सकती हैं।",
+              )}
+            </small>
           </span>
           <span className="rs-switch" aria-hidden />
         </button>}
