@@ -35,8 +35,8 @@ const allPurchases = () => load<PurchaseRecord[]>("purchases", []);
 const cookedMarks = () => load<Record<string, number>>("cooked", {});
 
 function withAccess(b: Book, user: User | null): Book {
-  const uidOf = user?.demoCookId || user?.id;
-  const owner = !!uidOf && b.ownerId === uidOf;
+  const uidOf = user?.demoCookId || user?.id || "guest";
+  const owner = b.ownerId === uidOf;
   const buyer =
     !!user && allPurchases().some((p) => p.buyerId === user.id && p.bookId === b.id);
   const access = owner ? "owner" : buyer ? "buyer" : "viewer";

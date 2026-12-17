@@ -1,5 +1,237 @@
 "use client";
+/**
+ * What Svaad understood. The cook checks the notebook and answers anything
+ * still missing by voice. Answers are stored in her words, marked "said".
+ */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Mic, RotateCcw, Square } from "lucide-react";
+import type { RecipeLedger } from "@svaad/contracts";
+import { client } from "@/lib/api";
+import { useApp, useLoad } from "@/lib/app";
+import { canListen, listen } from "@/lib/session/media";
+import type { Book } from "@/lib/model";
+import { TopBar } from "@/components/shell/app-shell";
+import { Khata } from "./khata";
 
 export function Review({ id }: { id: string }) {
-  return <p className="faint">Review {id}</p>;
+  const { t, b, user } = useApp();
+  const router = useRouter();
+  const book = useLoad(() => client.book(id), [id, user?.id]);
+  const [ledger, setLedger] = useState<RecipeLedger | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (book.data) setLedger(book.data.ledger);
+  }, [book.data]);
+
+  useEffect(() => {
+    if (book.data && book.data.access !== "owner") router.replace(`/book/${id}`);
+  }, [book.data, id, router]);
+
+  if (book.loading || !ledger)
+    return book.error || (!book.loading && !book.data) ? (
+      <div className="rv">
+        <TopBar title={t("Review", "जाँचें")} back="/record" />
+        <h1 className="display h2">{t("This recipe could not be found.", "यह रेसिपी नहीं मिली।")}</h1>
+        <Link href="/record" className="btn primary">{t("Record a recipe", "रेसिपी रिकॉर्ड करें")}</Link>
+      </div>
+    ) : (
+      <div className="content" role="status" aria-label={t("Loading", "लोड हो रहा है")}>
+        <div className="skeleton" style={{ height: 320 }} />
+      </div>
+    );
+
+  const missing = ledger.ingredients.filter((i) => i.quantity.provenance === "missing");
+  const openQs = ledger.openQuestions.filter(
+    (q) => (q.status === "open" || q.status === "asked") && !missing.some((m) => m.id === q.refId),
+  );
+
+  const persist = async (next: RecipeLedger) => {
+    setLedger(next);
+    try {
+      const saved: Book = await client.saveLedger(id, next);
+      setLedger(saved.ledger);
+    } catch (e) {
+      book.reload();
+      throw e;
+    }
+  };
+
+  const fill = async (ingredientId: string, text: string) => {
+    const next = structuredClone(ledger);
+    const i = next.ingredients.find((x) => x.id === ingredientId);
+    if (!i) return;
+    // Her words, marked as said. No number is guessed from them.
+    i.quantity = { ...i.quantity, text, provenance: "said" };
+    for (const q of next.openQuestions) if (q.refId === ingredientId) q.status = "answered";
+    await persist(next);
+  };
+
+  const dismiss = async (questionId: string) => {
+    const next = structuredClone(ledger);
+    const q = next.openQuestions.find((x) => x.id === questionId);
+    if (q) q.status = "dismissed";
+    await persist(next);
+  };
+
+  const makeBook = async () => {
+    if (
+      missing.length &&
+      !window.confirm(
+        t(
+          `${missing.length} amount${missing.length > 1 ? "s are" : " is"} still missing. Make the book anyway? They will show as missing.`,
+          `${missing.length} मात्रा अभी बाकी है। फिर भी किताब बनाएँ? वह "बाकी" दिखेगी।`,
+        ),
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      if (ledger.status !== "complete") await persist({ ...ledger, status: "complete" });
+      router.push(`/book/${id}`);
+    } catch {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rv">
+      <TopBar title={t("What Svaad understood", "Svaad ने क्या समझा")} back="/shelf?tab=drafts" />
+      <header className="rv-head">
+        <p className="label">{t("Check your recipe", "अपनी रेसिपी जाँचिए")}</p>
+        <h1 className="display h1">{b(ledger.dish.name) || t("Your recipe", "आपकी रेसिपी")}</h1>
+        {ledger.dish.name.hi && ledger.dish.name.en && (
+          <p className="rv-alt">{t(ledger.dish.name.hi, ledger.dish.name.en)}</p>
+        )}
+        <p className="lede">
+          {missing.length
+            ? t(
+                "Everything below is in your words. Answer what is missing by voice, then make the book.",
+                "नीचे सब आपके शब्दों में है। जो बाकी है, बोलकर बताइए, फिर किताब बनाइए।",
+              )
+            : t("Everything below is in your words. Nothing is missing.", "नीचे सब आपके शब्दों में है। कुछ भी बाकी नहीं।")}
+        </p>
+      </header>
+
+      <div className="rv-grid">
+        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          {(missing.length > 0 || openQs.length > 0) && (
+            <section className="rv-missing" aria-label={t("Still missing", "अभी बाकी")}>
+              <h2 className="display">{t("Still missing", "अभी बाकी")}</h2>
+              <p>{t("Tap the microphone and say the amount the way you would.", "माइक दबाइए और जैसे आप बताती हैं, वैसे मात्रा बोलिए।")}</p>
+              {missing.map((i) => (
+                <VoiceFill key={i.id} label={b(i.name)} hint={i.quantity.text ? `“${i.quantity.text}”` : undefined} onText={(text) => fill(i.id, text)} />
+              ))}
+              {openQs.map((q) => (
+                <div className="rv-fill" key={q.id}>
+                  <span>{b(q.question)}</span>
+                  <button className="btn quiet" onClick={() => dismiss(q.id)}>
+                    {t("Skip", "छोड़ें")}
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+          <section className="card rv-card">
+            <Khata ledger={ledger} compact />
+          </section>
+        </div>
+        <aside className="card rv-card" aria-label={t("Story", "कहानी")}>
+          <h2 className="display h3">{t("In your words", "आपके शब्दों में")}</h2>
+          {ledger.story ? <p>{b(ledger.story)}</p> : null}
+          {ledger.dish.description ? <p className="muted">{b(ledger.dish.description)}</p> : null}
+          {!ledger.story && !ledger.dish.description && (
+            <p className="muted">
+              {t(
+                "When you share a memory about this dish, Svaad keeps it for the first page of the book.",
+                "इस पकवान से जुड़ी कोई याद बताएँगी, तो Svaad उसे किताब के पहले पन्ने के लिए रख लेगा।",
+              )}
+            </p>
+          )}
+          <Link href={`/record/${id}`} className="btn secondary block" style={{ marginTop: 8 }}>
+            <RotateCcw aria-hidden />
+            {t("Continue recording", "रिकॉर्डिंग जारी रखें")}
+          </Link>
+        </aside>
+      </div>
+
+      <div className="rv-actions">
+        <button className="btn primary big" onClick={makeBook} disabled={busy}>
+          <BookOpen aria-hidden />
+          {busy ? t("Making the book", "किताब बन रही है") : t("Make my book", "मेरी किताब बनाइए")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function VoiceFill({ label, hint, onText }: { label: string; hint?: string; onText: (text: string) => Promise<void> }) {
+  const { t, lang } = useApp();
+  const [on, setOn] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [typing, setTyping] = useState(false);
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => stop.current?.(), []);
+
+  const start = () => {
+    if (!canListen()) {
+      setTyping(true);
+      return;
+    }
+    setOn(true);
+    setHeard("");
+    stop.current = listen(
+      lang,
+      (text, final) => {
+        setHeard(text);
+        if (final && text.trim()) {
+          stop.current?.();
+          setOn(false);
+          void onText(text.trim());
+        }
+      },
+      () => {
+        setOn(false);
+        setTyping(true);
+      },
+    );
+  };
+
+  return (
+    <div className="rv-fill">
+      <span>
+        {label}
+        <small>{on ? heard || t("Listening…", "सुन रहे हैं…") : hint || t("Amount not said yet", "मात्रा अभी नहीं बताई")}</small>
+      </span>
+      {typing ? (
+        <form
+          style={{ display: "flex", gap: 6 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = new FormData(e.currentTarget).get("q")?.toString().trim();
+            if (v) void onText(v);
+          }}
+        >
+          <input name="q" className="input" style={{ minHeight: 48, width: 140 }} aria-label={t(`Amount of ${label}`, `${label} की मात्रा`)} />
+          <button className="btn primary">{t("Save", "सहेजें")}</button>
+        </form>
+      ) : (
+        <button
+          className={"rv-mic" + (on ? " on" : "")}
+          onClick={() => {
+            if (on) {
+              stop.current?.();
+              setOn(false);
+            } else start();
+          }}
+          aria-label={on ? t("Stop listening", "सुनना बंद करें") : t(`Say the amount of ${label}`, `${label} की मात्रा बोलिए`)}
+        >
+          {on ? <Square /> : <Mic />}
+        </button>
+      )}
+    </div>
+  );
 }

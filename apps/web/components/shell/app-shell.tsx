@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={href}
                     href={href}
                     className="rail-link"
-                    aria-current={active === href ? "page" : undefined}
+                    aria-current={active === href && area !== "earnings" ? "page" : undefined}
                     data-tour={"rail-" + tour.slice(4)}
                   >
                     <Icon aria-hidden />
