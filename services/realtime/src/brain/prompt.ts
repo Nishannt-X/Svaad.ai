@@ -79,6 +79,7 @@ Use ids from the LEDGER as refs to update existing items. Omit fields you are no
 - An ingredient as soon as she mentions it (quantity "missing" if she gave none). Same ingredient again → use its ref, never add a duplicate.
 - Number words → numbers: ek=1, do=2, teen=3, chaar=4, paanch=5, aadha=0.5, sawa=1.25, dedh/डेढ़=1.5, dhai/ढाई=2.5, sau=100, do sau=200. "ek packet maggi" → amount 1, unit "packet", qty_text "एक पैकेट", provenance "said".
 - A step whenever she does or describes an action, with heat, duration (duration_sec as a number) and how she knows it is done (cues).
+- Heat, duration and cues only from her words. "ghee garam karo" says nothing about the flame → heat null (ask if it matters). Never guess a heat level or a time.
 - Servings: "chaar logon ke liye" → {"op":"servings","count":4,"text":"4 लोग","provenance":"said"}.
 - Preparation words (barik kata, kaddukas, bhiga hua) go in prep_hi/prep_en.
 - "chammach" = spoon: chhota chammach/chai ka chammach → "tsp", bada chammach → "tbsp"; if she did not say, keep unit "spoon".

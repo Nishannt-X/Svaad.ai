@@ -88,38 +88,50 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   let sayMs: number | null = null;
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
+  const RETRYABLE = /ServiceUnavailable|Throttling|ModelNotReady|InternalServer|ModelStreamError/;
   try {
-    const res = await bedrock().send(
-      new ConverseStreamCommand({
-        modelId: opts.modelId,
-        system,
-        messages,
-        inferenceConfig: { maxTokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 },
-      }),
-      { abortSignal: ac.signal },
-    );
-    for await (const ev of res.stream ?? []) {
-      const piece = ev.contentBlockDelta?.delta?.text;
-      if (piece) {
-        firstTokenMs ??= performance.now() - t0;
-        raw += piece;
-        if (sayMs == null) {
-          const m = SAY_RE.exec(raw);
-          if (m) {
-            sayMs = performance.now() - t0;
-            let say = "";
-            try {
-              say = JSON.parse(`"${m[1]}"`);
-            } catch {
-              say = m[1] ?? "";
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await bedrock().send(
+          new ConverseStreamCommand({
+            modelId: opts.modelId,
+            system,
+            messages,
+            inferenceConfig: { maxTokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 },
+          }),
+          { abortSignal: ac.signal },
+        );
+        for await (const ev of res.stream ?? []) {
+          const piece = ev.contentBlockDelta?.delta?.text;
+          if (piece) {
+            firstTokenMs ??= performance.now() - t0;
+            raw += piece;
+            if (sayMs == null) {
+              const m = SAY_RE.exec(raw);
+              if (m) {
+                sayMs = performance.now() - t0;
+                let say = "";
+                try {
+                  say = JSON.parse(`"${m[1]}"`);
+                } catch {
+                  say = m[1] ?? "";
+                }
+                opts.onSay?.(say, ACTION_RE.exec(raw)?.[1] ?? null);
+              }
             }
-            opts.onSay?.(say, ACTION_RE.exec(raw)?.[1] ?? null);
+          }
+          if (ev.metadata?.usage) {
+            inputTokens = ev.metadata.usage.inputTokens;
+            outputTokens = ev.metadata.usage.outputTokens;
           }
         }
-      }
-      if (ev.metadata?.usage) {
-        inputTokens = ev.metadata.usage.inputTokens;
-        outputTokens = ev.metadata.usage.outputTokens;
+        break;
+      } catch (err) {
+        // Retry a capacity error once, but only before any text arrived: a
+        // retry after the cook already heard part of the reply would repeat it.
+        const name = (err as Error)?.name ?? "";
+        if (attempt >= 1 || raw.length > 0 || ac.signal.aborted || !RETRYABLE.test(name)) throw err;
+        await Bun.sleep(250);
       }
     }
   } finally {

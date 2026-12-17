@@ -80,6 +80,10 @@ export const C = {
     if (want.heat && s.heat !== want.heat) return `step heat ${s.heat}, want ${want.heat}`;
     return true;
   },
+  stepHeatUnset: (re: RegExp): Check => (o) => {
+    const s = o.ledger.steps.find((x) => re.test(x.action.en) || re.test(x.action.hi));
+    return ok(!s || s.heat == null, `step "${s?.action.en}" got heat ${s?.heat} though she never said one`);
+  },
   servings: (n: number): Check => (o) => ok(o.ledger.servings.count === n, `servings ${o.ledger.servings.count}, want ${n}`),
   story: (): Check => (o) => ok(!!o.ledger.story && !!(o.ledger.story.en || o.ledger.story.hi), "story should be recorded"),
   noRepeatQuestions: (): Check => (_o, b) => {
@@ -515,6 +519,27 @@ export const CASES: EvalCase[] = [
           ghee: C.ingredient([/ghee|घी/i], { provenance: "said", amount: 2, unit: /tbsp/i }),
           hing: C.ingredient([/hing|asafoetida|हींग/i], { provenance: ["said", "estimated"] }),
           english: C.replyLang("en"),
+        },
+      },
+    ],
+  },
+  {
+    id: "heat-not-guessed",
+    lang: "hi",
+    setup: {
+      ops: [
+        { op: "cook", mode: "named", name: "कमला", address_as: "कमला जी" },
+        { op: "dish", hi: "सूजी का हलवा", en: "Suji Halwa", region: null, category: "sweet", diet: "veg" },
+      ],
+      history: [{ who: "svaad", text: "जी कमला जी, पहले क्या करती हैं?" }],
+      asked: [{ about: "name" }, { about: "dish" }],
+    },
+    turns: [
+      {
+        cook: "पहले कढ़ाई में घी गरम करो, फिर सूजी डालकर भूनो जब तक हल्का भूरा न हो जाए",
+        checks: {
+          heatGhee: C.stepHeatUnset(/ghee|घी/i),
+          roastCue: C.stepWith(/roast|सूजी|semolina|suji/i, { cue: true }),
         },
       },
     ],
