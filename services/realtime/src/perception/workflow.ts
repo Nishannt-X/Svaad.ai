@@ -21,6 +21,7 @@ import { audit, type Issue } from "./auditor";
 import { transcribe } from "./hearing";
 import { investigate, type Report } from "./investigator";
 import { audioPcm, keyframes, type Keyframe } from "./media";
+import { repair } from "./rules";
 import { sortTimeline, type TimelineEvent } from "./timeline";
 import { watch } from "./watcher";
 import type { SttProvider } from "../voice/types";
@@ -38,6 +39,7 @@ export interface WorkflowResult {
   passed: boolean;
   rounds: number;
   issuesByRound: Issue[][];
+  repairsByRound: string[][];
   timeline: TimelineEvent[];
   trace: TraceEntry[];
 }
@@ -86,18 +88,24 @@ export async function runWorkflow(o: WorkflowOptions): Promise<WorkflowResult> {
   let report: Report | null = null;
   let issues: Issue[] = [];
   const issuesByRound: Issue[][] = [];
+  const repairsByRound: string[][] = [];
   let passed = false;
   let round = 0;
   while (round < maxRounds) {
     round++;
     const inv = await node(
       "investigate",
-      (r: Awaited<ReturnType<typeof investigate>>) => ({ report: !!r.report, looks: r.looks.length, closeWatches: r.closeWatches, ingredients: r.report?.ingredients.length, steps: r.report?.steps.length, doubts: r.report?.doubts.length }),
-      () => investigate({ video: o.video, outDir: o.outDir, timeline: sortTimeline(timeline), previous: report, issues, onNewEvents: addEvents, maxLooks: round === 1 ? 12 : 6 }),
+      (r: Awaited<ReturnType<typeof investigate>>) => ({ report: !!r.report, submits: r.submits, looks: r.looks.length, closeWatches: r.closeWatches, ingredients: r.report?.ingredients.length, steps: r.report?.steps.length, doubts: r.report?.doubts.length }),
+      () => investigate({ video: o.video, outDir: o.outDir, timeline: sortTimeline(timeline), previous: report, issues, onNewEvents: addEvents, maxLooks: round === 1 ? 12 : 6, round }),
       round,
     );
     if (inv.report) report = inv.report;
     if (!report) break;
+    // Deterministic fixes (evidence times, photo frames) before the audit, so the auditor spends its effort on judgement.
+    const fixed: { report: Report; repairs: string[] } = repair(report, sortTimeline(timeline));
+    report = fixed.report;
+    repairsByRound.push(fixed.repairs);
+    log(`  repairs: ${fixed.repairs.length}`);
     const verdict = await node(
       "audit",
       (r: Awaited<ReturnType<typeof audit>>) => ({ pass: r.pass, verdict: r.verdict, codeIssues: r.codeIssues, agentIssues: r.agentIssues }),
@@ -111,5 +119,5 @@ export async function runWorkflow(o: WorkflowOptions): Promise<WorkflowResult> {
       break;
     }
   }
-  return { report, passed, rounds: round, issuesByRound, timeline: sortTimeline(timeline), trace };
+  return { report, passed, rounds: round, issuesByRound, repairsByRound, timeline: sortTimeline(timeline), trace };
 }

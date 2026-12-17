@@ -14,30 +14,14 @@ import { Agent, BedrockModel, tool } from "@strands-agents/sdk";
 import { z } from "zod";
 import { config } from "../config";
 import type { Report } from "./investigator";
+import { clashes, mentions, ruleErrors, words } from "./rules";
 import { describe, fmtTime, type TimelineEvent } from "./timeline";
 
 export interface Issue {
-  kind: "evidence" | "clash" | "unsupported" | "missing_cue" | "wasted_doubt" | "missing_step" | "other";
+  kind: "evidence" | "rule" | "clash" | "unsupported" | "missing_cue" | "wasted_doubt" | "missing_step" | "other";
   where: string;
   problem: string;
   fix: string;
-}
-
-const STOP = new Set(["the", "and", "with", "for", "of", "a", "an", "to", "in", "is", "it", "powder", "seeds", "fresh", "whole", "for", "water"]);
-const norm = (s: string) => s.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
-// Short Devanagari words ("घी", "नमक") are real ingredient names; short Latin words are mostly filler.
-const words = (s: string) => norm(s).split(" ").filter((w) => !STOP.has(w) && (w.length > 2 || (/[^\x00-\x7f]/.test(w) && w.length > 1)));
-
-function eventText(e: TimelineEvent) {
-  if (e.kind === "heard") return e.text;
-  if (e.kind === "looked") return `${e.question} ${e.answer}`;
-  const o = e.obs;
-  return [o.vessel, ...(o.contents ?? []), o.state, o.action, ...(o.added ?? []).map((a) => `${a.item} ${a.amount_seen ?? ""}`), o.hands, o.cue, o.text_on_screen].filter(Boolean).join(" ");
-}
-
-function mentions(e: TimelineEvent, terms: string[]) {
-  const t = norm(eventText(e));
-  return terms.some((w) => t.includes(w));
 }
 
 /** Code check 1: each cited time must have an event of that source mentioning the fact within ±6 s. */
@@ -60,27 +44,35 @@ export function checkEvidence(report: Report, timeline: TimelineEvent[]): Issue[
   return issues;
 }
 
-/** Code check 2: vague or missing amount in the report, while the camera saw an amount of the same thing. */
+/** Code check 2: an amount the camera saw, lost behind a vague or missing amount (whatever the label says). */
 export function findClashes(report: Report, timeline: TimelineEvent[]): Issue[] {
-  const issues: Issue[] = [];
-  for (const i of report.ingredients) {
-    if (i.provenance === "said" || i.provenance === "seen") continue;
-    const terms = words(i.en);
-    if (!terms.length) continue;
-    const sightings = timeline.flatMap((e) =>
-      e.kind === "seen"
-        ? (e.obs.added ?? []).filter((a) => a.amount_seen && terms.some((w) => norm(a.item).includes(w))).map((a) => `${fmtTime(e.t)}: ${a.item} (${a.amount_seen})`)
-        : [],
-    );
-    if (!sightings.length) continue;
-    issues.push({
-      kind: "clash",
-      where: i.en,
-      problem: `Recorded as "${i.quantity ?? "missing"}" (${i.provenance}) but the camera saw an amount: ${sightings.slice(0, 3).join("; ")}.`,
-      fix: "Record it as a mismatch (her words vs what was seen), keep her words, add the seen amount as approx. evidence, and look again if unsure.",
-    });
-  }
-  return issues;
+  return clashes(report, timeline).map((c) => ({
+    kind: "clash" as const,
+    where: c.ingredient,
+    problem: `Recorded as "${c.quantity ?? "missing"}" (${c.provenance}) but the camera saw an amount: ${c.sightings.slice(0, 3).join("; ")}.`,
+    fix: 'Keep her words, add the seen amount ("approx. …") with that seen evidence, make provenance "estimated" or "seen", and record the mismatch. Look again if unsure.',
+  }));
+}
+
+/** Code check 3: the hard rules the investigator's submit tool also enforces. */
+export function findRuleBreaks(report: Report, timeline: TimelineEvent[]): Issue[] {
+  return ruleErrors(report, timeline).map((e) => ({ kind: "rule" as const, where: e.split(":")[0]!, problem: e, fix: "See the problem text." }));
+}
+
+/**
+ * The auditor agent sometimes reports problems that are not there. Drop the
+ * ones code can disprove: a missing cue on a step that already has a seen cue.
+ */
+export function dropFalseAlarms(report: Report, issues: Issue[]): Issue[] {
+  const steps = [...report.steps].sort((a, b) => a.t - b.t);
+  const stepAt = (t: number) => steps.filter((s) => s.t <= t + 3).at(-1);
+  return issues.filter((i) => {
+    if (i.kind !== "missing_cue") return true;
+    const m = `${i.where} ${i.problem}`.match(/(\d+):(\d{2})/);
+    if (!m) return true;
+    const s = stepAt(Number(m[1]) * 60 + Number(m[2]));
+    return !s?.cues.some((c) => c.source !== "heard");
+  });
 }
 
 export const AUDITOR_PROMPT = `You are the auditor for Svaad's recipe pipeline. You check a recipe REPORT, built by an investigator agent, against the TIMELINE of what was heard and seen. You do not rewrite the recipe; you find problems precisely so the investigator can fix them.
@@ -91,12 +83,12 @@ Check:
 3. wasted_doubt: a question for the cook that the timeline already answers.
 4. missing_step: an action seen or heard that is not in the steps, or steps out of order.
 5. clash: heard and seen disagree and the report does not say so.
-Code checks (evidence times, seen amounts) are given to you already; do not repeat them, but you may add to them.
+Code checks (evidence times, seen amounts, provenance and identity rules) are given to you already; do not repeat them, but you may add to them.
 
 Be strict but fair: only real problems, each with the time and an exact fix. Call submit_audit once with verdict "pass" (no important problems left) or "revise".`;
 
 export async function audit(report: Report, timeline: TimelineEvent[], opts: { model?: string; timeoutMs?: number } = {}) {
-  const codeIssues = [...checkEvidence(report, timeline), ...findClashes(report, timeline)];
+  const codeIssues = [...checkEvidence(report, timeline), ...findClashes(report, timeline), ...findRuleBreaks(report, timeline)];
   let agentIssues: Issue[] = [];
   let verdict = "revise" as "pass" | "revise";
 
@@ -116,7 +108,7 @@ export async function audit(report: Report, timeline: TimelineEvent[], opts: { m
     }),
     callback: (a) => {
       verdict = a.verdict;
-      agentIssues = a.issues;
+      agentIssues = dropFalseAlarms(report, a.issues);
       return "Audit recorded.";
     },
   });
@@ -127,8 +119,10 @@ export async function audit(report: Report, timeline: TimelineEvent[], opts: { m
     printer: false,
   });
   const prompt = `TIMELINE:\n${timeline.map(describe).join("\n")}\n\nREPORT:\n${JSON.stringify(report)}\n\nCODE CHECK ISSUES (${codeIssues.length}):\n${codeIssues.map((i) => `- [${i.kind}] ${i.where}: ${i.problem}`).join("\n") || "none"}\n\nAudit the report, then call submit_audit.`;
-  const timeout = new Promise<void>((r) => setTimeout(r, opts.timeoutMs ?? 300000));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((r) => (timer = setTimeout(r, opts.timeoutMs ?? 300000)));
   await Promise.race([agent.invoke(prompt).catch((e) => console.warn(JSON.stringify({ event: "audit_error", error: String(e).slice(0, 200) }))), timeout]);
+  clearTimeout(timer);
 
   const issues = [...codeIssues, ...agentIssues];
   // Code checks are hard requirements: evidence and clashes must be fixed before a pass.
