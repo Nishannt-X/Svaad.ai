@@ -47,7 +47,11 @@ const uid = () =>
 
 class Cancelled extends Error {}
 
-export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
+export function startReplay(opts: ReplayOptions, raw: Emit): DemoLink {
+  let closed = false;
+  const emit: Emit = (m) => {
+    if (!closed) raw(m);
+  };
   const speed = opts.speed ?? 1;
   const glosses = new Map<string, string>();
   const waiters = new Set<{ match: (m: ClientMessageInput) => boolean; resolve: (m: ClientMessageInput | null) => void }>();
@@ -152,7 +156,7 @@ export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
       voice?.done.then(() => setTimeout(end, 250));
       interrupt = () => {
         voice?.cancel();
-        emit({ type: "tts.stop", utteranceId });
+        if (!cancelled) emit({ type: "tts.stop", utteranceId });
         end();
       };
     });
@@ -233,12 +237,14 @@ export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
   const look = async (hi: string, en: string, reason: string, stepId: string) => {
     await svaad(hi, en, "camera", 700);
     const requestId = uid();
-    emit({ type: "agent.request_camera", requestId, reason, prompt: svaadLang === "en" ? en : hi, stepId });
-    state("watching");
-    const reply = await waitFor(
+    const pending = waitFor(
       (m) => (m.type === "camera.frame" || m.type === "camera.unavailable") && m.requestId === requestId,
       45000,
     );
+    pending.catch(() => undefined);
+    emit({ type: "agent.request_camera", requestId, reason, prompt: svaadLang === "en" ? en : hi, stepId });
+    state("watching");
+    const reply = await pending;
     return reply && reply.type === "camera.frame" ? reply.jpeg : null;
   };
 
@@ -397,8 +403,10 @@ export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
     await svaad("दो मिनट का टाइमर लगा दिया है।", "I've set a two-minute timer.", "confirm", 500);
     // A finished-dish photo, taken without asking again.
     const photoId = uid();
+    const pendingShot = waitFor((m) => m.type === "camera.frame" && m.requestId === photoId, 6000);
+    pendingShot.catch(() => undefined);
     emit({ type: "agent.capture_photo", requestId: photoId, stepId: "s5", caption: { en: "Masala Maggi in the kadhai", hi: "कढ़ाई में मसाला मैगी" } });
-    const shot = await waitFor((m) => m.type === "camera.frame" && m.requestId === photoId, 6000);
+    const shot = await pendingShot;
     if (shot && shot.type === "camera.frame") {
       savePhoto(shot.jpeg, s5, "Masala Maggi in the kadhai", "कढ़ाई में मसाला मैगी");
       update(["Photo added to step 5"]);
@@ -443,8 +451,10 @@ export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
       500,
     );
     for (const i of open) {
+      const answer = waitFor((m) => m.type === "text.input", 20000);
+      answer.catch(() => undefined);
       await svaad(`${i.name.hi || i.name.en} कितना डालती हैं?`, `How much ${i.name.en || i.name.hi} do you use?`, "ask", 500);
-      const said = await waitFor((m) => m.type === "text.input", 15000);
+      const said = await answer;
       const text = said && said.type === "text.input" ? said.text : null;
       if (text) {
         // Her words, as she said them. No amount is guessed from them.
@@ -501,6 +511,7 @@ export function startReplay(opts: ReplayOptions, emit: Emit): DemoLink {
       }
     },
     close() {
+      closed = true;
       cancelled = true;
       interrupt?.();
       timers.forEach(clearTimeout);
