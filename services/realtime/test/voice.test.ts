@@ -8,7 +8,7 @@ import { emptyLedger } from "@svaad/contracts";
 import { applyOps } from "../src/brain/ledger-ops";
 import { readPartialSay } from "../src/llm/bedrock";
 import { CachedTts } from "../src/voice";
-import { GnaniTtsWs } from "../src/voice/gnani";
+import { GnaniStt, GnaniTtsWs } from "../src/voice/gnani";
 import { firstCut, SayStreamer } from "../src/voice/segment";
 import type { TtsChunk, TtsProvider } from "../src/voice/types";
 
@@ -50,6 +50,33 @@ describe("sentence streaming", () => {
     const t = "Bahut badhiya ji, ab aap mujhe yeh bataiye ki tadke mein kya kya daalti hain aur kitna";
     expect(t.slice(0, firstCut(t))).toBe("Bahut badhiya ji,");
   });
+});
+
+test("Gnani STT opens with supported Hindi and English language hints", async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      const { headers } = req;
+      if (headers.get("language_code") !== "hi-IN,en-IN" || headers.has("multi_lang_codes")) {
+        return new Response("invalid language headers", { status: 400 });
+      }
+      return srv.upgrade(req, { data: undefined }) ? undefined : new Response("upgrade", { status: 426 });
+    },
+    websocket: {
+      open(ws) { ws.send(JSON.stringify({ type: "connected" })); },
+      message() {},
+    },
+  });
+  try {
+    const stt = new GnaniStt("test-key", { url: `ws://127.0.0.1:${server.port}` });
+    const stream = await stt.open({ lang: "hinglish" }, {
+      onSpeechStart() {}, onSpeechEnd() {}, onTranscript() {}, onError() {},
+    });
+    stream.close();
+  } finally {
+    server.stop(true);
+  }
 });
 
 describe("Gnani TTS WebSocket client", () => {

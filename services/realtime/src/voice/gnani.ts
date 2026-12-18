@@ -50,18 +50,15 @@ export class GnaniStt implements SttProvider {
   readonly name = "gnani";
   constructor(
     private readonly apiKey: string,
-    private readonly opts: { minSilenceMs?: number; model?: string } = {},
+    private readonly opts: { minSilenceMs?: number; model?: string; url?: string } = {},
   ) {}
 
   open(o: { lang: "hi" | "en" | "hinglish" | "auto" }, ev: SttEvents): Promise<SttStream> {
-    // The service takes exactly one main locale; code-mixed speech is handled by
-    // `format: codemix` plus the parallel locales in `multi_lang_codes`.
-    const language = o.lang === "en" ? "en-IN" : "hi-IN";
-    const others = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
+    // Prisma v3 takes language hints as a comma-separated list in language_code.
+    const language = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
     const headers: Record<string, string> = {
       "x-api-key-id": this.apiKey,
       language_code: language,
-      multi_lang_codes: others,
       model: this.opts.model ?? "prisma-v3.0",
       "x-sample-rate": "16000",
       format: "codemix",
@@ -72,10 +69,12 @@ export class GnaniStt implements SttProvider {
     };
     return new Promise((resolve, reject) => {
       // Bun's WebSocket accepts custom upgrade headers.
-      const ws = new WebSocket(STT_URL, { headers } as unknown as string[]);
+      const ws = new WebSocket(this.opts.url ?? STT_URL, { headers } as unknown as string[]);
       ws.binaryType = "arraybuffer";
       const framer = new Framer(1024);
       let opened = false;
+      let upgraded = false;
+      ws.onopen = () => { upgraded = true; };
       const pending: Uint8Array[] = [];
       const stream: SttStream = {
         write(pcm) {
@@ -96,7 +95,7 @@ export class GnaniStt implements SttProvider {
       const timeout = setTimeout(() => {
         if (!opened) {
           ws.close();
-          reject(new Error("gnani stt connect timeout"));
+          reject(new Error(upgraded ? "gnani stt ready message timeout" : "gnani stt WebSocket upgrade timeout"));
         }
       }, 5000);
       ws.onmessage = (m) => {
