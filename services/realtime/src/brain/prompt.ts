@@ -186,7 +186,8 @@ export function ledgerForPrompt(l: RecipeLedger): string {
     if (s.timedSec) bits.push(`clock ${fmtClock(s.timedSec)}`);
     return bits.join(" | ");
   });
-  const open = l.openQuestions.filter((q) => q.status === "open" || q.status === "asked");
+  // Kitchen-sense notes are for the review page only, never asked aloud.
+  const open = l.openQuestions.filter((q) => (q.status === "open" || q.status === "asked") && q.check?.severity !== "note");
   if (open.length) o.open_questions = open.map((q) => `${q.id} (${q.status}${q.askedCount ? `, asked ${q.askedCount}x` : ""}): ${q.question.en}`);
   if (l.tips.length) o.tips = l.tips.map((t) => t.text.en || t.text.hi);
   if (l.story) o.story = "noted";

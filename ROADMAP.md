@@ -21,6 +21,9 @@ Exit: a spoken Hinglish conversation builds a correct recipe state, end to end, 
 - [x] Nutrition per serving as honest ranges (IFCT 2017 first, USDA fallback) on the review page, the book and the PDF
 - [x] Nutrition on market cards and detail, health filters (high protein, light, low salt, high fibre), a context line on the cover and cook-along intro, and Svaad's lighter options at the step that uses the ingredient
 
+- [x] Kitchen sense: deterministic checks (amounts for their kind and servings, units, times, food safety) become polite doubts asked at a quiet moment and listed on the review page, plus one model pass at session end; never changes an amount
+- [x] Amazon Bedrock Guardrails in the stack (content filters, no medical advice, contact details masked in output), on live turns and marketplace publish (not deployed yet)
+
 Exit: a real cooking session gives a downloadable book on a public link.
 
 ## Day 3 (Sat 19 Dec): marketplace and cook-along

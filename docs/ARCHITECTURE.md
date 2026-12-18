@@ -84,6 +84,39 @@ it one step at a time in the cook's words. It moves between steps (`goto`), sets
 from step durations, asks for the camera to check a sensory cue, and answers doubts
 from the recipe only.
 
+**Kitchen sense** (`packages/contracts/src/kitchen-sense.ts`, wrapped by
+`brain/kitchen-sense.ts`): deterministic rules that catch facts that do not make
+kitchen sense, such as 3 kg of salt for 4, a cup of hing, deep frying for an hour, 40
+cooker whistles, dried rajma that is never boiled hard, a meat step with no time or sign
+of done, or leftover rice kept warm for hours. All thresholds sit in one `LIMITS` table.
+They are conservative and judge the low end of an amount's gram range, so a slip of the
+tongue trips them and a generous cook does not. A check never changes an amount. It
+becomes an open question with a stable `ks_` id. After every live ledger change, a new
+`ask` check is added once and noted in the strip (`agent.note` kind `check`). The
+existing quiet-moment flow then asks it, never over speech and never twice. At session
+end the full set runs: the rules that judge what is missing, plus one cheap model pass
+(`SCRIBE_MODEL`) that may only add questions; any doubt containing a number is dropped.
+The results are stored for the review page, which also runs the same pure checker in
+the browser, so demo and sample books get it too. None of the 19 sample books raises a
+doubt.
+
+**Amazon Bedrock Guardrails** (`infra` `CfnGuardrail` + `CfnGuardrailVersion`): content
+filters (hate, insults, sexual, misconduct at medium; violence at low so that "chop" and
+"kill the flame" pass; prompt attack on input only), a denied topic for medical diagnosis
+or treatment advice (nutrition is general information only), and phone, email and
+address masked in output only. A cook's own name is fine. The realtime service gets
+`GUARDRAIL_ID` and `GUARDRAIL_VERSION`; empty means off, as in local dev and tests.
+Capture and cook-along turns that carry the person's words send `guardrailConfig`
+(`streamProcessingMode: async`, so speech still starts at once, with trace disabled) on
+ConverseStream. Only her words go in a `guardContent` block, so the recipe and history
+in the prompt are never read as an attack. If a model refuses a guardrail on
+ConverseStream, the service remembers that and checks her words with `ApplyGuardrail`
+instead, since it works with any model. An intervention never crashes a turn: Svaad
+says "माफ़ कीजिए, इस बारे में मैं मदद नहीं कर सकती; चलिए रेसिपी पर लौटते हैं।" and the
+session continues. Marketplace publish runs `ApplyGuardrail` (source `OUTPUT`) on the
+public title and description. The review task and the book renderer make no guarded
+calls, so they get neither the env nor `bedrock:ApplyGuardrail`.
+
 **Vision**: when she shows the camera, the frame goes into the same turn call as an
 image (Kimi K2.5 by default, `VISION_MODEL`). The model can then mark quantities as
 `seen` or add sensory cues. On a CC-licensed dal photo, Nova 2 Lite answered in 3.6 s
@@ -204,6 +237,8 @@ the fallback host, it renders in-process.
 - **DynamoDB** on-demand: key-value access patterns, zero ops.
 - **SQS + Lambda** for books: PDF rendering is bursty, CPU-heavy and slow (2-3 s), so
   it is kept off the realtime box with retries and a DLQ.
+- **Bedrock Guardrails**: one managed policy for what reaches the cook and the
+  marketplace, without our own moderation code.
 - **Cognito** for auth, **Secrets Manager** for speech keys, **CloudWatch** for
   dashboards and alarms.
 - **No Redis or Kafka.** Session state lives in the process that owns the socket, ALB

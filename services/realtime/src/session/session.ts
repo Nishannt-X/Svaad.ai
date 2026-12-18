@@ -31,6 +31,7 @@ import { CaptureBrain, sessionStartEvent } from "../brain/capture";
 import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
 import { GuideBrain } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
+import { applyChecks, finalKitchenSense, kitchenSense } from "../brain/kitchen-sense";
 import { config } from "../config";
 import { startReview } from "../review/start";
 import { getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
@@ -401,6 +402,14 @@ export class Session {
             this.capture.ledger = res.ledger;
             fresh.ledger = res.ledger;
           }
+          // Kitchen sense on the finished recipe (every rule, then one cheap model pass),
+          // kept as open doubts for the review page. Never changes an amount.
+          const ks = await finalKitchenSense(fresh.ledger).catch((e) => (log("kitchen_sense_failed", { session: this.id, error: String(e) }), null));
+          if (ks) {
+            fresh.ledger = ks.ledger;
+            this.capture.ledger = ks.ledger;
+            log("kitchen_sense", { session: this.id, added: ks.added.map((c) => c.id) });
+          }
           fresh.finishing = false;
           fresh.updatedAt = new Date().toISOString();
           await store.putRecipe(fresh);
@@ -576,7 +585,12 @@ export class Session {
           this.error(out.failed.includes("abort") ? "llm_timeout" : "llm_error", "Svaad could not think of a reply in time", true);
         }
         const d = out.decision;
-        if (d.say) streamer.update(d.say, true);
+        if (d.heard === "(guardrail)" && streamer.started) {
+          // The guardrail cut a reply that had begun: stop it and say the polite line on its own.
+          this.stopSpeaking(true);
+          sp = null;
+          if (d.say) this.speak(d.say, d.lang === "en" ? "en" : "hi", d.intent);
+        } else if (d.say) streamer.update(d.say, true);
         if (sp) (sp as Speaking).intent = d.intent;
         await waitIfHeld();
         const superseded = abort.signal.aborted;
@@ -584,9 +598,10 @@ export class Session {
           if (d.say) this.capture.forgetUnsaid(d.say);
         } else if (d.say) this.recordTurn("svaad", d.say);
         if (out.changes.length || out.ledger.version !== this.recipe!.ledger.version) {
-          this.recipe!.ledger = out.ledger;
+          const ledger = this.checkKitchenSense();
+          this.recipe!.ledger = ledger;
           const { media } = getApp();
-          this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, out.ledger), changes: out.changes });
+          this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, ledger), changes: out.changes });
           this.schedulePersist();
         }
         metric("Turn", { LlmMs: out.timings.totalMs, SayReadyMs: out.timings.sayMs, FirstTokenMs: out.timings.firstTokenMs, Ops: out.ops.length, OpErrors: out.opErrors.length, Silent: d.action === "silent" ? 1 : 0 }, { Mode: "capture", Model: out.model });
@@ -882,7 +897,7 @@ export class Session {
     const open =
       c.waiting.length +
       l.ingredients.filter((i) => i.quantity.provenance === "missing").length +
-      l.openQuestions.filter((q) => q.status === "open" || q.status === "asked").length;
+      l.openQuestions.filter((q) => (q.status === "open" || q.status === "asked") && q.check?.severity !== "note").length;
     if (!open) return;
     this.lastQuietAsk = now;
     this.quietAsksUnanswered++;
@@ -1020,6 +1035,29 @@ export class Session {
     } finally {
       this.scribing = false;
     }
+  }
+
+  // ------------------------------------------------------------ kitchen sense
+
+  /**
+   * Runs the kitchen-sense rules on the live recipe. A new doubt becomes an
+   * open question, which the quiet-moment flow asks (never over speech, and
+   * never twice: its id is stable and stays in the ledger once answered or
+   * skipped). A doubt whose problem the cook has since fixed is closed.
+   * Returns the (possibly updated) ledger.
+   */
+  private checkKitchenSense(): RecipeLedger {
+    const c = this.capture!;
+    const res = applyChecks(c.ledger, kitchenSense(c.ledger), { severities: ["ask"] });
+    if (!res.added.length && !res.resolved.length) return c.ledger;
+    res.ledger.version = c.ledger.version + 1;
+    res.ledger.updatedAt = new Date().toISOString();
+    c.ledger = res.ledger;
+    for (const a of res.added) {
+      this.note("check", { en: `Kitchen sense: ${a.text.en} (will ask at a quiet moment)`, hi: `रसोई की समझ: ${a.text.hi} (शांत पल में पूछूँगी)` });
+      log("kitchen_sense_check", { session: this.id, check: a.id });
+    }
+    return c.ledger;
   }
 
   // ------------------------------------------------------------ helpers

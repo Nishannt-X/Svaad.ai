@@ -6,9 +6,10 @@ import { BookIcon as BookOpen } from "@/components/ui/book-icon";
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, RotateCcw, Sparkles, Square } from "lucide-react";
-import type { RecipeLedger, Review as ReviewInfo } from "@svaad/contracts";
+import type { Bilingual, OpenQuestion, RecipeLedger, Review as ReviewInfo } from "@svaad/contracts";
+import { checkQuestionId, kitchenSense } from "@svaad/contracts/kitchen-sense";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { canListen, listen } from "@/lib/session/media";
@@ -112,7 +113,7 @@ export function Review({ id }: { id: string }) {
 
   const missing = ledger.ingredients.filter((i) => i.quantity.provenance === "missing");
   const openQs = ledger.openQuestions.filter(
-    (q) => (q.status === "open" || q.status === "asked") && !missing.some((m) => m.id === q.refId),
+    (q) => (q.status === "open" || q.status === "asked") && !q.check && !missing.some((m) => m.id === q.refId),
   );
 
   const persist = async (next: RecipeLedger) => {
@@ -140,6 +141,15 @@ export function Review({ id }: { id: string }) {
     const next = structuredClone(ledger);
     const q = next.openQuestions.find((x) => x.id === questionId);
     if (q) q.status = "dismissed";
+    await persist(next);
+  };
+
+  /** A kitchen-sense doubt settled by the cook: "that's right" or skipped. The amount itself is never changed here. */
+  const settle = async (d: SenseDoubt, status: "answered" | "dismissed") => {
+    const next = structuredClone(ledger);
+    const q = next.openQuestions.find((x) => x.id === d.id);
+    if (q) q.status = status;
+    else next.openQuestions.push({ ...d.question, status });
     await persist(next);
   };
 
@@ -215,6 +225,7 @@ export function Review({ id }: { id: string }) {
               ))}
             </section>
           )}
+          <KitchenSense ledger={ledger} onSettle={settle} />
           <section className="card rv-card">
             <Khata ledger={ledger} compact />
           </section>
@@ -248,6 +259,64 @@ export function Review({ id }: { id: string }) {
         </button>
       </div>
     </div>
+  );
+}
+
+interface SenseDoubt {
+  id: string;
+  text: Bilingual;
+  why: string;
+  /** The open question this doubt is (or becomes, once settled). */
+  question: OpenQuestion;
+}
+
+/**
+ * Kitchen sense: things in the recipe that do not seem to make kitchen sense,
+ * as polite doubts with the reason. Doubts saved during the call come from the
+ * ledger; the same pure checker also runs here, so demo and sample books get
+ * them too. Settling one never changes an amount: to change it, the cook
+ * continues recording or edits the notebook.
+ */
+function KitchenSense({ ledger, onSettle }: { ledger: RecipeLedger; onSettle: (d: SenseDoubt, status: "answered" | "dismissed") => Promise<void> }) {
+  const { t, b } = useApp();
+  const doubts = useMemo<SenseDoubt[]>(() => {
+    const open = (q: OpenQuestion) => q.status === "open" || q.status === "asked";
+    const saved = ledger.openQuestions.filter((q) => q.check && open(q)).map((q) => ({ id: q.id, text: q.question, why: q.check!.why, question: q }));
+    const fresh = kitchenSense(ledger, { final: true })
+      .filter((c) => !ledger.openQuestions.some((q) => q.id === checkQuestionId(c) || (c.refId && q.refId === c.refId && open(q))))
+      .map((c) => {
+        const id = checkQuestionId(c);
+        return { id, text: c.text, why: c.why, question: { id, about: c.about, refId: c.refId, question: c.text, status: "open" as const, askedCount: 0, check: { severity: c.severity, why: c.why, source: "rules" as const } } };
+      });
+    return [...saved, ...fresh];
+  }, [ledger]);
+  if (!doubts.length) return null;
+  return (
+    <section className="rv-missing" aria-label={t("Kitchen sense", "रसोई की समझ")}>
+      <h2 className="display">{t("Kitchen sense", "रसोई की समझ")}</h2>
+      <p>
+        {t(
+          "A few things looked unusual. If they are right, say so; to change an amount, continue recording or edit the notebook.",
+          "कुछ बातें अलग लगीं। सही हैं तो बता दीजिए; मात्रा बदलनी हो तो रिकॉर्डिंग जारी रखिए या नोटबुक में बदलिए।",
+        )}
+      </p>
+      {doubts.map((d) => (
+        <div className="rv-fill" key={d.id}>
+          <span>
+            {b(d.text)}
+            <small>{d.why}</small>
+          </span>
+          <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button className="btn secondary" onClick={() => void onSettle(d, "answered")}>
+              {t("That's right", "यह सही है")}
+            </button>
+            <button className="btn quiet" onClick={() => void onSettle(d, "dismissed")}>
+              {t("Skip", "छोड़ें")}
+            </button>
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
 
