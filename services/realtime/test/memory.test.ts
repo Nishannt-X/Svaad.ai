@@ -268,6 +268,19 @@ describe("memory backends", () => {
     expect(fake.events).toHaveLength(0);
   });
 
+  test("AgentCore: a fact older than 300 days is written again before its event expires", async () => {
+    const fake = new FakeAgentCore();
+    const m = new AgentCoreMemory("svaad_memory-abcdefghij", fake);
+    await m.remember("usr_ab12", [fact({ kind: "diet", text: { en: "Jain: no onion or garlic", hi: "" } })]);
+    fake.events[0]!.eventTimestamp = new Date(Date.now() - 320 * 24 * 3600 * 1000);
+    const old = fake.events[0]!.eventId;
+    expect(await m.list("usr_ab12")).toHaveLength(1);
+    await Bun.sleep(10);
+    expect(fake.events).toHaveLength(1);
+    expect(fake.events[0]!.eventId).not.toBe(old);
+    expect((await m.list("usr_ab12"))[0]!.text.en).toBe("Jain: no onion or garlic");
+  });
+
   test("AgentCore actor ids are made valid", () => {
     expect(actorIdFor("dadi1")).toBe("dadi1");
     expect(actorIdFor("ab12-cd34-uuid")).toBe("ab12-cd34-uuid");

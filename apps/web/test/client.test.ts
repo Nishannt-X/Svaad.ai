@@ -104,3 +104,13 @@ describe("demo accounts and sales", () => {
     expect(e.payoutInr).toBe(Math.round(e.totalInr * 0.8));
   });
 });
+
+describe("cook memory in demo mode", () => {
+  test("there is no service, so nothing is remembered and measuring explains why", async () => {
+    expect(await c.memory()).toEqual([]);
+    await c.forgetMemory("mem_x");
+    const r = await c.calibrate("katori", "abc");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message.en).toContain("Svaad service");
+  });
+});

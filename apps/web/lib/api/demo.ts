@@ -362,4 +362,19 @@ export const demoClient: KitchenClient = {
   async pdf() {
     return null;
   },
+  // Demo mode has no service, so there is nothing remembered and nothing to measure with.
+  async memory() {
+    return [];
+  },
+  async forgetMemory() {},
+  async calibrate() {
+    return {
+      ok: false as const,
+      reason: "failed" as const,
+      message: {
+        en: "Measuring needs the Svaad service; demo mode has no camera model.",
+        hi: "नापने के लिए Svaad सेवा चाहिए; डेमो मोड में यह नहीं है।",
+      },
+    };
+  },
 };

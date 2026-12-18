@@ -157,6 +157,7 @@ session.end                     ─────▶
 | `timer.cancel` | `timerId` | |
 | `guide.step` | `stepIndex` (0-based), `totalSteps`, `step` | Cook-along: the current step. |
 | `turn.metrics` | `turnId`, `sttFinalMs`, `llmMs`, `ttsFirstAudioMs`, `totalMs`, `model` | Latency per turn (debug overlay). |
+| `agent.note` | `id`, `kind`, `text {en,hi}` | A chip for the live "thinking" strip. `kind: "memory"` = Svaad used or saved a fact from cook memory. |
 | `session.ended` | `recipeId`, `ledger` | Final ledger after reconciliation. |
 | `error` | `code`, `message`, `retryable` | Codes: `bad_message`, `unauthorized`, `not_found`, `stt_unavailable`, `tts_unavailable`, `llm_timeout`, `llm_error`, `internal`. |
 | `pong` | `t?` | |
@@ -201,6 +202,9 @@ Lists: `{ "items": [...], "nextCursor": string | null }`.
 | `GET /v1/cooks/:cookId` | public | → `CookPage` |
 | `GET /v1/purchases` | user | → `PurchaseList` |
 | `GET /v1/me/earnings` | user | → `Earnings` |
+| `GET /v1/me/memory` | user | → `CookMemory` `{ items: CookFact[] }`: what Svaad remembers about me, oldest first, with `source.frameUrl` presigned for camera measurements |
+| `DELETE /v1/me/memory/:id` | owner of the fact | → 204; 404 when the signed-in cook has no fact with that id |
+| `POST /v1/me/measures/calibrate` | user | `CalibrateRequest` `{ unit: "katori"\|"chammach"\|"glass"\|"cup", image }` (JPEG base64, ≤ 2 MB) → `CalibrateResponse`: `{ ok: true, estimate: VesselEstimate, fact: CookFact }` (saved) or `{ ok: false, reason: "no_reference"\|"no_vessel"\|"implausible"\|"failed", message {en,hi} }` (nothing saved) |
 
 Notes:
 - Photos: S3 keys are private; the API returns short-lived presigned URLs in
@@ -209,3 +213,28 @@ Notes:
   link but not in search.
 - Purchase is a demo transaction recorded in DynamoDB; the cook's earnings
   dashboard reads from it.
+
+### Cook memory
+
+`CookFact` (in `rest.ts`) is one durable fact about a cook, kept across sessions:
+`id`, `kind` (`measure`, `household`, `habit`, `preference`, `diet`, `other`),
+`text {hi,en}`, `value` (for a measure: `unit`, `ml {lo,hi}`, `how` = `camera` or
+`said`), `source {sessionId, t, words, frameKey, frameUrl?}` and `at`. Only what she
+said or showed is kept: `source.words` quotes her, or `frameKey` names the
+picture a camera measurement was read from. Facts are never inferred.
+
+- Facts are extracted once at the end of a capture session (one scribe-model call,
+  every quote checked against her transcript), and a measurement is saved as soon as
+  it is made. On the same topic the newer fact wins.
+- In a capture session the brain is given these facts to avoid re-asking and to
+  suggest ("pichli baar 4 logon ke liye?"), never to fill an amount. When a reply uses
+  one, the server sends `agent.note` with `kind: "memory"` ("Remembered: her katori
+  holds about 150 ml").
+- The first time she measures in a katori, chammach or glass Svaad does not know,
+  the server asks once with `agent.request_camera` (`reason: "measure katori"`) to see
+  it next to a ₹10 coin. `camera.unavailable` drops it for the rest of the session.
+- `GET /v1/recipes/:id/nutrition` counts katori, chammach (an unspecified spoon),
+  glass and cup with the recipe owner's measured range when she has one, and its
+  `why` says so ("her katori ≈ 140–170 ml, measured on camera").
+- Demo mode (no service) has no memory: `memory()` returns an empty list and
+  measuring explains that it needs the service.

@@ -1,4 +1,4 @@
-import type { Nutrition, RecipeLedger, Understanding, Visibility } from "@svaad/contracts";
+import type { CalibrateResponse, CookFact, MeasureUnit, Nutrition, RecipeLedger, Understanding, Visibility } from "@svaad/contracts";
 import type {
   Bi,
   Book,
@@ -75,4 +75,11 @@ export interface KitchenClient {
   understanding(id: string): Promise<Understanding | null>;
   /** A URL for the PDF, or null when the browser should print the page. */
   pdf(id: string, onProgress?: (status: string) => void): Promise<string | null>;
+
+  /** What Svaad remembers about the signed-in cook (empty in demo mode, which has no service). */
+  memory(): Promise<CookFact[]>;
+  /** Forget one remembered fact. */
+  forgetMemory(id: string): Promise<void>;
+  /** Measure her katori / chammach / glass from one camera frame (JPEG base64) and remember it. */
+  calibrate(unit: MeasureUnit, jpeg: string): Promise<CalibrateResponse>;
 }

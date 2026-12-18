@@ -5,7 +5,9 @@
  *   one event (JSON blob) under actor = the cook and a fixed session
  *   "cook-facts". Listing reads all events and keeps the newest per fact id;
  *   an update writes a new event and deletes the older ones; forgetting a fact
- *   deletes its events, which AgentCore removes permanently.
+ *   deletes its events, which AgentCore removes permanently. Events expire
+ *   after the memory's event expiry (365 days), so a fact older than 300
+ *   days is written again when it is read.
  * - Store: the app's own store (memory file locally, DynamoDB or S3 deployed),
  *   used when MEMORY_ID is empty, so local dev and tests need no AWS.
  */
@@ -59,6 +61,7 @@ export interface AgentCoreLike {
 }
 
 const SESSION = "cook-facts";
+const REFRESH_AFTER_MS = 300 * 24 * 3600 * 1000;
 
 /** AgentCore actor ids allow letters, digits and - _ / : ; anything else becomes "-". */
 export function actorIdFor(userId: string): string {
@@ -108,11 +111,21 @@ export class AgentCoreMemory implements CookMemoryStore {
   }
 
   async list(userId: string) {
+    const events = await this.events(userId);
     const newest = new Map<string, { ts: number; fact: CookFact }>();
-    for (const e of await this.events(userId)) {
+    for (const e of events) {
       const prev = newest.get(e.fact.id);
       if (!prev || e.ts >= prev.ts) newest.set(e.fact.id, e);
     }
+    // Keep old facts alive past the event expiry: write them again, then drop the old events.
+    const stale = [...newest.values()].filter((x) => Date.now() - x.ts > REFRESH_AFTER_MS);
+    if (stale.length)
+      void (async () => {
+        for (const x of stale) {
+          await this.put(userId, x.fact);
+          await this.drop(userId, events.filter((e) => e.fact.id === x.fact.id && e.ts <= x.ts).map((e) => e.eventId));
+        }
+      })().catch(() => undefined);
     return [...newest.values()].map((x) => x.fact).sort(byTime);
   }
 
