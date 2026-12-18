@@ -25,7 +25,8 @@ import { pick, type Book } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { useNutrition } from "@/components/health/nutrition";
-import { buildPages, Leaf, type PageSpec } from "./pages";
+import { buildPages, Leaf, RecipeSheet, type PageSpec } from "./pages";
+import { useModal } from "@/lib/use-modal";
 
 function useWide() {
   const [wide, setWide] = useState(false);
@@ -89,6 +90,9 @@ function Reader({ book, title }: { book: Book; title: string }) {
   const [view, setView] = useState(0);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [pdf, setPdf] = useState<{ state: "pending" | "ready" | "error"; url?: string; error?: string } | null>(null);
+  const pdfRequest = useRef(0);
+  const closePdf = () => { pdfRequest.current++; setPdf(null); };
+  const pdfModal = useModal(!!pdf, closePdf);
   const owner = book.access === "owner";
 
   // Keep the same page in view when the layout switches between phone and spread.
@@ -105,7 +109,12 @@ function Reader({ book, title }: { book: Book; title: string }) {
 
   const go = useCallback(
     (to: number) => {
-      if (turn || to < 0 || to >= views.length || to === view) return;
+      if (to < 0 || to >= views.length || (to === view && !turn)) return;
+      if (turn) {
+        setTurn(null);
+        setView(to);
+        return;
+      }
       if (reduce) {
         setView(to);
         return;
@@ -114,6 +123,7 @@ function Reader({ book, title }: { book: Book; title: string }) {
     },
     [turn, views.length, view, reduce],
   );
+  const move = useCallback((delta: 1 | -1) => go((turn?.to ?? view) + delta), [go, turn, view]);
   const jumpToPage = useCallback(
     (page: number) => go(views.findIndex((v) => v.includes(page))),
     [go, views],
@@ -133,19 +143,25 @@ function Reader({ book, title }: { book: Book; title: string }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest("input, textarea, select")) return;
-      if (e.key === "ArrowRight") go(view + 1);
-      if (e.key === "ArrowLeft") go(view - 1);
+      if (!book.unlocked && e.key === "ArrowRight") move(1);
+      if (!book.unlocked && e.key === "ArrowLeft") move(-1);
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [go, view]);
+  }, [move, book.unlocked]);
 
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   async function download() {
+    if (book.unlocked) {
+      window.print();
+      return;
+    }
+    const request = ++pdfRequest.current;
     setPdf({ state: "pending" });
     try {
       const url = await client.pdf(book.id);
+      if (request !== pdfRequest.current) return;
       if (!url) {
         setPdf(null);
         // Let the dialog close before the print sheet opens.
@@ -154,6 +170,7 @@ function Reader({ book, title }: { book: Book; title: string }) {
       }
       setPdf({ state: "ready", url });
     } catch (e) {
+      if (request !== pdfRequest.current) return;
       setPdf({ state: "error", error: e instanceof Error ? e.message : String(e) });
     }
   }
@@ -186,9 +203,9 @@ function Reader({ book, title }: { book: Book; title: string }) {
         back={back}
         actions={
           <>
-            <button className="btn quiet icon" onClick={share} aria-label={t("Share", "शेयर करें")}>
+            {owner && book.visibility === "private" ? <Link className="btn quiet icon" href={`/publish/${book.id}`} aria-label={t("Choose who can open this private book", "चुनें यह निजी किताब कौन खोल सकता है")}><Share2 /></Link> : <button className="btn quiet icon" onClick={share} aria-label={t("Share", "शेयर करें")}>
               <Share2 />
-            </button>
+            </button>}
             {book.unlocked && (
               <button className="btn quiet icon" onClick={download} aria-label={t("Download PDF", "PDF डाउनलोड करें")}>
                 <Download />
@@ -198,7 +215,7 @@ function Reader({ book, title }: { book: Book; title: string }) {
         }
       />
 
-      <div
+      {book.unlocked ? <RecipeSheet book={book} /> : <div
         className={"stage" + (wide ? " spread" : " single")}
         onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={(e) => {
@@ -206,18 +223,18 @@ function Reader({ book, title }: { book: Book; title: string }) {
           swipe.current = null;
           if (!s) return;
           const dx = e.clientX - s.x;
-          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(view + (dx < 0 ? 1 : -1));
+          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - s.y)) move(dx < 0 ? 1 : -1);
         }}
         aria-roledescription={t("book", "किताब")}
       >
         <Stage views={views} view={view} turn={turn} wide={wide} renderLeaf={renderLeaf} onDone={finishTurn} />
-      </div>
+      </div>}
 
-      <nav className="pager no-print" aria-label={t("Pages", "पन्ने")}>
+      {!book.unlocked && <nav className="pager no-print" aria-label={t("Pages", "पन्ने")}>
         <button
           className="btn secondary icon"
-          onClick={() => go(view - 1)}
-          disabled={view === 0}
+          onClick={() => move(-1)}
+          disabled={(turn?.to ?? view) === 0}
           aria-label={t("Previous page", "पिछला पन्ना")}
         >
           <ChevronLeft />
@@ -232,13 +249,13 @@ function Reader({ book, title }: { book: Book; title: string }) {
         </div>
         <button
           className="btn secondary icon"
-          onClick={() => go(view + 1)}
-          disabled={view >= views.length - 1}
+          onClick={() => move(1)}
+          disabled={(turn?.to ?? view) >= views.length - 1}
           aria-label={t("Next page", "अगला पन्ना")}
         >
           <ChevronRight />
         </button>
-      </nav>
+      </nav>}
 
       <div className="reader-actions no-print">
         {book.unlocked ? (
@@ -278,20 +295,18 @@ function Reader({ book, title }: { book: Book; title: string }) {
       </div>
 
       {/* Every page, laid out for print only. */}
-      <div className="print-book" aria-hidden>
+      {!book.unlocked && <div className="print-book" aria-hidden>
         {pages.map((p, i) => (
           <Leaf key={i} spec={p} index={i} book={book} pages={pages} />
         ))}
-      </div>
+      </div>}
 
       {pdf && (
-        <div className="pdf-dialog no-print" role="dialog" aria-modal="true" aria-labelledby="pdf-title">
+        <div ref={pdfModal} tabIndex={-1} className="pdf-dialog no-print" role="dialog" aria-modal="true" aria-labelledby="pdf-title">
           <div className="pdf-card">
-            {pdf.state !== "pending" && (
-              <button className="btn quiet icon pdf-close" onClick={() => setPdf(null)} aria-label={t("Close", "बंद करें")}>
+              <button className="btn quiet icon pdf-close" onClick={closePdf} aria-label={t("Close", "बंद करें")}>
                 <X />
               </button>
-            )}
             {pdf.state === "pending" && (
               <>
                 <Loader2 className="pdf-spin" aria-hidden />
