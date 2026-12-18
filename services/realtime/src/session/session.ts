@@ -39,6 +39,9 @@ import { log, metric } from "../metrics";
 import type { RecipeRecord, SessionRecord } from "../store/types";
 import { pickStt, ttsChain } from "../voice";
 import { SayStreamer } from "../voice/segment";
+import { SessionMemory } from "../memory/session";
+import { askToMeasure, measuredLine } from "../memory/measure";
+import type { MeasureUnit } from "@svaad/contracts";
 import type { SttProvider, SttStream, TtsProvider } from "../voice/types";
 
 type Lang = "hi" | "en" | "hinglish";
@@ -147,6 +150,10 @@ export class Session {
   private ended = false;
   private queue: Promise<void> = Promise.resolve();
   private readonly model: string | undefined;
+  /** Cook memory for this session (capture mode only). */
+  private memory: SessionMemory | null = null;
+  /** Camera asks to measure her vessel: requestId → unit. */
+  private measureRequests = new Map<string, MeasureUnit>();
 
   constructor(
     private readonly userId: string,
@@ -186,6 +193,11 @@ export class Session {
       case "camera.clip":
         return this.onCameraClip(msg.requestId, msg.mime, msg.data);
       case "camera.unavailable":
+        // Declined measuring her vessel: drop it quietly, it is not asked again this session.
+        if (msg.requestId && this.measureRequests.delete(msg.requestId)) {
+          this.cameraRequests.delete(msg.requestId);
+          return;
+        }
         if (msg.requestId) {
           this.cameraRequests.delete(msg.requestId);
           this.photoRequests.delete(msg.requestId);
@@ -263,6 +275,9 @@ export class Session {
       }
       this.recipe = r;
       this.capture = new CaptureBrain(r.ledger, this.model ? { model: this.model, visionModel: this.model } : {});
+      // What Svaad remembers about this cook from earlier sessions.
+      this.memory = new SessionMemory(this.userId, this.id);
+      this.capture.cookMemory = await this.memory.load();
       this.quietTimer = setInterval(() => this.quietCheck(), 4000);
       this.timeline = new LiveTimeline({
         recipeId: r.recipeId,
@@ -408,6 +423,8 @@ export class Session {
       } catch (e) {
         log("persist_failed", { session: this.id, error: String(e) });
       }
+      // Cook memory: durable facts she said about herself and her kitchen.
+      if (this.memory && this.capture.cookTurns > 0) await this.memory.finish(this.capture.history);
     }
     if (this.timeline) {
       // Let the last watched frame finish (bounded), then store the final timeline.
@@ -568,6 +585,7 @@ export class Session {
         const out = await this.capture.turn({ ...input, at }, { onSayDelta, signal: abort.signal });
         if (out.failed === "aborted") return;
         for (const n of out.notes) this.note(n.kind, n.text);
+        for (const n of this.memory?.noteUsed(out.decision.memory_used) ?? []) this.note("memory", n);
         inflight.committed = true;
         firstTokenMs = out.timings.firstTokenMs;
         if (input.utterance) this.recordTurn("cook", input.utterance);
@@ -617,6 +635,9 @@ export class Session {
           this.send({ type: "agent.capture_photo", requestId, prompt, stepId: step?.id ?? null, caption });
         }
         if (d.timer?.seconds && d.timer.seconds > 0) this.setTimer(d.timer.seconds, d.timer.label_hi, d.timer.label_en, out.ledger.steps.at(-1)?.id ?? null);
+        // She measured in her own katori/chammach/glass and Svaad does not know its size yet: ask once to see it.
+        const vessel = this.memory?.wantMeasure(out.ledger, this.capture.cameraOn) ?? null;
+        if (vessel && !d.camera && !d.photo && !d.end_session && !this.cameraRequests.size && !this.photoRequests.size) this.askToMeasure(vessel);
         this.turnsSinceScribe++;
         if (this.turnsSinceScribe >= 6) void this.backgroundScribe();
         if (d.end_session) this.afterSpeech(() => this.end("agent"));
@@ -796,6 +817,8 @@ export class Session {
   private async onCameraFrame(jpegB64: string, reason: "requested" | "photo" | "cook" | "watch", requestId?: string, stepId?: string) {
     const bytes = Uint8Array.from(Buffer.from(jpegB64, "base64"));
     if (bytes.length < 100 || bytes.length > 2_000_000) return this.error("bad_message", "camera frame must be a JPEG under 2 MB");
+    const measuring = requestId ? this.measureRequests.get(requestId) : undefined;
+    if (measuring && requestId) return this.onMeasureFrame(bytes, measuring, requestId);
     void this.timeline?.frame(bytes, reason);
     // A watched frame is evidence for the timeline, not a photo or an answer; onCameraSaw decides if it matters.
     if (reason === "watch") return;
@@ -957,6 +980,57 @@ export class Session {
     this.enqueue(() =>
       this.runTurn({ event: `The learner tapped "${action}". Now teach step ${this.guide!.stepIndex + 1} (goto "stay").` }),
     );
+  }
+
+  // ------------------------------------------------------------ cook memory: measuring her vessel
+
+  /** The language of Svaad's last line, for a fixed line spoken outside a brain turn. */
+  private replyLang(): "hi" | "en" {
+    const last = [...(this.capture?.history ?? [])].reverse().find((h) => h.who === "svaad");
+    if (last) return isDevanagari(last.text) ? "hi" : "en";
+    return this.lang === "en" ? "en" : "hi";
+  }
+
+  /** Asks once, after the current reply, to see her vessel next to a ₹10 coin. */
+  private askToMeasure(unit: MeasureUnit) {
+    if (!this.memory) return;
+    this.memory.measureAsked = true;
+    const requestId = newId("cam");
+    this.measureRequests.set(requestId, unit);
+    this.cameraRequests.set(requestId, `measure ${unit}`);
+    this.afterSpeech(() =>
+      this.enqueue(async () => {
+        if (this.ended || !this.capture || !this.measureRequests.has(requestId)) return;
+        const lang = this.replyLang();
+        const text = askToMeasure(unit, lang);
+        this.capture.recordSvaad(text);
+        this.recordTurn("svaad", text);
+        this.speak(text, lang, "camera");
+        this.send({ type: "agent.request_camera", requestId, reason: `measure ${unit}`, prompt: text, stepId: null });
+      }),
+    );
+  }
+
+  /** The frame of her vessel: measure it, remember it, and say what it holds. */
+  private async onMeasureFrame(bytes: Uint8Array, unit: MeasureUnit, requestId: string) {
+    this.measureRequests.delete(requestId);
+    this.cameraRequests.delete(requestId);
+    if (!this.memory || !this.capture) return;
+    const res = await this.memory.measure(bytes, unit, { t: this.timeline?.at() ?? null });
+    this.enqueue(async () => {
+      if (this.ended || !this.capture) return;
+      const lang = this.replyLang();
+      const text = res.ok ? measuredLine(unit, res.estimate.ml, lang) : lang === "en" ? res.message.en : res.message.hi;
+      if (res.ok && res.fact) {
+        this.capture.cookMemory = this.memory!.prompt();
+        this.note("memory", { en: `Remembered: ${res.fact.text.en.charAt(0).toLowerCase()}${res.fact.text.en.slice(1)}`, hi: `याद रखा: ${res.fact.text.hi}` });
+      }
+      // A failed reading is not asked again: say so briefly and carry on.
+      this.capture.history.push({ who: "event", text: res.ok ? `Measured her ${unit} on camera: about ${res.estimate.ml.lo}-${res.estimate.ml.hi} ml.` : `Could not measure her ${unit} (${res.reason}); do not ask again.` });
+      this.capture.recordSvaad(text);
+      this.recordTurn("svaad", text);
+      this.speak(text, lang, "acknowledge");
+    });
   }
 
   // ------------------------------------------------------------ persistence

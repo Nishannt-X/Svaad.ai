@@ -1,4 +1,4 @@
-import type { Bilingual, Listing, Purchase, RecipeLedger, Review, UserProfile, Visibility } from "@svaad/contracts";
+import type { Bilingual, CookFact, Listing, Purchase, RecipeLedger, Review, UserProfile, Visibility } from "@svaad/contracts";
 
 export interface RecipeRecord {
   recipeId: string;
@@ -73,6 +73,10 @@ export interface Store {
   putPurchase(p: Purchase): Promise<boolean>;
   listPurchasesByBuyer(buyerId: string): Promise<Purchase[]>;
   listPurchasesByCook(cookId: string): Promise<Purchase[]>;
+
+  /** Durable facts about a cook (cook memory), used when AgentCore Memory is not configured. */
+  getCookFacts(userId: string): Promise<CookFact[]>;
+  putCookFacts(userId: string, facts: CookFact[]): Promise<void>;
 }
 
 export type { Bilingual };

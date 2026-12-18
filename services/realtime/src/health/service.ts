@@ -6,7 +6,7 @@
 import type { Nutrition, RecipeLedger } from "@svaad/contracts";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
-import { FOODS, byKey, compoundLine, computeNutrition, matchByName, nameKey } from "@svaad/contracts/health";
+import { FOODS, byKey, compoundLine, computeNutrition, matchByName, measuresKey, nameKey, type HomeMeasures } from "@svaad/contracts/health";
 import { referenceFor } from "@svaad/contracts/health/dishes";
 
 interface Files {
@@ -18,6 +18,8 @@ interface Cached {
   nutrition: Nutrition | null;
   /** Ingredient name (normalised) → food key, or null when nothing in the table fits. */
   foodMap: Record<string, string | null>;
+  /** Fingerprint of the cook's own measures the result was counted with ("" = generic). */
+  measures?: string;
 }
 
 const keyFor = (recipeId: string) => `recipes/${recipeId}/health/nutrition.json`;
@@ -100,17 +102,22 @@ export async function mapFoods(ledger: RecipeLedger, foodMap: Record<string, str
   return { foods: out, settled: true };
 }
 
-/** The recipe's nutrition for its current version, computed once per version. */
-export async function nutritionFor(files: Files, recipeId: string, ledger: RecipeLedger, pick: Pick = pickWithModel): Promise<Nutrition> {
+/**
+ * The recipe's nutrition for its current version, computed once per version.
+ * `measures` are the recipe owner's own katori/chammach/glass sizes; a new
+ * measurement changes the fingerprint, so the result is worked out again.
+ */
+export async function nutritionFor(files: Files, recipeId: string, ledger: RecipeLedger, pick: Pick = pickWithModel, measures?: HomeMeasures | null): Promise<Nutrition> {
   const cached = await load(files, recipeId);
+  const fp = measuresKey(measures);
   // Kept results from before the INDB cross-check existed are worked out again once.
-  if (cached.nutrition && cached.nutrition.version === ledger.version && "reference" in cached.nutrition) return cached.nutrition;
+  if (cached.nutrition && cached.nutrition.version === ledger.version && "reference" in cached.nutrition && (cached.measures ?? "") === fp) return cached.nutrition;
   const { foods, settled } = await mapFoods(ledger, cached.foodMap, pick);
-  const computed = computeNutrition(ledger, foods);
+  const computed = computeNutrition(ledger, foods, measures);
   const nutrition: Nutrition = { recipeId, version: ledger.version, computedAt: new Date().toISOString(), ...computed, reference: referenceFor(ledger, computed) };
   if (!settled) return nutrition;
   try {
-    await files.put(keyFor(recipeId), new TextEncoder().encode(JSON.stringify({ nutrition, foodMap: cached.foodMap } satisfies Cached)), "application/json");
+    await files.put(keyFor(recipeId), new TextEncoder().encode(JSON.stringify({ nutrition, foodMap: cached.foodMap, measures: fp } satisfies Cached)), "application/json");
   } catch (e) {
     console.warn("[health] could not keep nutrition:", (e as Error).message);
   }

@@ -6,10 +6,12 @@
  *   sessions   pk sessionId           GSI byRecipe (recipeId, startedAt)
  *   listings   pk listingId           GSI byCook (cookId, publishedAt), GSI byVisibility (visibility, publishedAt)
  *   purchases  pk buyerId, sk listingId   GSI byCook (cookId, purchasedAt)
+ * Cook facts (cook memory, when AgentCore Memory is not configured) live in the
+ * users table under `mem#{userId}`, like credentials under `cred#{email}`.
  */
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
-import type { Purchase, UserProfile } from "@svaad/contracts";
+import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
 import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 export class DynamoStore implements Store {
@@ -125,5 +127,12 @@ export class DynamoStore implements Store {
   }
   listPurchasesByCook(cookId: string) {
     return this.query<Purchase>(this.t.purchases, "byCook", "cookId", cookId);
+  }
+  async getCookFacts(userId: string) {
+    const item = await this.get<{ facts?: CookFact[] }>(this.t.users, { userId: `mem#${userId}` });
+    return item?.facts ?? [];
+  }
+  putCookFacts(userId: string, facts: CookFact[]) {
+    return this.put(this.t.users, { userId: `mem#${userId}`, ownerId: userId, facts });
   }
 }

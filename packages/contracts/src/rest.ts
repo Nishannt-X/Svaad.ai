@@ -516,3 +516,85 @@ export const Understanding = z.object({
   sessions: z.array(SessionStory),
 });
 export type Understanding = z.infer<typeof Understanding>;
+
+// ------------------------------------------------------------------ cook memory
+
+/**
+ * Home measures Svaad can learn for one cook. Her katori, chammach or glass is
+ * not the generic one: once she says or shows its size, nutrition and the
+ * cook-along use hers.
+ */
+export const MeasureUnit = z.enum(["katori", "chammach", "glass", "cup"]);
+export type MeasureUnit = z.infer<typeof MeasureUnit>;
+
+export const CookFactKind = z.enum(["measure", "household", "habit", "preference", "diet", "other"]);
+export type CookFactKind = z.infer<typeof CookFactKind>;
+
+/**
+ * One durable fact about a cook, kept across sessions ("she cooks for four",
+ * "Jain: no onion or garlic", "her katori holds about 150 ml"). Only what she
+ * said or showed: `source.words` quotes her, and a measure says how it was
+ * learned. Never an inferred guess.
+ */
+export const CookFact = z.object({
+  id: z.string(),
+  kind: CookFactKind,
+  text: Bilingual,
+  /** For kind "measure": the vessel and how much it holds, as a range. */
+  value: z
+    .object({
+      unit: MeasureUnit,
+      ml: Range,
+      how: z.enum(["camera", "said"]),
+    })
+    .nullable()
+    .default(null),
+  source: z.object({
+    sessionId: z.string().nullable(),
+    /** Seconds into that session, when known. */
+    t: z.number().nullable(),
+    /** Her words, quoted ("" for a camera measurement from the profile page). */
+    words: z.string(),
+    /** The picture a camera measurement was read from (private S3 key). */
+    frameKey: z.string().nullable().default(null),
+    /** Short-lived URL for frameKey, filled in by the API. */
+    frameUrl: z.string().nullable().optional(),
+  }),
+  at: z.string(),
+});
+export type CookFact = z.infer<typeof CookFact>;
+
+/** GET /v1/me/memory */
+export const CookMemory = z.object({ items: z.array(CookFact) });
+export type CookMemory = z.infer<typeof CookMemory>;
+
+/** POST /v1/me/measures/calibrate: one camera frame of her vessel next to a reference object. */
+export const CalibrateRequest = z.object({
+  unit: MeasureUnit,
+  /** JPEG, base64 without a data: prefix (≤ about 2 MB). */
+  image: z.string().min(100).max(2_800_000),
+});
+export type CalibrateRequest = z.infer<typeof CalibrateRequest>;
+
+/** What the vision model read from the frame, and the volume worked out from it in code. */
+export const VesselEstimate = z.object({
+  unit: MeasureUnit,
+  shape: z.enum(["bowl", "cylinder", "cone", "spoon"]),
+  reference: z.string(),
+  rimMm: z.number(),
+  bottomMm: z.number().nullable(),
+  depthMm: z.number(),
+  confidence: z.enum(["high", "medium", "low"]),
+  ml: Range,
+});
+export type VesselEstimate = z.infer<typeof VesselEstimate>;
+
+export const CalibrateResponse = z.union([
+  z.object({ ok: z.literal(true), estimate: VesselEstimate, fact: CookFact }),
+  z.object({
+    ok: z.literal(false),
+    reason: z.enum(["no_reference", "no_vessel", "implausible", "failed"]),
+    message: Bilingual,
+  }),
+]);
+export type CalibrateResponse = z.infer<typeof CalibrateResponse>;
