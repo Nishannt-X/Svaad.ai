@@ -117,6 +117,27 @@ session continues. Marketplace publish runs `ApplyGuardrail` (source `OUTPUT`) o
 public title and description. The review task and the book renderer make no guarded
 calls, so they get neither the env nor `bedrock:ApplyGuardrail`.
 
+**Cook memory** (`src/memory/`): durable facts about each cook (who she cooks for,
+her diet, habits, what her katori holds) kept across sessions. One interface, two
+backends: Amazon Bedrock AgentCore Memory when `MEMORY_ID` is set (one event per fact
+under actor = the cook, session `cook-facts`; the CDK stack creates the memory and
+grants `CreateEvent`, `ListEvents`, `DeleteEvent`), and the app store otherwise
+(`mem#{userId}` in the users table, `memory/{userId}.json` in the S3 store, the
+local file in dev). At session start the facts go into the turn prompt as "WHAT YOU
+KNOW ABOUT THIS COOK", with rules to suggest and never fill an amount; at session
+end one scribe call proposes new facts, each of which must quote her transcript.
+Events expire after 365 days (the CloudFormation maximum), so the service writes a
+fact older than 300 days again when it reads it.
+
+**Measuring her vessel** (`src/memory/measure.ts`): the vision model only reports
+the vessel's rim, base and depth as multiples of a reference object beside it (₹10
+coin 27 mm, ₹5 23–25 mm, ₹2 23 mm, per the 2019 coin notification G.S.R. 184(E);
+an ID-1 card 85.60 mm per ISO/IEC 7810). Code turns that into millimetres and a
+volume (spherical cap or truncated cone for a katori, cylinder or cone for a glass,
+half-ellipsoid for a spoon bowl), as a range of ±20/30/40% by the model's confidence.
+No reference object, no measurement. Her measures replace the generic katori, glass,
+cup and chammach ranges in nutrition.
+
 **Vision**: when she shows the camera, the frame goes into the same turn call as an
 image (Kimi K2.5 by default, `VISION_MODEL`). The model can then mark quantities as
 `seen` or add sensory cues. On a CC-licensed dal photo, Nova 2 Lite answered in 3.6 s

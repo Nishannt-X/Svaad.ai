@@ -505,3 +505,128 @@
 .pf-guest h1 {
   margin: 0;
 }
+
+/* ------------------------------------------------------------ what Svaad remembers (profile) */
+.mem-lede {
+  margin: -8px 0 0;
+  font-size: 0.92rem;
+}
+.mem-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mem-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.mem-item:last-child {
+  border-bottom: 0;
+}
+.mem-body {
+  flex: 1;
+  min-width: 0;
+}
+.mem-text {
+  margin: 0;
+}
+.mem-src {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.mem-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex: none;
+}
+.mem-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top) + 16px) var(--gutter) calc(env(safe-area-inset-bottom) + 16px);
+  background: var(--color-page);
+}
+.mem-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mem-sheet-head h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+.mem-units {
+  display: flex;
+  gap: 8px;
+}
+.mem-unit {
+  flex: 1;
+  min-height: var(--tap);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-md);
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font: inherit;
+}
+.mem-unit.on {
+  border-color: var(--color-leaf);
+  background: var(--color-leaf-wash);
+  font-weight: 600;
+}
+.mem-view {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-night);
+}
+.mem-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mem-video.off {
+  visibility: hidden;
+}
+.mem-guide {
+  position: absolute;
+  inset: 18% 14%;
+  border: 2px dashed rgb(255 255 255 / 0.7);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.mem-over,
+.mem-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: #fff;
+}
+.mem-result {
+  background: var(--color-leaf);
+}
+.mem-result .faint {
+  color: rgb(255 255 255 / 0.8);
+}
+.mem-tip {
+  margin: 0;
+  font-size: 0.95rem;
+}

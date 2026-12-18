@@ -11,6 +11,7 @@
  */
 import * as cdk from "aws-cdk-lib";
 import * as bedrock from "aws-cdk-lib/aws-bedrock";
+import * as agentcore from "aws-cdk-lib/aws-bedrockagentcore";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
@@ -70,6 +71,17 @@ export class SvaadStack extends cdk.Stack {
     const purchases = table("purchases", "buyerId", "listingId");
     purchases.addGlobalSecondaryIndex({ indexName: "byCook", partitionKey: { name: "cookId", type: dynamodb.AttributeType.STRING }, sortKey: { name: "purchasedAt", type: dynamodb.AttributeType.STRING } });
     const tables = [users, recipes, sessions, listings, purchases];
+
+    // ------------------------------------------------------------ cook memory: Amazon Bedrock AgentCore Memory
+    // Durable facts about each cook (her household, diet, habits, katori size), one event per fact.
+    // Events expire after 365 days (the CloudFormation maximum); the service rewrites a fact
+    // that is older than 300 days when it reads it, so a cook's memory does not quietly lapse.
+    // A cook deletes a fact from her profile page.
+    const cookMemory = new agentcore.CfnMemory(this, "CookMemory", {
+      name: `svaad_${props.stage}_cook_memory`.replace(/[^a-zA-Z0-9_]/g, "_"),
+      description: "Svaad: durable facts each cook said or showed, kept across sessions",
+      eventExpiryDuration: 365,
+    });
 
     const media = new s3.Bucket(this, "Media", {
       bucketName: `${prefix}-media-${this.account}`,
@@ -210,6 +222,8 @@ export class SvaadStack extends cdk.Stack {
           REVIEW_STATE_MACHINE_ARN: reviewMachineArn,
           GUARDRAIL_ID: guardrail.attrGuardrailId,
           GUARDRAIL_VERSION: guardrailVersion.attrVersion,
+          MEMORY_ID: cookMemory.attrMemoryId,
+          MEMORY_REGION: this.region,
         },
         secrets: {
           GNANI_API_KEY: ecs.Secret.fromSecretsManager(providerSecret, "GNANI_API_KEY"),
@@ -236,6 +250,7 @@ export class SvaadStack extends cdk.Stack {
     media.grantReadWrite(task);
     bookQueue.grantSendMessages(task);
     task.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["states:StartExecution"], resources: [reviewMachineArn] }));
+    task.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["bedrock-agentcore:CreateEvent", "bedrock-agentcore:ListEvents", "bedrock-agentcore:DeleteEvent"], resources: [cookMemory.attrMemoryArn] }));
 
     // ------------------------------------------------------------ after-session review: Step Functions + Fargate tasks
     // After each live session, the investigator and auditor look over the saved
@@ -403,6 +418,7 @@ export class SvaadStack extends cdk.Stack {
     new cdk.CfnOutput(this, "CognitoUserPoolId", { value: pool.userPoolId });
     new cdk.CfnOutput(this, "CognitoClientId", { value: client.userPoolClientId });
     new cdk.CfnOutput(this, "MediaBucket", { value: media.bucketName });
+    new cdk.CfnOutput(this, "CookMemoryId", { value: cookMemory.attrMemoryId });
     new cdk.CfnOutput(this, "ProviderSecretName", { value: providerSecret.secretName });
   }
 }

@@ -1,7 +1,7 @@
 /** In-memory store for local development and tests (optionally persisted to a JSON file). */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Purchase, UserProfile } from "@svaad/contracts";
+import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
 import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 interface Data {
@@ -11,6 +11,7 @@ interface Data {
   listings: Record<string, ListingRecord>;
   purchases: Record<string, Purchase>;
   credentials: Record<string, Credential>;
+  cookFacts?: Record<string, CookFact[]>;
 }
 
 export class MemoryStore implements Store {
@@ -109,5 +110,12 @@ export class MemoryStore implements Store {
     return Object.values(this.d.purchases)
       .filter((p) => p.cookId === cookId)
       .sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+  }
+  async getCookFacts(userId: string) {
+    return structuredClone(this.d.cookFacts?.[userId] ?? []);
+  }
+  async putCookFacts(userId: string, facts: CookFact[]) {
+    this.d.cookFacts = { ...this.d.cookFacts, [userId]: structuredClone(facts) };
+    this.touch();
   }
 }

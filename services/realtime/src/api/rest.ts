@@ -28,7 +28,11 @@ import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
 import { listingNutrition, refreshListing } from "../health/listing";
-import { nutritionFor } from "../health/service";
+import { nutritionFor, pickWithModel } from "../health/service";
+import { CalibrateRequest, type CalibrateResponse, type CookFact } from "@svaad/contracts";
+import { actorIdFor, cookMemory, measuresFor } from "../memory/store";
+import { measureFact } from "../memory/facts";
+import { estimateVessel } from "../memory/measure";
 import { nutritionOfLedger, summarize } from "@svaad/contracts/health";
 import { understanding } from "../review/story";
 import { config } from "../config";
@@ -364,7 +368,7 @@ export function restApi() {
     if (!r) throw notFound("recipe not found");
     const access = await recipeAccess(store, r, user?.userId ?? null);
     if (!access) throw notFound("recipe not found");
-    return c.json(await nutritionFor(media, r.recipeId, r.ledger));
+    return c.json(await nutritionFor(media, r.recipeId, r.ledger, pickWithModel, await measuresFor(store, r.ownerId)));
   });
   api.get("/recipes/:id/understanding", async (c) => {
     const u = requireUser(c);
@@ -381,7 +385,7 @@ export function restApi() {
     r.updatedAt = now;
     await getApp().store.putRecipe(r);
     // The card of a published recipe follows its edits.
-    if (r.listingId) void refreshListing(getApp().store, getApp().media, r.recipeId, r.ledger, r.listingId);
+    if (r.listingId) void measuresFor(getApp().store, r.ownerId).then((m) => refreshListing(getApp().store, getApp().media, r.recipeId, r.ledger, r.listingId, m));
     return c.json(await toRecipe(r, "owner"));
   });
   api.delete("/recipes/:id", async (c) => {
@@ -477,7 +481,7 @@ export function restApi() {
       totalTimeMin: r.ledger.totalTimeMin,
       salesCount: existing?.salesCount ?? 0,
       publishedAt: existing?.publishedAt ?? now,
-      nutrition: await listingNutrition(getApp().media, r.recipeId, r.ledger),
+      nutrition: await listingNutrition(getApp().media, r.recipeId, r.ledger, 8000, await measuresFor(getApp().store, r.ownerId)),
     };
     await store.putListing(listing);
     r.listingId = listing.listingId;
@@ -593,6 +597,37 @@ export function restApi() {
       recentSales: sales.slice(0, 20),
     };
     return c.json(out);
+  });
+
+  // ---------------------------------------------------------------- cook memory (what Svaad remembers about me)
+  const withFrameUrl = async (f: CookFact): Promise<CookFact> =>
+    f.source.frameKey ? { ...f, source: { ...f.source, frameUrl: await getApp().media.getUrl(f.source.frameKey).catch(() => null) } } : f;
+
+  api.get("/me/memory", async (c) => {
+    const u = requireUser(c);
+    const facts = await cookMemory(getApp().store).list(u.userId);
+    return c.json({ items: await Promise.all(facts.map(withFrameUrl)) });
+  });
+  api.delete("/me/memory/:id", async (c) => {
+    const u = requireUser(c);
+    // Scoped to the signed-in cook: another cook's fact id is simply not found.
+    if (!(await cookMemory(getApp().store).forget(u.userId, c.req.param("id")))) throw notFound("fact not found");
+    return c.body(null, 204);
+  });
+  api.post("/me/measures/calibrate", async (c) => {
+    const u = requireUser(c);
+    const { unit, image } = await body(c, CalibrateRequest);
+    const bytes = Uint8Array.from(Buffer.from(image, "base64"));
+    if (bytes.length < 100 || bytes.length > 2_000_000) throw bad("image must be a JPEG under 2 MB");
+    const res = await estimateVessel(bytes, unit);
+    if (!res.ok) return c.json({ ok: false, reason: res.reason, message: res.message } satisfies CalibrateResponse);
+    const { media, store } = getApp();
+    let frameKey: string | null = `cooks/${actorIdFor(u.userId)}/measures/${newId("frm")}.jpg`;
+    await media.put(frameKey, bytes, "image/jpeg").catch(() => (frameKey = null));
+    const fact = measureFact(unit, res.estimate.ml, "camera", { sessionId: null, t: null, words: "", frameKey });
+    const all = await cookMemory(store).remember(u.userId, [fact]);
+    const saved = all.find((f) => f.kind === "measure" && f.value?.unit === unit) ?? fact;
+    return c.json({ ok: true, estimate: res.estimate, fact: await withFrameUrl(saved) } satisfies CalibrateResponse);
   });
 
   // ---------------------------------------------------------------- local media (dev only)

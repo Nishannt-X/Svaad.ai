@@ -6,7 +6,7 @@
  * were never given are left out and listed.
  */
 import type { Bilingual, Ingredient, RecipeLedger } from "../ledger";
-import { NUTRIENTS, type HealthTag, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type NutritionSummary, type Range, type Swap } from "../rest";
+import { NUTRIENTS, type HealthTag, type MeasureUnit, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type NutritionSummary, type Range, type Swap } from "../rest";
 import { byKey, FOOD_SOURCE, matchByName, type Food, type NutrientKey } from "./foods";
 
 type Grams = { range: Range; basis: NutritionItem["basis"]; why: string };
@@ -25,6 +25,23 @@ const ML: Record<string, Range> = {
   glass: r(200, 300),
   handful: r(40, 80),
 };
+/**
+ * The cook's own measures (her katori, chammach, glass or cup), learned on
+ * camera or from her words. When given, they replace the generic ranges above.
+ */
+export type HomeMeasures = Partial<Record<MeasureUnit, { ml: Range; how: "camera" | "said" }>>;
+
+const howWords = (how: "camera" | "said") => (how === "camera" ? "measured on camera" : "as she said");
+
+/** A short fingerprint, so a cached result is worked out again after a new measurement. */
+export function measuresKey(m?: HomeMeasures | null): string {
+  if (!m) return "";
+  return (Object.keys(m) as MeasureUnit[])
+    .sort()
+    .map((u) => `${u}:${round(m[u]!.ml.lo)}-${round(m[u]!.ml.hi)}`)
+    .join(",");
+}
+
 const UNIT_ALIAS: Record<string, string> = {
   teaspoon: "tsp", "chhota chammach": "tsp", tablespoon: "tbsp", "bada chammach": "tbsp", chammach: "spoon", spoons: "spoon",
   cups: "cup", katoris: "katori", glasses: "glass", mutthi: "handful", handfuls: "handful",
@@ -61,8 +78,15 @@ function spoonG(f: Food, which: "tsp" | "tbsp"): number | null {
 }
 
 /** Grams for an amount in a unit, before any widening for how it was known. */
-function measured(f: Food, amount: number, unit: string | null): Grams | null {
+function measured(f: Food, amount: number, unit: string | null, mine?: HomeMeasures | null): Grams | null {
   const u = unitOf(unit);
+  const own = mine && u ? mine[(u === "spoon" ? "chammach" : u) as MeasureUnit] : undefined;
+  if (own && f.gPerMl && (u === "spoon" || u === "cup" || u === "katori" || u === "glass")) {
+    const ml = scale(own.ml, amount);
+    const g = scale(ml, f.gPerMl);
+    const name = u === "spoon" ? "chammach" : u;
+    return { range: g, basis: "household", why: `${amount} ${name} ≈ ${fmt(ml, "ml")} ≈ ${fmt(g)} (her ${name} ≈ ${fmt(own.ml, "ml")}, ${howWords(own.how)})` };
+  }
   const a = amount;
   const dens = f.gPerMl ?? 1;
   switch (u) {
@@ -169,12 +193,12 @@ function typical(f: Food): Grams | null {
 }
 
 /** Grams of one ingredient, or why it was left out. */
-export function gramsFor(ing: Ingredient, f: Food): Grams | { range: null; why: string } {
+export function gramsFor(ing: Ingredient, f: Food, mine?: HomeMeasures | null): Grams | { range: null; why: string } {
   const q = ing.quantity;
   if (f.key === "water") return { range: r(0), basis: "exact", why: "water adds nothing" } as Grams;
   if (q.provenance === "missing") return { range: null, why: "the amount was never given" };
   if (q.amount != null && q.amount > 0) {
-    const m = measured(f, q.amount, q.unit);
+    const m = measured(f, q.amount, q.unit, mine);
     if (m) {
       if (q.provenance === "seen") return { ...m, range: scale(m.range, 0.85, 1.15), why: `${m.why}, seen on camera (±15%)` };
       if (q.provenance === "estimated") return { ...m, range: scale(m.range, 0.7, 1.3), why: `${m.why}, an estimate (±30%)` };
@@ -186,7 +210,7 @@ export function gramsFor(ing: Ingredient, f: Food): Grams | { range: null; why: 
   }
   const w = q.text ? measureFromWords(q.text) : null;
   if (w) {
-    const m = "grams" in w ? { range: w.grams, basis: "household" as const, why: `${w.say} ≈ ${fmt(w.grams)}` } : measured(f, w.amount, w.unit);
+    const m = "grams" in w ? { range: w.grams, basis: "household" as const, why: `${w.say} ≈ ${fmt(w.grams)}` } : measured(f, w.amount, w.unit, mine);
     // A measure in words is never exact: widened like an estimate.
     if (m) return { ...m, range: scale(m.range, 0.7, 1.3), why: `"${q.text}": ${m.why} (±30%)` };
   }
@@ -223,7 +247,7 @@ export function compoundLine(name: { hi: string; en: string }): { foods: { part:
  * first, and said so. "And" means all of them: a stated amount is shared evenly
  * between them (said so), and with no amount each gets its own usual range.
  */
-function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof compoundLine>>, whole: Nutrients, items: NutritionItem[], contrib: Contrib[]) {
+function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof compoundLine>>, whole: Nutrients, items: NutritionItem[], contrib: Contrib[], mine?: HomeMeasures | null) {
   const parts = several.either ? several.foods.slice(0, 1) : several.foods;
   const q = ing.quantity;
   const share = !several.either && q.amount != null && q.amount > 0 ? parts.length : 1;
@@ -234,7 +258,7 @@ function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof c
   let typical = false;
   for (const { part, food } of parts) {
     const piece: Ingredient = { ...ing, quantity: { ...q, amount: q.amount != null ? q.amount / share : null } };
-    const g = gramsFor(piece, food);
+    const g = gramsFor(piece, food, mine);
     whys.push(`${part}: ${g.why}`);
     if (!g.range) continue;
     if ((g as Grams).basis === "typical") typical = true;
@@ -278,9 +302,10 @@ export interface Computed extends Omit<Nutrition, "recipeId" | "version" | "comp
 
 /**
  * Compute nutrition for a ledger. `foods` maps ingredient id → food key (or
- * null when no food in the table fits).
+ * null when no food in the table fits). `mine` is the cook's own measures,
+ * when she has any; without it the generic household ranges are used.
  */
-export function computeNutrition(l: RecipeLedger, foods: Map<string, string | null>): Computed {
+export function computeNutrition(l: RecipeLedger, foods: Map<string, string | null>, mine?: HomeMeasures | null): Computed {
   const whole = zero();
   const items: NutritionItem[] = [];
   const contrib: Contrib[] = [];
@@ -290,14 +315,14 @@ export function computeNutrition(l: RecipeLedger, foods: Map<string, string | nu
     const f = key ? byKey.get(key) : undefined;
     const several = !f ? compoundLine(ing.name) : null;
     if (several) {
-      countCompound(ing, several, whole, items, contrib);
+      countCompound(ing, several, whole, items, contrib, mine);
       continue;
     }
     if (!f) {
       items.push({ ingredientId: ing.id, name: ing.name, food: null, db: null, approx: null, grams: null, basis: "none", why: "not in the food table yet", kcal: null });
       continue;
     }
-    const g = gramsFor(ing, f);
+    const g = gramsFor(ing, f, mine);
     if (!g.range) {
       items.push({ ingredientId: ing.id, name: ing.name, food: f.source.description, db: f.source.db, approx: f.source.approx ?? null, grams: null, basis: "none", why: g.why, kcal: null });
       continue;

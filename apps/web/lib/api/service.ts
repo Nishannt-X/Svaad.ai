@@ -20,7 +20,7 @@ import type {
   Understanding,
   UserProfile,
 } from "@svaad/contracts";
-import { emptyLedger } from "@svaad/contracts";
+import { emptyLedger, type CalibrateResponse, type CookMemory } from "@svaad/contracts";
 import { bi, categories, type Book, type CookPage, type PurchaseRecord, type User } from "../model";
 import { samples } from "../seeds";
 import { demoClient, earningsFrom } from "./demo";
@@ -526,5 +526,14 @@ export const serviceClient: KitchenClient = {
     }
     if (r.status !== "ready" || !r.url) throw Error(r.error || "The PDF is not ready yet");
     return r.url;
+  },
+  async memory() {
+    return (await request<CookMemory>("/v1/me/memory")).items;
+  },
+  async forgetMemory(id) {
+    await request<void>("/v1/me/memory/" + encodeURIComponent(id), { method: "DELETE" });
+  },
+  async calibrate(unit, jpeg) {
+    return request<CalibrateResponse>("/v1/me/measures/calibrate", { method: "POST", body: JSON.stringify({ unit, image: jpeg }) });
   },
 };

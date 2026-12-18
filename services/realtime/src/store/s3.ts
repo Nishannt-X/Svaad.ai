@@ -6,13 +6,13 @@
  * Layout under `${prefix}/`:
  *   users/{userId}.json, credentials/{email}.json, recipes/{recipeId}.json,
  *   sessions/{sessionId}.json, listings/{listingId}.json,
- *   purchases/{buyerId}/{listingId}.json
+ *   purchases/{buyerId}/{listingId}.json, memory/{userId}.json (cook facts)
  *   idx/recipes-by-owner/{ownerId}/{recipeId}
  *   idx/listings-by-cook/{cookId}/{listingId}
  *   idx/purchases-by-cook/{cookId}/{buyerId}__{listingId}
  */
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { Purchase, UserProfile } from "@svaad/contracts";
+import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
 import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 const enc = (s: string) => encodeURIComponent(s);
@@ -151,5 +151,11 @@ export class S3Store implements Store {
       )
     ).filter((p): p is Purchase => !!p);
     return all.sort((a, b) => b.purchasedAt.localeCompare(a.purchasedAt));
+  }
+  async getCookFacts(userId: string) {
+    return (await this.getJson<CookFact[]>(`memory/${enc(userId)}.json`)) ?? [];
+  }
+  putCookFacts(userId: string, facts: CookFact[]) {
+    return this.putJson(`memory/${enc(userId)}.json`, facts);
   }
 }

@@ -169,6 +169,12 @@ export const Decision = z.object({
   /** Raw ops; each is validated separately so one bad op does not drop the rest. */
   ops: z.array(z.unknown()).nullish().transform((v) => v ?? []),
   end_session: z.boolean().nullish().transform((v) => v ?? false),
+  /** Cook-memory facts this reply used (ids from WHAT YOU KNOW ABOUT THIS COOK). */
+  memory_used: z
+    .array(z.string())
+    .nullish()
+    .catch(null)
+    .transform((v) => v ?? []),
 });
 export type Decision = z.infer<typeof Decision>;
 

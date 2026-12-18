@@ -68,6 +68,8 @@ export class CaptureBrain {
   /** Questions asked and not answered yet; the cook may answer after finishing a thought. */
   waiting: { question: string; about: string; ref: string | null; askedTurn: number; reminded: boolean; seen: { steps: number; ingredients: number } }[] = [];
   cookTurns = 0;
+  /** Cook memory as a prompt section ("" when nothing is known); set by the session. */
+  cookMemory = "";
   private readonly photoKeys = new Set<string>();
   readonly model: string;
   readonly visionModel: string;
@@ -212,6 +214,7 @@ export class CaptureBrain {
       elapsedSec: (this.now() - this.startedAt) / 1000,
       cameraOn: this.cameraOn ?? undefined,
       waiting: this.waiting.map((w) => ({ ...w, turnsAgo: this.cookTurns - w.askedTurn })),
+      cookMemory: this.cookMemory || undefined,
     });
 
     let decision: Decision;

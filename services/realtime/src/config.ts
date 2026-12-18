@@ -61,4 +61,10 @@ export const config = {
 
   metricsNamespace: env("METRICS_NAMESPACE", "Svaad"),
   emitMetrics: env("EMIT_METRICS", "false") === "true",
+
+  // Cook memory (facts about a cook kept across sessions).
+  /** Amazon Bedrock AgentCore Memory id. Empty = keep cook facts in the app store instead. */
+  memoryId: env("MEMORY_ID", ""),
+  /** Region of the AgentCore Memory resource. */
+  memoryRegion: env("MEMORY_REGION", env("AWS_REGION", "ap-southeast-2"))!,
 };

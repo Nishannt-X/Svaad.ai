@@ -161,6 +161,8 @@ export interface TurnContext {
   cameraOn?: boolean;
   /** Current time, for running step clocks. */
   nowMs?: number;
+  /** What Svaad remembers about this cook from earlier sessions (cook memory), as a prompt section. */
+  cookMemory?: string;
 }
 
 const fmtClock = (sec: number) => {
@@ -197,6 +199,7 @@ export function ledgerForPrompt(l: RecipeLedger): string {
 export function buildTurnPrompt(ctx: TurnContext): string {
   const lines: string[] = [];
   lines.push(`LEDGER: ${ledgerForPrompt(ctx.ledger)}`);
+  if (ctx.cookMemory) lines.push(ctx.cookMemory);
   const asked = ctx.asked.filter((a) => a.count > 0);
   lines.push(`ALREADY ASKED (do not ask again): ${asked.length ? asked.map((a) => `${a.about}${a.ref ? ":" + a.ref : ""} (${a.count}x)`).join(", ") : "nothing yet"}`);
   // Only the oldest unanswered question can be due for its reminder, so the cook is never asked two old things at once.

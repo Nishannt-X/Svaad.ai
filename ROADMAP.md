@@ -20,6 +20,7 @@ Exit: a spoken Hinglish conversation builds a correct recipe state, end to end, 
 - [ ] Deployed on AWS (web + realtime service)
 - [x] Nutrition per serving as honest ranges (IFCT 2017 first, USDA fallback) on the review page, the book and the PDF
 - [x] Nutrition on market cards and detail, health filters (high protein, light, low salt, high fibre), a context line on the cover and cook-along intro, and Svaad's lighter options at the step that uses the ingredient
+- [x] Cook memory (Amazon Bedrock AgentCore Memory, app store locally): durable facts she said or showed, used to suggest instead of re-asking, listed and deletable on the profile page; her katori / chammach / glass measured on camera against a ₹10 coin, used in nutrition
 
 - [x] Kitchen sense: deterministic checks (amounts for their kind and servings, units, times, food safety) become polite doubts asked at a quiet moment and listed on the review page, plus one model pass at session end; never changes an amount
 - [x] Amazon Bedrock Guardrails in the stack (content filters, no medical advice, contact details masked in output), on live turns and marketplace publish (not deployed yet)
