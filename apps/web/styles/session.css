@@ -904,8 +904,8 @@
   }
 }
 
-/* Camera request */
-.ask {
+/* Camera request. Its own class name: the cook-along's button row is also called "ask". */
+.cam-ask {
   position: fixed;
   inset: 0;
   z-index: 60;

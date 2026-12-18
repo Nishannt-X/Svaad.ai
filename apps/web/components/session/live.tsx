@@ -497,7 +497,7 @@ function ClipAsk({
   };
 
   return (
-    <div className="ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
+    <div className="cam-ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
       <div className="ask-view">
         {!demo && (
           <div className={"ask-finder" + (facing === "user" ? " mirror" : "")}>
