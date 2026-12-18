@@ -9,6 +9,8 @@ import { collections } from "@/lib/seeds";
 import { TopBar } from "@/components/shell/app-shell";
 import { BookCard } from "@/components/ui/book-card";
 import { CookAvatar } from "./shared";
+import { HEALTH_TAGS } from "@svaad/contracts";
+import { HEALTH_LABEL } from "@/lib/health";
 
 type Sort = NonNullable<ListingFilter["sort"]>;
 
@@ -18,16 +20,17 @@ export function Market() {
   const [region, setRegion] = useState("");
   const [category, setCategory] = useState("");
   const [diet, setDiet] = useState("");
+  const [health, setHealth] = useState("");
   const [free, setFree] = useState(false);
   const [sort, setSort] = useState<Sort>("popular");
   const [showFilters, setShowFilters] = useState(false);
 
   const everything = useLoad(() => client.listings({ sort: "popular" }), []);
   const cooks = useLoad(() => client.cooks(), []);
-  const filtering = !!(q.trim() || region || category || diet || free);
+  const filtering = !!(q.trim() || region || category || diet || health || free);
   const results = useLoad(
-    () => client.listings({ q, region, category, diet, free, sort }),
-    [q, region, category, diet, free, sort],
+    () => client.listings({ q, region, category, diet, health, free, sort }),
+    [q, region, category, diet, health, free, sort],
   );
 
   const all = useMemo(() => everything.data || [], [everything.data]);
@@ -98,6 +101,14 @@ export function Market() {
           {t("Filters", "फ़िल्टर")}
           {filterCount > 0 && <span className="filter-count">{filterCount}</span>}
         </button>
+      </div>
+
+      <div className="health-picks" role="group" aria-label={t("Healthy picks, per serving", "सेहतमंद चुनाव, प्रति हिस्सा")}>
+        {HEALTH_TAGS.map((x) => (
+          <button key={x} className="chip" aria-pressed={health === x} title={t(HEALTH_LABEL[x].help.en, HEALTH_LABEL[x].help.hi)} onClick={() => setHealth(health === x ? "" : x)}>
+            {t(HEALTH_LABEL[x].en, HEALTH_LABEL[x].hi)}
+          </button>
+        ))}
       </div>
 
       <div id="market-filters" className="market-filters" data-open={showFilters}>

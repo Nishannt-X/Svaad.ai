@@ -17,6 +17,7 @@ import {
   ChefHat,
   Clock,
   Flame,
+  Leaf,
   Lock,
   MessageCircleQuestion,
   Mic,
@@ -30,6 +31,9 @@ import {
 import type { ServerMessage } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
+import { NutritionLine } from "@/components/health/line";
+import { healthOf } from "@/lib/health";
+import { summarize, swapsForStep } from "@svaad/contracts/health";
 import { bi, clockText, pick, quantityText, type Bi, type Book } from "@/lib/model";
 import { connect, serviceSessions, type Link as SessionLink } from "@/lib/session/link";
 import { canListen, command, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
@@ -467,6 +471,10 @@ function Guide({ book }: { book: Book }) {
     () => (step ? ledger.ingredients.filter((i) => step.ingredientIds.includes(i.id)) : []),
     [step, ledger.ingredients],
   );
+  // Svaad's own lighter options, shown at the step that uses the ingredient. Never the cook's method.
+  const nutrition = useLoad(() => client.nutrition(book.id), [book.id]);
+  const lighter = useMemo(() => (step ? swapsForStep(step, nutrition.data?.swaps ?? []) : []), [step, nutrition.data]);
+  const health = useMemo(() => (nutrition.data ? summarize(nutrition.data) : healthOf(book)), [nutrition.data, book]);
 
   // ---------- render ----------
   const title = b(ledger.dish.name);
@@ -532,6 +540,7 @@ function Guide({ book }: { book: Book }) {
                   <span>{t(`${steps.length} steps`, `${steps.length} कदम`)}</span>
                 </li>
               </ul>
+              <NutritionLine h={health} tags={3} className="g-health" />
             </div>
           </div>
 
@@ -798,6 +807,18 @@ function Guide({ book }: { book: Book }) {
               {step.tips.map((tip, i) => (
                 <p key={i}>{b(tip)}</p>
               ))}
+            </section>
+          )}
+
+          {lighter.length > 0 && (
+            <section className="g-light">
+              <h2>
+                <Leaf aria-hidden /> {t("A lighter way: Svaad's suggestion", "हल्का तरीका: Svaad का सुझाव")}
+              </h2>
+              {lighter.map((s, i) => (
+                <p key={i}>{b(s)}</p>
+              ))}
+              <small>{t("Optional. The cook's method above stays exactly as she made it.", "ज़रूरी नहीं। ऊपर की विधि वैसी ही है जैसी उन्होंने बनाई।")}</small>
             </section>
           )}
 

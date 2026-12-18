@@ -2,6 +2,7 @@
  * A compact way to write the fictional sample archive as real ledgers, so
  * every sample book carries provenance, cues and tips like a captured one.
  */
+import { nutritionOfLedger, summarize } from "@svaad/contracts/health";
 import type { Provenance, RecipeLedger } from "@svaad/contracts";
 import { bi, categories, type Book, type Bi } from "../model";
 
@@ -166,6 +167,7 @@ export function sample(row: SampleRow): Book {
     publishedAt: row.publishedAt,
     access: "viewer",
     unlocked: row.price === 0,
+    health: summarize(nutritionOfLedger(ledger)),
     sample: true,
   };
 }

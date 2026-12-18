@@ -189,6 +189,29 @@ export const CookProfile = z.object({
 });
 export type CookProfile = z.infer<typeof CookProfile>;
 
+/** A low–high range. Amounts at home are rarely exact, so nutrition is always a range. */
+export const Range = z.object({ lo: z.number(), hi: z.number() });
+export type Range = z.infer<typeof Range>;
+
+/**
+ * Claims a recipe can earn, per serving, and only when its numbers are good
+ * enough to stand behind (servings known; for "light" and "low salt" nothing
+ * left uncounted; never on a very rough estimate).
+ */
+export const HEALTH_TAGS = ["high_protein", "light", "low_salt", "high_fibre"] as const;
+export const HealthTag = z.enum(HEALTH_TAGS);
+export type HealthTag = z.infer<typeof HealthTag>;
+
+/** The one line a card or a cover shows: "about 190 kcal, 10 g protein per serving". */
+export const NutritionSummary = z.object({
+  kcal: Range,
+  protein: Range,
+  /** False when servings were not given: the numbers are for the whole dish and no tags are given. */
+  perServing: z.boolean(),
+  tags: z.array(HealthTag).default([]),
+});
+export type NutritionSummary = z.infer<typeof NutritionSummary>;
+
 export const Listing = z.object({
   listingId: z.string(),
   recipeId: z.string(),
@@ -207,6 +230,8 @@ export const Listing = z.object({
   totalTimeMin: z.number().nullable(),
   salesCount: z.number().int(),
   publishedAt: z.string(),
+  /** Estimated nutrition for the card; null until it can be worked out. */
+  nutrition: NutritionSummary.nullable().default(null),
 });
 export type Listing = z.infer<typeof Listing>;
 
@@ -234,6 +259,8 @@ export type PublishRequest = z.infer<typeof PublishRequest>;
 /** GET /v1/marketplace/listings (public) query params */
 export const ListingQuery = z.object({
   q: z.string().optional(),
+  /** Only recipes with this health tag (see HealthTag). */
+  health: HealthTag.optional(),
   region: z.string().optional(),
   category: z.string().optional(),
   diet: Diet.optional(),
@@ -330,9 +357,6 @@ export type AuthResponse = z.infer<typeof AuthResponse>;
 
 // ---------------------------------------------------------------- nutrition
 
-/** A low–high range. Amounts at home are rarely exact, so nutrition is always a range. */
-export const Range = z.object({ lo: z.number(), hi: z.number() });
-export type Range = z.infer<typeof Range>;
 
 export const NUTRIENTS = ["kcal", "protein", "carbs", "fat", "satFat", "fibre", "sugar", "sodium"] as const;
 export const Nutrients = z.object({
@@ -371,6 +395,10 @@ export const NutritionItem = z.object({
 });
 export type NutritionItem = z.infer<typeof NutritionItem>;
 
+/** A lighter option, with the ingredient it is about so cook-along can show it at the right step. */
+export const Swap = Bilingual.extend({ ingredientId: z.string().nullable().default(null) });
+export type Swap = z.infer<typeof Swap>;
+
 export const NutritionNote = z.object({
   kind: z.enum(["good", "watch", "info"]),
   text: Bilingual,
@@ -395,7 +423,7 @@ export const Nutrition = z.object({
   confidence: z.enum(["good", "rough", "very_rough"]),
   highlights: z.array(NutritionNote),
   /** Optional lighter swaps; general information, not medical advice. */
-  swaps: z.array(Bilingual),
+  swaps: z.array(Swap),
   source: z.string(),
   computedAt: z.string(),
 });

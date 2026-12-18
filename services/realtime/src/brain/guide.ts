@@ -3,6 +3,7 @@
  * cook's words, with timers and doubts answered by voice or camera.
  */
 import type { RecipeLedger } from "@svaad/contracts";
+import { nutritionOfLedger, swapsForStep } from "@svaad/contracts/health";
 import { z } from "zod";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
@@ -17,6 +18,7 @@ Rules:
 - If a step has a duration, offer or set a timer (fill "timer") when she starts that step.
 - If a step has a sensory cue ("until golden"), tell her the cue. If she is unsure whether it is right, ask to see it on camera ("camera"). When a CAMERA FRAME is attached, compare it with the cue and the recipe and tell her honestly what you see.
 - Answer doubts briefly from the recipe. Credit the cook naturally sometimes ("Dadi ji kehti hain...").
+- A step may carry a [lighter option] note. It is Svaad's own suggestion, never the cook's method. Always teach the cook's method and amounts first, exactly as recorded. Then, only at that step and only once, you may offer the lighter option as an optional extra, clearly as your suggestion ("ek halka tareeka, mera suggestion hai..."). Never replace her amounts with it, never present it as hers, and never give medical advice.
 - Stay silent when the learner is just talking to herself or to someone else.
 - At the end, congratulate her and set end_session true when she confirms she is done.
 - Reply in the learner's language: Hindi/Hinglish → Devanagari Hindi (lang "hi"); English → English (lang "en").
@@ -46,6 +48,7 @@ export type GuideDecision = z.infer<typeof GuideDecision>;
 
 export function recipeForGuide(l: RecipeLedger): string {
   const ing = new Map(l.ingredients.map((i) => [i.id, i]));
+  const swaps = nutritionOfLedger(l).swaps;
   const lines = [
     `Dish: ${l.dish.name.en} / ${l.dish.name.hi}. Cook: ${l.cook.name ?? "the cook"}. Servings: ${l.servings.count ?? l.servings.text ?? "not said"}.`,
     "Ingredients:",
@@ -53,7 +56,7 @@ export function recipeForGuide(l: RecipeLedger): string {
     "Steps:",
     ...l.steps.map((s, idx) => {
       const used = s.ingredientIds.map((id) => ing.get(id)).filter(Boolean).map((i) => `${i!.name.en} ${fmtQty(i!)}`);
-      return `${idx + 1}. ${s.action.en} / ${s.action.hi}${used.length ? ` (uses ${used.join(", ")})` : ""}${s.heat ? ` [heat ${s.heat}]` : ""}${s.durationSec ? ` [${s.durationSec}s]` : s.durationText ? ` [${s.durationText}]` : ""}${s.sensoryCues.length ? ` [cue: ${s.sensoryCues.map((c) => `${c.en} / ${c.hi}`).join("; ")}]` : ""}${s.tips.length ? ` [tip: ${s.tips.map((t) => t.en).join("; ")}]` : ""}`;
+      return `${idx + 1}. ${s.action.en} / ${s.action.hi}${used.length ? ` (uses ${used.join(", ")})` : ""}${s.heat ? ` [heat ${s.heat}]` : ""}${s.durationSec ? ` [${s.durationSec}s]` : s.durationText ? ` [${s.durationText}]` : ""}${s.sensoryCues.length ? ` [cue: ${s.sensoryCues.map((c) => `${c.en} / ${c.hi}`).join("; ")}]` : ""}${s.tips.length ? ` [tip: ${s.tips.map((t) => t.en).join("; ")}]` : ""}${swapsForStep(s, swaps).map((w) => ` [lighter option, Svaad's own suggestion, not the cook's method: ${w.en}]`).join("")}`;
     }),
   ];
   if (l.tips.length) lines.push("Tips:", ...l.tips.map((t) => `- ${t.text.en} / ${t.text.hi}`));

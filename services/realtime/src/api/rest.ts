@@ -27,7 +27,9 @@ import { cors } from "hono/cors";
 import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
+import { listingNutrition, refreshListing } from "../health/listing";
 import { nutritionFor } from "../health/service";
+import { nutritionOfLedger, summarize } from "@svaad/contracts/health";
 import { understanding } from "../review/story";
 import { config } from "../config";
 import { pickStt, ttsChain } from "../voice";
@@ -148,10 +150,32 @@ async function toSummary(r: RecipeRecord): Promise<RecipeSummary> {
   };
 }
 
+/**
+ * Listings published before nutrition existed get their card line the first
+ * time they are browsed, by name matching alone (no model), and keep it.
+ */
+async function backfillNutrition(items: ListingRecord[]) {
+  const { store } = getApp();
+  await Promise.all(
+    items
+      .filter((l) => l.nutrition === undefined)
+      .slice(0, 50)
+      .map(async (l) => {
+        try {
+          const r = await store.getRecipe(l.recipeId);
+          l.nutrition = r ? summarize(nutritionOfLedger(r.ledger)) : null;
+          await store.putListing(l);
+        } catch {
+          l.nutrition = null;
+        }
+      }),
+  );
+}
+
 async function toListing(l: ListingRecord): Promise<Listing> {
   const { media } = getApp();
   const { coverPhotoKey, ...rest } = l;
-  return { ...rest, coverPhotoUrl: coverPhotoKey ? await media.getUrl(coverPhotoKey).catch(() => null) : null };
+  return { ...rest, nutrition: l.nutrition ?? null, coverPhotoUrl: coverPhotoKey ? await media.getUrl(coverPhotoKey).catch(() => null) : null };
 }
 
 async function cookProfile(cookId: string): Promise<CookProfile> {
@@ -333,6 +357,8 @@ export function restApi() {
     r.ledger = RecipeLedger.parse({ ...ledger, id: r.recipeId, version: r.ledger.version + 1, updatedAt: now });
     r.updatedAt = now;
     await getApp().store.putRecipe(r);
+    // The card of a published recipe follows its edits.
+    if (r.listingId) void refreshListing(getApp().store, getApp().media, r.recipeId, r.ledger, r.listingId);
     return c.json(await toRecipe(r, "owner"));
   });
   api.delete("/recipes/:id", async (c) => {
@@ -427,6 +453,7 @@ export function restApi() {
       totalTimeMin: r.ledger.totalTimeMin,
       salesCount: existing?.salesCount ?? 0,
       publishedAt: existing?.publishedAt ?? now,
+      nutrition: await listingNutrition(getApp().media, r.recipeId, r.ledger),
     };
     await store.putListing(listing);
     r.listingId = listing.listingId;
@@ -441,6 +468,8 @@ export function restApi() {
     if (!q.success) throw bad(q.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
     const f = q.data;
     let items = await getApp().store.listPublicListings();
+    await backfillNutrition(items);
+    if (f.health) items = items.filter((l) => l.nutrition?.tags.includes(f.health!));
     if (f.q) {
       const needle = f.q.toLowerCase();
       items = items.filter((l) => [l.title.en, l.title.hi, l.cookName, l.region ?? "", l.category ?? "", l.description?.en ?? "", l.description?.hi ?? ""].some((s) => s.toLowerCase().includes(needle)));

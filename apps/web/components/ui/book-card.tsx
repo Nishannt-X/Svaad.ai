@@ -1,4 +1,7 @@
 "use client";
+import { useMemo } from "react";
+import { NutritionLine } from "@/components/health/line";
+import { healthOf } from "@/lib/health";
 import Link from "next/link";
 import { CookingPot } from "lucide-react";
 import { useApp } from "@/lib/app";
@@ -22,6 +25,7 @@ export function BookCard({
 }) {
   const { t, b, lang } = useApp();
   const title = b(book.ledger.dish.name) || t("Untitled recipe", "बिना नाम की रेसिपी");
+  const health = useMemo(() => healthOf(book), [book]);
   return (
     <Link href={href || `/market/${book.id}`} className={"book-card " + size}>
       <Cover art={book.art} cover={book.cover} alt="" className="book-card-art" />
@@ -40,6 +44,7 @@ export function BookCard({
         </div>
         <h3 className="book-card-title display">{title}</h3>
         <p className="book-card-cook">{b(book.cookName)}</p>
+        <NutritionLine h={health} onlyPerServing />
         {book.cookedCount > 0 && (
           <p className="book-card-cooked">
             <CookingPot aria-hidden size={15} />

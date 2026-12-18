@@ -7,6 +7,7 @@
 import type {
   Bilingual,
   Nutrition,
+  NutritionSummary,
   Provenance,
   RecipeLedger,
   Review,
@@ -79,6 +80,8 @@ export interface Book {
   review?: Review | null;
   /** Estimated nutrition, fetched separately when the book is opened. */
   nutrition?: Nutrition | null;
+  /** The one-line nutrition for cards and covers. Samples and listings carry it; others get it from the ledger. */
+  health?: NutritionSummary | null;
   /** The session just ended and Svaad is still writing the recipe up. */
   finishing?: boolean;
   /** Sample archive entry (fictional). */

@@ -275,3 +275,95 @@
   margin-top: 1.2em;
   font-size: 0.8em;
 }
+
+/* One line of nutrition on cards, the detail page and the cover. */
+.health-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--color-ink);
+}
+.health-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.health-main > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--color-chilli);
+}
+.health-line small {
+  font-size: inherit;
+  opacity: 0.65;
+}
+.health-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.health-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--color-leaf-wash);
+  color: var(--color-leaf);
+  white-space: nowrap;
+}
+.health-tag.light {
+  background: var(--color-steel-wash);
+  color: var(--color-steel);
+}
+.health-tag.low_salt {
+  background: var(--color-turmeric-wash);
+  color: #7a4a10;
+}
+.health-tag.high_fibre {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-rule);
+}
+
+/* Healthy picks: always visible under the search box, not behind the Filters button. */
+.health-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: -8px;
+}
+
+/* On the dark book cover and the dark cook-along screens. */
+.cover-page .health-line,
+.on-dark .health-line {
+  color: inherit;
+}
+.cover-page .health-main > svg,
+.on-dark .health-main > svg {
+  color: var(--color-turmeric);
+}
+.cover-health {
+  justify-content: center;
+  margin-top: 0.5em !important;
+  font-size: 0.74em;
+  color: #cbbf9f !important;
+}
+.detail-health {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+}
+.g-health {
+  margin-top: 8px;
+  font-size: 0.95rem;
+  color: var(--g-dim, inherit);
+}
+.on-dark .health-tag {
+  background: rgb(246 239 224 / 0.12);
+  color: #f6efe0;
+}

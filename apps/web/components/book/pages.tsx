@@ -8,6 +8,9 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Clock, Flame, Lock, Timer } from "lucide-react";
 import type { Nutrition, Range, RecipeLedger } from "@svaad/contracts";
 import { fmtRange } from "@/components/health/nutrition";
+import { NutritionLine } from "@/components/health/line";
+import { healthOf } from "@/lib/health";
+import { summarize } from "@svaad/contracts/health";
 import { useApp } from "@/lib/app";
 import {
   bi,
@@ -361,6 +364,7 @@ function CoverPage({ book, lang }: { book: Book; lang: Lang }) {
       <p className="cover-meta">
         {[pick(book.region, lang), pick(book.category, lang)].filter(Boolean).join(" · ")}
       </p>
+      <NutritionLine h={book.nutrition ? summarize(book.nutrition) : healthOf(book)} tags={0} className="cover-health" />
       <p className="cover-foot">
         <BrandMark className="cover-mark" />
         <span>Svaad</span>

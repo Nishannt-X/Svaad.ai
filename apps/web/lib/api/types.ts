@@ -26,6 +26,8 @@ export interface ListingFilter {
   region?: string;
   category?: string;
   diet?: string;
+  /** Only recipes that have earned this health tag (high_protein, light, low_salt, high_fibre). */
+  health?: string;
   free?: boolean;
   sort?: "new" | "popular" | "price_asc" | "price_desc";
 }

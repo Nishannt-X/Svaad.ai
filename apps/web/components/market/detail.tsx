@@ -11,6 +11,8 @@ import { ButtonLink, Button } from "@/components/ui/button";
 import { Cover } from "@/components/ui/plate";
 import { Stamp } from "@/components/ui/stamp";
 import { FamilyTree, hasFamily } from "./shared";
+import { NutritionLine } from "@/components/health/line";
+import { healthOf } from "@/lib/health";
 
 export function Detail({ id }: { id: string }) {
   const { t, b, lang, toast } = useApp();
@@ -84,6 +86,8 @@ export function Detail({ id }: { id: string }) {
               {t(`Cooked ${count} times`, `${count} बार बनाई गई`)}
             </li>
           </ul>
+
+          <NutritionLine h={healthOf(x)} tags={4} className="detail-health" />
 
           <div className="detail-cta">
             {owner ? (

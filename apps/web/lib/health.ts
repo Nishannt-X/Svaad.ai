@@ -3,8 +3,8 @@
  * the sample archive and demo recordings. Recipes on the service get both
  * from the API instead.
  */
-import type { Moment, Nutrition, SessionStory, Understanding } from "@svaad/contracts";
-import { computeNutrition, matchByName } from "@svaad/contracts/health";
+import type { HealthTag, Moment, Nutrition, NutritionSummary, SessionStory, Understanding } from "@svaad/contracts";
+import { computeNutrition, matchByName, nutritionOfLedger, summarize } from "@svaad/contracts/health";
 import { load } from "./api/store";
 import { demoStoryKey } from "./session/replay";
 import type { Book } from "./model";
@@ -86,3 +86,18 @@ export function localUnderstanding(book: Book): Understanding {
   if (kept?.sessions.length) return kept;
   return { recipeId: book.id, sessions: [rebuiltStory(book)] };
 }
+
+/** The nutrition line for a book: what it carries, or worked out from its full ledger. Locked previews have no amounts, so they only ever carry it. */
+export function healthOf(book: Book): NutritionSummary | null {
+  if (book.health !== undefined) return book.health;
+  if (!book.unlocked || !book.ledger.ingredients.length) return null;
+  return summarize(nutritionOfLedger(book.ledger));
+}
+
+/** Short names for the tags, as shown on cards and in the filter. */
+export const HEALTH_LABEL: Record<HealthTag, { en: string; hi: string; help: { en: string; hi: string } }> = {
+  high_protein: { en: "High protein", hi: "प्रोटीन भरपूर", help: { en: "10 g or more protein a serving", hi: "हर हिस्से में 10 g या ज़्यादा प्रोटीन" } },
+  light: { en: "Light", hi: "हल्का", help: { en: "Up to 250 kcal a serving", hi: "हर हिस्से में 250 kcal तक" } },
+  low_salt: { en: "Low salt", hi: "कम नमक", help: { en: "Up to 400 mg sodium a serving", hi: "हर हिस्से में 400 mg सोडियम तक" } },
+  high_fibre: { en: "High fibre", hi: "ज़्यादा फ़ाइबर", help: { en: "5 g or more fibre a serving", hi: "हर हिस्से में 5 g या ज़्यादा फ़ाइबर" } },
+};

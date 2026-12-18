@@ -138,6 +138,7 @@ function fromListing(l: Listing): Book {
   };
   ledger.totalTimeMin = l.totalTimeMin;
   return {
+    health: l.nutrition,
     id: l.recipeId,
     ledger,
     ownerId: l.cookId,
@@ -368,6 +369,7 @@ export const serviceClient: KitchenClient = {
     if (filter.q) q.set("q", filter.q);
     if (filter.category) q.set("category", filter.category);
     if (filter.diet) q.set("diet", filter.diet);
+    if (filter.health) q.set("health", filter.health);
     if (filter.free) q.set("free", "true");
     if (filter.sort) q.set("sort", filter.sort);
     let remote: Book[] = [];

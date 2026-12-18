@@ -19,6 +19,7 @@ Exit: a spoken Hinglish conversation builds a correct recipe state, end to end, 
 - [ ] Bilingual recipe book with photos; PDF download with correct Hindi shaping
 - [ ] Deployed on AWS (web + realtime service)
 - [x] Nutrition per serving as honest ranges (IFCT 2017 first, USDA fallback) on the review page, the book and the PDF
+- [x] Nutrition on market cards and detail, health filters (high protein, light, low salt, high fibre), a context line on the cover and cook-along intro, and Svaad's lighter options at the step that uses the ingredient
 
 Exit: a real cooking session gives a downloadable book on a public link.
 

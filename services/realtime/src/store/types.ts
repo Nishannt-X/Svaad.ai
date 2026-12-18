@@ -33,7 +33,12 @@ export interface SessionRecord {
 }
 
 /** A listing as stored (Listing minus derived fields resolved at read time). */
-export type ListingRecord = Omit<Listing, "coverPhotoUrl" | "cookName"> & { coverPhotoKey: string | null; cookName: string };
+export type ListingRecord = Omit<Listing, "coverPhotoUrl" | "cookName" | "nutrition"> & {
+  coverPhotoKey: string | null;
+  cookName: string;
+  /** undefined = not worked out yet (older listings); null = could not be counted. */
+  nutrition?: Listing["nutrition"];
+};
 
 /** Built-in email/password login (fallback when Cognito is unavailable). */
 export interface Credential {

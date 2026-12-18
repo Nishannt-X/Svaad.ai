@@ -195,7 +195,7 @@ Lists: `{ "items": [...], "nextCursor": string | null }`.
 | `POST /v1/recipes/:id/book` | owner or buyer | `BookRequest` → 202 `BookResponse` |
 | `GET /v1/recipes/:id/book` | owner or buyer | → `BookResponse` (poll while `pending`) |
 | `POST /v1/recipes/:id/publish` | owner | `PublishRequest` → `Listing` |
-| `GET /v1/marketplace/listings` | public | query `ListingQuery` → `ListingList` |
+| `GET /v1/marketplace/listings` | public | query `ListingQuery` → `ListingList`. `health=high_protein\|light\|low_salt\|high_fibre` keeps only recipes that earned that tag per serving; each `Listing` carries `nutrition` (the card line: kcal and protein ranges, tags) |
 | `GET /v1/marketplace/listings/:listingId` | public (token optional, sets `unlocked`) | → `ListingDetail` |
 | `POST /v1/marketplace/listings/:listingId/purchase` | user | → `Purchase` (demo, no payment; idempotent) |
 | `GET /v1/cooks/:cookId` | public | → `CookPage` |

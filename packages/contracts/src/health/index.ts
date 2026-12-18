@@ -5,4 +5,4 @@
  * bundles that do not need it.
  */
 export { FOODS, FOOD_SOURCE, byKey, matchByName, nameKey, words, type Food, type NutrientKey } from "./foods";
-export { computeNutrition, gramsFor, measureFromWords, type Computed } from "./nutrition";
+export { computeNutrition, gramsFor, healthTags, measureFromWords, nutritionOfLedger, summarize, swapsForStep, type Computed } from "./nutrition";

@@ -3,7 +3,7 @@
  * this browser's storage. The sample archive is fictional. Purchases are
  * demo transactions; no money moves.
  */
-import type { RecipeLedger } from "@svaad/contracts";
+import type { HealthTag, RecipeLedger } from "@svaad/contracts";
 import {
   PAYOUT_SHARE,
   type Book,
@@ -11,7 +11,7 @@ import {
   type PurchaseRecord,
   type User,
 } from "../model";
-import { localNutrition, localUnderstanding } from "../health";
+import { healthOf, localNutrition, localUnderstanding } from "../health";
 import { cookById, cooks, samples } from "../seeds";
 import { load, save, uid } from "./store";
 import type { KitchenClient, ListingFilter } from "./types";
@@ -139,6 +139,7 @@ function filterBooks(list: Book[], f: ListingFilter = {}) {
   if (f.category) out = out.filter((b) => b.ledger.dish.category === f.category);
   if (f.diet) out = out.filter((b) => b.ledger.dish.diet === f.diet);
   if (f.free) out = out.filter((b) => b.price === 0);
+  if (f.health) out = out.filter((b) => healthOf(b)?.tags.includes(f.health as HealthTag));
   const sort = f.sort || "popular";
   out.sort((a, b) =>
     sort === "new"

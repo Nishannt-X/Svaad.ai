@@ -6,8 +6,8 @@
  * were never given are left out and listed.
  */
 import type { Bilingual, Ingredient, RecipeLedger } from "../ledger";
-import { NUTRIENTS, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type Range } from "../rest";
-import { byKey, FOOD_SOURCE, type Food, type NutrientKey } from "./foods";
+import { NUTRIENTS, type HealthTag, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type NutritionSummary, type Range, type Swap } from "../rest";
+import { byKey, FOOD_SOURCE, matchByName, type Food, type NutrientKey } from "./foods";
 
 type Grams = { range: Range; basis: NutritionItem["basis"]; why: string };
 
@@ -212,7 +212,7 @@ export interface Computed extends Omit<Nutrition, "recipeId" | "version" | "comp
 export function computeNutrition(l: RecipeLedger, foods: Map<string, string | null>): Computed {
   const whole = zero();
   const items: NutritionItem[] = [];
-  const contrib: { key: string; name: Bilingual; basis: NutritionItem["basis"]; n: Record<NutrientKey, Range> }[] = [];
+  const contrib: Contrib[] = [];
 
   for (const ing of l.ingredients) {
     const key = foods.get(ing.id) ?? null;
@@ -232,7 +232,7 @@ export function computeNutrition(l: RecipeLedger, foods: Map<string, string | nu
       whole[k].lo += n[k].lo;
       whole[k].hi += n[k].hi;
     }
-    if (f.key !== "water") contrib.push({ key: f.key, name: ing.name, basis: (g as Grams).basis, n });
+    if (f.key !== "water") contrib.push({ id: ing.id, key: f.key, name: ing.name, basis: (g as Grams).basis, n });
     items.push({
       ingredientId: ing.id,
       name: ing.name,
@@ -269,7 +269,15 @@ export function computeNutrition(l: RecipeLedger, foods: Map<string, string | nu
 /** Daily reference amounts used only to put a serving in proportion. */
 const DAILY = { sodium: 2000, satFat: 20, sugar: 25, protein: 50, fibre: 25 };
 
-function top(contrib: { key: string; name: Bilingual; n: Record<NutrientKey, Range> }[], k: NutrientKey) {
+interface Contrib {
+  id: string;
+  key: string;
+  name: Bilingual;
+  basis: NutritionItem["basis"];
+  n: Record<NutrientKey, Range>;
+}
+
+function top(contrib: Contrib[], k: NutrientKey) {
   const mid = (x: Range) => (x.lo + x.hi) / 2;
   const total = contrib.reduce((s, c) => s + mid(c.n[k]), 0);
   const best = [...contrib].sort((a, b) => mid(b.n[k]) - mid(a.n[k]))[0];
@@ -278,12 +286,22 @@ function top(contrib: { key: string; name: Bilingual; n: Record<NutrientKey, Ran
 
 const nm = (b: Bilingual) => ({ en: b.en || b.hi, hi: b.hi || b.en });
 
-function advise(per: Nutrients, whole: Nutrients, servings: Range | null, contrib: { key: string; name: Bilingual; n: Record<NutrientKey, Range> }[]) {
+function advise(per: Nutrients, whole: Nutrients, servings: Range | null, contrib: Contrib[]) {
   const highlights: NutritionNote[] = [];
-  const swaps: Bilingual[] = [];
+  const swaps: Swap[] = [];
   const has = (...keys: string[]) => contrib.some((c) => keys.includes(c.key));
+  /** The ingredient a swap is about: the first of these foods the recipe has, in this order. */
+  const idOf = (...keys: string[]) => {
+    for (const k of keys) {
+      const c = contrib.find((x) => x.key === k);
+      if (c) return c.id;
+    }
+    return null;
+  };
   const pct = (v: number, d: number) => Math.round((v / d) * 100);
   const energy = top(contrib, "kcal");
+  // Salt "to taste" is counted as a usual amount. That is shown, but it is never grounds for advice.
+  const guessedSodium = top(contrib, "sodium")?.basis === "typical";
 
   if (!servings) {
     highlights.push({ kind: "info", text: { en: "Servings were not given, so these numbers are for the whole dish.", hi: "कितने लोगों के लिए है, यह नहीं बताया गया, इसलिए ये आँकड़े पूरी डिश के हैं।" } });
@@ -294,7 +312,7 @@ function advise(per: Nutrients, whole: Nutrients, servings: Range | null, contri
   }
   if (servings) {
     if (per.sodium.hi >= 700) {
-      highlights.push({ kind: "watch", text: { en: `Salt: ${fmt(per.sodium, "mg")} sodium a serving, up to ${pct(per.sodium.hi, DAILY.sodium)}% of the WHO daily limit (2,000 mg).`, hi: `नमक: हर हिस्से में ${fmt(per.sodium, "mg")} सोडियम, WHO की रोज़ की सीमा (2,000 mg) का ${pct(per.sodium.hi, DAILY.sodium)}% तक।` } });
+      highlights.push({ kind: guessedSodium ? "info" : "watch", text: { en: `Salt: ${fmt(per.sodium, "mg")} sodium a serving, up to ${pct(per.sodium.hi, DAILY.sodium)}% of the WHO daily limit (2,000 mg).`, hi: `नमक: हर हिस्से में ${fmt(per.sodium, "mg")} सोडियम, WHO की रोज़ की सीमा (2,000 mg) का ${pct(per.sodium.hi, DAILY.sodium)}% तक।` } });
     }
     if (per.satFat.hi >= 7) {
       const s = top(contrib, "satFat");
@@ -317,23 +335,60 @@ function advise(per: Nutrients, whole: Nutrients, servings: Range | null, contri
   const sat = top(contrib, "satFat");
   const heavySat = servings ? per.satFat.hi >= 7 : whole.satFat.hi >= 25;
   if (heavySat && sat && ["ghee", "butter"].includes(sat.key) && sat.share >= 0.4) {
-    swaps.push({ en: "Use half the ghee or butter and make up the rest with oil; the taste stays close.", hi: "आधा घी या मक्खन लें और बाकी तेल; स्वाद लगभग वैसा ही रहता है।" });
+    swaps.push({ en: "Use half the ghee or butter and make up the rest with oil; the taste stays close.", hi: "आधा घी या मक्खन लें और बाकी तेल; स्वाद लगभग वैसा ही रहता है।", ingredientId: sat.id });
   }
-  if (heavySat && has("cream")) swaps.push({ en: "Thick curd or milk can stand in for part of the cream.", hi: "मलाई की जगह कुछ हिस्सा गाढ़ा दही या दूध डाल सकते हैं।" });
-  if ((servings ? per.sodium.hi >= 700 : whole.sodium.hi >= 2500) && has("salt", "instant_noodles", "maggi_masala", "soy_sauce", "ketchup")) {
+  if (heavySat && has("cream")) swaps.push({ en: "Thick curd or milk can stand in for part of the cream.", hi: "मलाई की जगह कुछ हिस्सा गाढ़ा दही या दूध डाल सकते हैं।", ingredientId: idOf("cream") });
+  if (!guessedSodium && (servings ? per.sodium.hi >= 700 : whole.sodium.hi >= 2500) && has("salt", "instant_noodles", "maggi_masala", "soy_sauce", "ketchup")) {
+    const ingredientId = idOf("instant_noodles", "maggi_masala", "salt", "soy_sauce", "ketchup");
     swaps.push(
       has("instant_noodles", "maggi_masala")
-        ? { en: "Use half the tastemaker sachet and add vegetables; most of the salt is in the sachet.", hi: "मसाले का आधा पैकेट डालें और सब्ज़ियाँ मिलाएँ; ज़्यादातर नमक पैकेट में ही होता है।" }
-        : { en: "Add salt near the end and taste first; a squeeze of lemon or a pinch of amchur brings brightness with less salt.", hi: "नमक आख़िर में चखकर डालें; नींबू या चुटकी भर अमचूर से कम नमक में भी स्वाद खिलता है।" },
+        ? { en: "Use half the tastemaker sachet and add vegetables; most of the salt is in the sachet.", hi: "मसाले का आधा पैकेट डालें और सब्ज़ियाँ मिलाएँ; ज़्यादातर नमक पैकेट में ही होता है।", ingredientId }
+        : { en: "Add salt near the end and taste first; a squeeze of lemon or a pinch of amchur brings brightness with less salt.", hi: "नमक आख़िर में चखकर डालें; नींबू या चुटकी भर अमचूर से कम नमक में भी स्वाद खिलता है।", ingredientId },
     );
   }
   if ((servings ? per.sugar.hi >= 15 : whole.sugar.hi >= 50) && has("sugar", "jaggery", "condensed_milk")) {
-    swaps.push({ en: "Cut the sugar by a quarter; most people do not notice.", hi: "चीनी एक चौथाई कम कर दें; ज़्यादातर लोगों को पता भी नहीं चलता।" });
+    swaps.push({ en: "Cut the sugar by a quarter; most people do not notice.", hi: "चीनी एक चौथाई कम कर दें; ज़्यादातर लोगों को पता भी नहीं चलता।", ingredientId: idOf("sugar", "jaggery", "condensed_milk") });
   }
   const fat = top(contrib, "fat");
   if (fat && ["oil", "mustard_oil", "groundnut_oil", "coconut_oil"].includes(fat.key) && (servings ? per.fat.hi >= 15 : whole.fat.hi >= 60)) {
-    swaps.push({ en: "In a non-stick pan about half the oil is enough for the tadka.", hi: "नॉन-स्टिक कढ़ाई में तड़के के लिए आधा तेल भी काफ़ी है।" });
+    swaps.push({ en: "In a non-stick pan about half the oil is enough for the tadka.", hi: "नॉन-स्टिक कढ़ाई में तड़के के लिए आधा तेल भी काफ़ी है।", ingredientId: fat.id });
   }
-  if (has("maida") && !has("atta")) swaps.push({ en: "Swap part of the maida for atta for more fibre.", hi: "ज़्यादा फ़ाइबर के लिए कुछ मैदे की जगह आटा लें।" });
+  if (has("maida") && !has("atta")) swaps.push({ en: "Swap part of the maida for atta for more fibre.", hi: "ज़्यादा फ़ाइबर के लिए कुछ मैदे की जगह आटा लें।", ingredientId: idOf("maida") });
   return { highlights, swaps: swaps.slice(0, 3) };
+}
+
+/**
+ * The claims this recipe has earned, per serving. Conservative on purpose:
+ * "high protein" and "high fibre" use the low end of the range (anything left
+ * uncounted could only add to them); "light" and "low salt" use the high end
+ * and need every ingredient counted. A very rough estimate earns nothing.
+ */
+export function healthTags(n: Pick<Nutrition, "servings" | "perServing" | "items" | "confidence">): HealthTag[] {
+  if (!n.servings || n.confidence === "very_rough") return [];
+  const v = n.perServing;
+  const complete = !n.items.some((i) => i.basis === "none");
+  const tags: HealthTag[] = [];
+  if (v.protein.lo >= 10) tags.push("high_protein");
+  if (v.fibre.lo >= 5) tags.push("high_fibre");
+  if (complete && v.kcal.hi <= 250) tags.push("light");
+  if (complete && v.sodium.hi <= 400) tags.push("low_salt");
+  return tags;
+}
+
+/** The compact form for cards and covers; null when nothing could be counted. */
+export function summarize(n: Pick<Nutrition, "servings" | "perServing" | "whole" | "items" | "confidence">): NutritionSummary | null {
+  if (!n.items.some((i) => i.basis !== "none" && i.food)) return null;
+  const v = n.servings ? n.perServing : n.whole;
+  const rd = (x: Range): Range => ({ lo: Math.round(x.lo), hi: Math.round(x.hi) });
+  return { kcal: rd(v.kcal), protein: rd(v.protein), perServing: !!n.servings, tags: healthTags(n) };
+}
+
+/** Nutrition for a ledger by name matching alone (no model, no storage): for cards, samples and cook-along. */
+export function nutritionOfLedger(l: RecipeLedger): Computed {
+  return computeNutrition(l, new Map(l.ingredients.map((i) => [i.id, matchByName(i.name)])));
+}
+
+/** The swaps that are about an ingredient this step uses. */
+export function swapsForStep(step: { ingredientIds: string[] }, swaps: Swap[]): Swap[] {
+  return swaps.filter((s) => s.ingredientId && step.ingredientIds.includes(s.ingredientId));
 }

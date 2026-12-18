@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { emptyLedger, type RecipeLedger } from "@svaad/contracts";
+import { emptyLedger, Step, type RecipeLedger } from "@svaad/contracts";
 import { applyOps } from "../src/brain/ledger-ops";
-import { byKey, computeNutrition, gramsFor, matchByName, measureFromWords } from "@svaad/contracts/health";
+import { byKey, computeNutrition, gramsFor, healthTags, matchByName, measureFromWords, nutritionOfLedger, summarize, swapsForStep } from "@svaad/contracts/health";
 import { mapFoods, nutritionFor } from "../src/health/service";
+import { recipeForGuide } from "../src/brain/guide";
 
 const ing = (o: Record<string, unknown>) => ({ op: "ingredient", ref: null, hi: null, en: null, amount: null, unit: null, qty_text: null, provenance: null, qty_note: null, prep_hi: null, prep_en: null, optional: null, ...o }) as any;
 const one = (o: Record<string, unknown>) => applyOps(emptyLedger("r"), [ing(o)]).ledger.ingredients[0]!;
@@ -193,4 +194,99 @@ describe("home measures in words", () => {
     expect(g.range!.lo).toBeGreaterThan(10);
     expect(g.why).toContain("a fistful");
   });
+});
+
+describe("cards, tags and cook-along suggestions", () => {
+  const dish = (rows: Record<string, unknown>[], servings: number | null = 4) => {
+    const l = applyOps(emptyLedger("r"), rows.map(ing)).ledger;
+    if (servings) l.servings = { count: servings, text: null, provenance: "said" };
+    return l;
+  };
+
+  test("a protein-rich, fully counted dal earns high protein, fibre and low salt; a few-calorie claim needs every ingredient", () => {
+    const l = dish([
+      { en: "Toor dal", amount: 2, unit: "cup", provenance: "said" },
+      { en: "Moong dal", amount: 1, unit: "cup", provenance: "said" },
+      { en: "Turmeric", amount: 1, unit: "tsp", provenance: "said" },
+    ]);
+    const s = summarize(nutritionOfLedger(l))!;
+    expect(s.perServing).toBe(true);
+    expect(s.tags).toContain("high_protein");
+    expect(s.tags).toContain("high_fibre");
+    expect(s.protein.lo).toBeGreaterThanOrEqual(10);
+  });
+
+  test("no servings, no claims; a missing amount blocks 'light' and 'low salt' but not 'high protein'", () => {
+    const rows = [
+      { en: "Toor dal", amount: 2, unit: "cup", provenance: "said" },
+      { en: "Salt", provenance: "missing" },
+    ];
+    const noServings = nutritionOfLedger(dish(rows, null));
+    expect(summarize(noServings)!.perServing).toBe(false);
+    expect(summarize(noServings)!.tags).toEqual([]);
+    const withServings = nutritionOfLedger(dish(rows));
+    const tags = summarize(withServings)!.tags;
+    expect(tags).not.toContain("light");
+    expect(tags).not.toContain("low_salt");
+    expect(withServings.confidence).not.toBe("very_rough");
+  });
+
+  test("a very rough estimate earns no tags", () => {
+    const l = dish([{ en: "Mystery", provenance: "said", amount: 1, unit: "cup" }]);
+    const n = nutritionOfLedger(l);
+    expect(summarize(n)).toBeNull();
+    expect(healthTags({ ...n, confidence: "very_rough" })).toEqual([]);
+  });
+
+  test("a lighter swap names the ingredient, so cook-along can show it at the step that uses it", () => {
+    const l = applyOps(emptyLedger("r"), [
+      ing({ en: "Ghee", amount: 1, unit: "cup", provenance: "said" }),
+      ing({ en: "Atta", amount: 2, unit: "cup", provenance: "said" }),
+    ]).ledger;
+    l.servings = { count: 6, text: null, provenance: "said" };
+    const n = nutritionOfLedger(l);
+    const ghee = l.ingredients[0]!;
+    const swap = n.swaps.find((s) => /ghee/.test(s.en))!;
+    expect(swap.ingredientId).toBe(ghee.id);
+    expect(swapsForStep({ ingredientIds: [ghee.id] }, n.swaps)).toContain(swap);
+    expect(swapsForStep({ ingredientIds: [l.ingredients[1]!.id] }, n.swaps)).not.toContain(swap);
+  });
+});
+
+test("the cook-along brain sees a lighter option only at the step that uses the ingredient, marked as Svaad's own", () => {
+  const l = applyOps(emptyLedger("r"), [
+    ing({ en: "Ghee", amount: 1, unit: "cup", provenance: "said" }),
+    ing({ en: "Atta", amount: 2, unit: "cup", provenance: "said" }),
+  ]).ledger;
+  l.servings = { count: 6, text: null, provenance: "said" };
+  l.steps = [
+    { id: "s1", order: 1, action: { hi: "आटा गूँधिए", en: "Knead the dough" }, ingredientIds: [l.ingredients[1]!.id] },
+    { id: "s2", order: 2, action: { hi: "घी डालिए", en: "Add the ghee" }, ingredientIds: [l.ingredients[0]!.id] },
+  ].map((x) => Step.parse(x));
+  const lines = recipeForGuide(l).split("\n");
+  const s1 = lines.find((x) => x.startsWith("1."))!;
+  const s2 = lines.find((x) => x.startsWith("2."))!;
+  expect(s1).not.toContain("lighter option");
+  expect(s2).toContain("lighter option, Svaad's own suggestion, not the cook's method");
+  expect(s2).toContain("half the ghee");
+});
+
+test("salt 'to taste' is shown as a usual amount but never earns salt advice; a measured salt or a sachet does", () => {
+  const taste = applyOps(emptyLedger("r"), [
+    ing({ en: "Toor dal", amount: 1, unit: "cup", provenance: "said" }),
+    ing({ en: "Salt", qty_text: "स्वाद अनुसार", provenance: "estimated" }),
+  ]).ledger;
+  taste.servings = { count: 1, text: null, provenance: "said" };
+  const a = nutritionOfLedger(taste);
+  expect(a.highlights.some((h) => h.kind === "watch" && /Salt/.test(h.text.en))).toBe(false);
+  expect(a.swaps.some((x) => /salt/i.test(x.en))).toBe(false);
+
+  const measured = applyOps(emptyLedger("r"), [
+    ing({ en: "Toor dal", amount: 1, unit: "cup", provenance: "said" }),
+    ing({ en: "Salt", amount: 2, unit: "tbsp", provenance: "said" }),
+  ]).ledger;
+  measured.servings = { count: 1, text: null, provenance: "said" };
+  const b = nutritionOfLedger(measured);
+  expect(b.highlights.some((h) => h.kind === "watch" && /Salt/.test(h.text.en))).toBe(true);
+  expect(b.swaps.find((x) => /salt/i.test(x.en))?.ingredientId).toBe(measured.ingredients[1]!.id);
 });

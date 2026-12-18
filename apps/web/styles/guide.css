@@ -917,3 +917,33 @@
     display: none;
   }
 }
+
+/* Svaad's own lighter option at the step that uses the ingredient. Visibly not the cook's method. */
+.g-light {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px dashed rgb(168 201 164 / 0.55);
+  background: rgb(168 201 164 / 0.08);
+}
+.g-light h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #a9c9a4;
+}
+.g-light h2 svg {
+  width: 18px;
+  height: 18px;
+}
+.g-light p {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.g-light small {
+  color: var(--g-dim);
+}
