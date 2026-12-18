@@ -43,6 +43,9 @@ function Auth() {
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [code, setCode] = useState("");
+  const [recovering, setRecovering] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     client.authMode().then(setAuthMode, () => setAuthMode(null));
@@ -58,6 +61,26 @@ function Auth() {
     e.preventDefault();
     if (busy) return;
     setError("");
+    setNotice("");
+    if (recovering) {
+      setBusy("form");
+      try {
+        if (resetSent) {
+          await client.resetPassword!(email.trim(), code.trim(), password);
+          setRecovering(false);
+          setResetSent(false);
+          setPassword("");
+          setCode("");
+          setNotice(t("Password updated. You can sign in now.", "पासवर्ड बदल गया है। अब लॉग इन करें।"));
+        } else {
+          await client.forgotPassword!(email.trim());
+          setResetSent(true);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally { setBusy(null); }
+      return;
+    }
     if (mode === "signup" && !confirming && !name.trim()) {
       setError(t("Please enter your name.", "कृपया अपना नाम लिखें।"));
       return;
@@ -69,10 +92,10 @@ function Auth() {
     setBusy("form");
     try {
       if (confirming) {
-        await client.confirmEmail?.(email, code.trim());
-        const u = await client.signIn(email, password);
+        await client.confirmEmail?.(email.trim(), code.trim());
+        const u = await client.signIn(email.trim(), password);
         setUser(u);
-        go("/onboard");
+        go(u.onboarded === false ? "/onboard" : "/kitchen");
         return;
       }
       if (mode === "signup") {
@@ -100,6 +123,32 @@ function Auth() {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function resendCode() {
+    if (busy) return;
+    setBusy("resend");
+    setError("");
+    setNotice("");
+    try {
+      await client.resendConfirmation!(email.trim());
+      setNotice(t("A new code has been sent. Check your email.", "नया कोड भेज दिया गया है। अपना ईमेल देखें।"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally { setBusy(null); }
+  }
+
+  async function resendResetCode() {
+    if (busy) return;
+    setBusy("resend");
+    setError("");
+    setNotice("");
+    try {
+      await client.forgotPassword!(email.trim());
+      setNotice(t("A new code has been sent. Check your email.", "नया कोड भेज दिया गया है। अपना ईमेल देखें।"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally { setBusy(null); }
   }
 
   async function asCook(id: string) {
@@ -167,6 +216,8 @@ function Auth() {
                 onClick={() => {
                   setMode("signin");
                   setConfirming(false);
+                  setRecovering(false);
+                  setNotice("");
                   setError("");
                 }}
               >
@@ -174,11 +225,13 @@ function Auth() {
               </button>
               <button
                 type="button"
-                aria-pressed={mode === "signup" || confirming}
+                aria-pressed={mode === "signup"}
                 disabled={!!busy}
                 onClick={() => {
                   setMode("signup");
                   setConfirming(false);
+                  setRecovering(false);
+                  setNotice("");
                   setError("");
                 }}
               >
@@ -187,14 +240,14 @@ function Auth() {
             </div>
 
             <h1 className="display h2 au-title">
-              {confirming
+              {recovering ? t("Reset your password", "अपना पासवर्ड बदलें") : confirming
                 ? t("Check your email", "अपना ईमेल देखें")
                 : mode === "signup"
                   ? t("Welcome to the kitchen", "रसोई में स्वागत है")
                   : t("Welcome back", "फिर से स्वागत है")}
             </h1>
             <p className="au-intro muted">
-              {confirming ? t("Enter the code to finish creating your account.", "खाता बनाने के लिए कोड लिखें।") : mode === "signup" ? t("Save your recipes and return to them whenever you like.", "अपनी विधियाँ सहेजें और जब चाहें वापस आएँ।") : t("Sign in to return to your kitchen.", "अपनी रसोई में वापस जाने के लिए लॉग इन करें।")}
+              {recovering ? t("We'll email you a code to reset your password.", "पासवर्ड बदलने के लिए हम आपको ईमेल पर कोड भेजेंगे।") : confirming ? t("Enter the code to finish creating your account.", "खाता बनाने के लिए कोड लिखें।") : mode === "signup" ? t("Save your recipes and return to them whenever you like.", "अपनी विधियाँ सहेजें और जब चाहें वापस आएँ।") : t("Sign in to return to your kitchen.", "अपनी रसोई में वापस जाने के लिए लॉग इन करें।")}
             </p>
             {modeHint && (
               <p className="au-hint" role="status">
@@ -203,15 +256,25 @@ function Auth() {
             )}
 
             <form className="au-form" onSubmit={submit} onChange={() => error && setError("")}>
-              {confirming ? (
+              {recovering ? (
+                <>
+                  <label className="field"><span>{t("Email", "ईमेल")}</span><input className="input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={resetSent} required /></label>
+                  {resetSent && <>
+                    <label className="field"><span>{t("Email code", "ईमेल कोड")}</span><input className="input" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required /></label>
+                    <label className="field"><span>{t("New password", "नया पासवर्ड")}</span><input className="input" type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /><small className="faint">{t("At least 8 characters", "कम से कम 8 अक्षर")}</small></label>
+                    <button type="button" className="lp-link" disabled={!!busy} onClick={resendResetCode}>{t("Resend reset code", "रीसेट कोड फिर भेजें")}</button>
+                  </>}
+                </>
+              ) : confirming ? (
                 <>
                   <p className="muted">
-                    {t(`We sent a code to ${email}. Type it here.`, `हमने ${email} पर एक कोड भेजा है। उसे यहाँ लिखें।`)}
+                    {t(`Check ${email} for your code, or request a new one.`, `${email} पर कोड देखें, या नया कोड मँगाएँ।`)}
                   </p>
                   <label className="field">
                     <span>{t("Code", "कोड")}</span>
                     <input className="input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
                   </label>
+                  <button type="button" className="lp-link" disabled={!!busy} onClick={resendCode}>{t("Resend code", "कोड फिर भेजें")}</button>
                 </>
               ) : (
                 <>
@@ -245,6 +308,7 @@ function Auth() {
                     </span>
                     {mode === "signup" && <small className="faint">{t("At least 8 characters", "कम से कम 8 अक्षर")}</small>}
                   </label>
+                  {mode === "signin" && authMode === "cognito" && <button type="button" className="lp-link" onClick={() => { setRecovering(true); setResetSent(false); setError(""); setNotice(""); setPassword(""); }}>{t("Forgot password?", "पासवर्ड भूल गए?")}</button>}
                   {mode === "signup" && (
                     <>
                       <fieldset className="au-group">
@@ -293,15 +357,17 @@ function Auth() {
                   {error}
                 </p>
               )}
+              {notice && <p className="au-hint" role="status">{notice}</p>}
 
               <Button type="submit" size="big" block disabled={!!busy}>
                 {busy === "form" && <Loader2 className="au-spin" aria-hidden />}
-                {confirming
+                {recovering ? (resetSent ? t("Reset password", "पासवर्ड बदलें") : t("Send reset code", "रीसेट कोड भेजें")) : confirming
                   ? t("Confirm and sign in", "पुष्टि करें और लॉग इन करें")
                   : mode === "signup"
                     ? t("Create my account", "मेरा खाता बनाएँ")
                     : t("Sign in", "लॉग इन")}
               </Button>
+              {recovering && <button type="button" className="lp-link" disabled={!!busy} onClick={() => { setRecovering(false); setResetSent(false); setCode(""); setError(""); }}>{t("Back to sign in", "लॉग इन पर वापस जाएँ")}</button>}
             </form>
 
             {authMode === "demo" && <div className="au-samples">
