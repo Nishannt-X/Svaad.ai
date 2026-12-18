@@ -282,6 +282,13 @@ export class CaptureBrain {
 
     const before = this.ledger;
     const waitingBefore = this.waiting.map((w) => ({ ...w }));
+    // Backstop for the prompt's gender rule: the cook's own first-person verb form
+    // ("सिखाऊंगा", "बना रही हूँ") reveals it even when the model misses it. Only while
+    // unknown, and never from the dish, the voice or the name.
+    const spoken = input.utterance ? genderFromOwnWords(input.utterance) : null;
+    if (spoken && this.ledger.cook.gender === "unknown" && !ops.some((o) => o.op === "cook" && o.gender)) {
+      ops.push({ op: "cook", mode: null, name: null, address_as: null, gender: spoken } as LedgerOp);
+    }
     const applied = applyOps(this.ledger, ops);
     this.ledger = applied.ledger;
     for (const op of ops) {
@@ -346,4 +353,21 @@ export class CaptureBrain {
     const notes = turnNotes(before, this.ledger, waitingBefore, this.waiting, { reminded, cookTurns: this.cookTurns });
     return { decision, ops, opErrors: errors, ledger: this.ledger, changes: applied.changes, timings, model, failed, notes };
   }
+}
+
+/**
+ * Gender from the speaker's own first-person Hindi verb forms only:
+ * "मैं ... सिखाऊंगा / बनाता हूँ / कर रहा हूँ / गया था" → male, the "-ी" forms → female.
+ * Both spellings of the nasal (ं / ँ) count, since speech recognition writes either.
+ * Third-person sentences ("वो बनाती है") and anything ambiguous give null.
+ */
+export function genderFromOwnWords(text: string): "male" | "female" | null {
+  const t = text.normalize("NFC");
+  // Future first person: -ऊंगा/-ऊँगा/-ूंगा/-ूँगा (male), -ऊंगी/... (female). Only "मैं" uses these endings.
+  const future = /[ऊू][ंँ]ग([ाी])(?=[\s।॥,.!?]|$)/.exec(t);
+  // Present/progressive/past with "हूँ" (first person): "बनाता हूँ", "कर रही हूं", "बना चुका हूँ".
+  const withHoon = /([ाी])\s+ह[ूु][ंँ]?(?=[\s।॥,.!?]|$)/.exec(t);
+  const hits = new Set<string>();
+  for (const m of [future, withHoon]) if (m) hits.add(m[1] === "ा" ? "male" : "female");
+  return hits.size === 1 ? ([...hits][0] as "male" | "female") : null;
 }

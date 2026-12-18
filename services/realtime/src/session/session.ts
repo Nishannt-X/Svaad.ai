@@ -335,6 +335,13 @@ export class Session {
     log("session_start", { session: this.id, user: this.userId, recipe: this.recipe.recipeId, mode: this.mode });
 
     if (this.capture) {
+      // Say what Svaad already knows about the cook, so the strip shows why it greets by name.
+      const cook = this.recipe.ledger.cook;
+      if (cook.mode === "named" && cook.name) {
+        const as = cook.addressAs && cook.addressAs !== "aap" ? cook.addressAs : cook.name;
+        this.note("memory", { en: `Known from your profile: ${cook.name}, called ${as}`, hi: `आपकी प्रोफ़ाइल से: ${cook.name}, संबोधन ${as}` });
+      }
+      if (cook.gender !== "unknown") this.note("memory", { en: `Known: cook is ${cook.gender}`, hi: `पता है: रसोइया ${cook.gender === "male" ? "पुरुष" : "महिला"}` });
       // The brain writes its own greeting from the ledger. Afterwards, whatever it
       // asked about (name, dish) counts as asked, so it is not asked twice.
       const brain = this.capture;

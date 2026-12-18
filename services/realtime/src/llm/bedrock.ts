@@ -90,6 +90,8 @@ export interface JsonCallOptions {
    * out. Empty = no guardrail on this call.
    */
   guardText?: string | null;
+  /** After the "say" string is complete, how long the rest of the reply may take. Default 20 s. */
+  tailTimeoutMs?: number;
 }
 
 export interface JsonCallResult {
@@ -225,7 +227,10 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   if (guarded && !viaConverse && (await applyGuardrail(opts.guardText!, "INPUT", opts.signal)).blocked) throw new GuardrailBlocked("input");
 
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? 12000);
+  // The timeout is for Svaad to start talking. Once the "say" string is complete the
+  // cook is already hearing the reply, so the rest of the JSON (the recipe changes)
+  // gets a longer allowance instead of being thrown away mid-sentence.
+  let timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? 12000);
   opts.signal?.addEventListener("abort", () => ac.abort(), { once: true });
 
   let raw = "";
@@ -263,6 +268,8 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
               const m = SAY_RE.exec(raw);
               if (m) {
                 sayMs = performance.now() - t0;
+                clearTimeout(timer);
+                timer = setTimeout(() => ac.abort(), opts.tailTimeoutMs ?? 20000);
                 let say = "";
                 try {
                   say = JSON.parse(`"${m[1]}"`);
