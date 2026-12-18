@@ -4,8 +4,8 @@
  * with its width (container units), so the on-screen book, the two-page
  * spread and the printed PDF share one layout.
  */
-import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { Clock, Flame, Lock, Timer } from "lucide-react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, Clock, Flame, Heart, Lock, Timer } from "lucide-react";
 import type { Nutrition, Range, RecipeLedger } from "@svaad/contracts";
 import { fmtRange } from "@/components/health/nutrition";
 import { useApp } from "@/lib/app";
@@ -344,12 +344,7 @@ function CoverPage({ book, lang }: { book: Book; lang: Lang }) {
   const cook = pick(book.cookName, lang) || (lang === "hi" ? "घर की रसोई" : "A home kitchen");
   return (
     <div className="cover-page">
-      <p className="cover-kicker">
-        {lang === "hi" ? `${cook} की रसोई से` : `From the kitchen of ${cook}`}
-      </p>
-      <div className="cover-arch">
-        <Cover art={book.art} cover={book.cover} alt="" sizes="(max-width: 1024px) 80vw, 30vw" />
-      </div>
+      <div className="blueprint-masthead"><span>SVAAD / {lang === "hi" ? "नुस्ख़ा" : "RECIPE"}</span><span>{String(l.steps.length).padStart(2, "0")} {lang === "hi" ? "चरण" : "STEPS"}</span></div>
       <h1 className="cover-title" lang="en">
         {l.dish.name.en || l.dish.name.hi}
       </h1>
@@ -358,15 +353,87 @@ function CoverPage({ book, lang }: { book: Book; lang: Lang }) {
           {l.dish.name.hi}
         </p>
       )}
-      <p className="cover-meta">
-        {[pick(book.region, lang), pick(book.category, lang)].filter(Boolean).join(" · ")}
-      </p>
-      <p className="cover-foot">
-        <BrandMark className="cover-mark" />
-        <span>Svaad</span>
-      </p>
+      <div className="blueprint-facts">
+        <div><span>{lang === "hi" ? "समय" : "TIME"}</span><strong>{l.totalTimeMin ? minutes(l.totalTimeMin * 60, lang) : "—"}</strong></div>
+        <div><span>{lang === "hi" ? "परोसें" : "SERVES"}</span><strong>{l.servings.count || l.servings.text || "—"}</strong></div>
+        <div><span>{lang === "hi" ? "सामग्री" : "INGREDIENTS"}</span><strong>{l.ingredients.length}</strong></div>
+      </div>
+      <div className="blueprint-image"><Cover art={book.art} cover={book.cover} alt="" sizes="(max-width: 1024px) 80vw, 30vw" /></div>
+      <p className="cover-kicker">{lang === "hi" ? `${cook} की रसोई से` : `From the kitchen of ${cook}`}</p>
+      <p className="cover-meta">{[pick(book.region, lang), pick(book.category, lang)].filter(Boolean).join(" · ")}</p>
+      <p className="cover-foot"><BrandMark className="cover-mark" /><span>svaad.ai</span></p>
     </div>
   );
+}
+
+/** The complete recipe on one continuous sheet. */
+export function RecipeSheet({ book }: { book: Book }) {
+  const { lang } = useApp();
+  const l = book.ledger;
+  const steps = sortedSteps(l);
+  const [activeStepId, setActiveStepId] = useState(steps[0]?.id);
+  const stepRows = useRef<Record<string, HTMLLIElement | null>>({});
+  const selectStep = (id: string) => {
+    setActiveStepId(id);
+    stepRows.current[id]?.scrollIntoView({ block: "nearest" });
+  };
+  const linkedIngredients = new Set(steps.flatMap(step => step.ingredientIds));
+  const firstUse = new Set<string>();
+  const rows = steps.map(step => {
+    const ingredients = [...new Set(step.ingredientIds)]
+      .filter(id => !firstUse.has(id))
+      .map(id => l.ingredients.find(i => i.id === id))
+      .filter((i): i is Ingredient => !!i);
+    ingredients.forEach(i => firstUse.add(i.id));
+    return { step, ingredients };
+  });
+  return <article className="recipe-sheet">
+    <header className="sheet-header">
+      <div className="sheet-mast"><span>SVAAD / {String(steps.length).padStart(2, "0")}</span><span>{lang === "hi" ? "रेसिपी ब्लूप्रिंट" : "RECIPE BLUEPRINT™"}</span></div>
+      <Both value={l.dish.name} lang={lang} as="h1" className="sheet-title" />
+      <dl className="sheet-facts">
+        <div><dt>{lang === "hi" ? "कुल समय" : "Total time"}</dt><dd>{l.totalTimeMin ? minutes(l.totalTimeMin * 60, lang) : "—"}</dd></div>
+        <div><dt>{lang === "hi" ? "परोसें" : "Serves"}</dt><dd>{l.servings.count || l.servings.text || "—"}</dd></div>
+        <div><dt>{lang === "hi" ? "चरण" : "Steps"}</dt><dd>{steps.length}</dd></div>
+        <div><dt>{lang === "hi" ? "सामग्री" : "Ingredients"}</dt><dd>{l.ingredients.length}</dd></div>
+      </dl>
+      {l.utensils.length > 0 && <p className="sheet-utensils"><strong>{lang === "hi" ? "बर्तन" : "Equipment"}</strong> {l.utensils.map(u => pick(u.name, lang)).join(" · ")}</p>}
+    </header>
+    {steps.length > 0 && <nav className="sheet-step-nav no-print" aria-label={lang === "hi" ? "चरण चुनें" : "Select a recipe step"}>
+      {steps.map((step, index) => <button key={step.id} type="button" aria-pressed={activeStepId === step.id} onClick={() => selectStep(step.id)}>
+        <span>{String(index + 1).padStart(2, "0")}</span><small>{pick(step.action, lang)}</small>
+      </button>)}
+    </nav>}
+    <ol className="sheet-rows">{rows.map(({ step, ingredients }, index) => {
+          const photo = step.photos.find(p => p.url);
+          const duration = step.durationText || minutes(step.durationSec, lang);
+          return <li key={step.id} ref={node => { stepRows.current[step.id] = node; }} className={"sheet-step" + (activeStepId === step.id ? " selected" : "")}>
+            <div className="sheet-step-ingredients" data-label={lang === "hi" ? "सामग्री" : "INGREDIENTS"}>
+              {ingredients.length > 0 ? <ul>{ingredients.map(i => <IngredientRow key={i.id} i={i} lang={lang} />)}</ul> : <span className="sheet-no-new">{lang === "hi" ? "पहले दी गई सामग्री" : "From the ingredients above"}</span>}
+            </div>
+            <div className="sheet-step-content">
+              <div className="sheet-method-head">
+                <button type="button" className="sheet-step-select no-print" onClick={() => selectStep(step.id)} aria-label={lang === "hi" ? `चरण ${index + 1} चुनें` : `Select step ${index + 1}`}>{String(index + 1).padStart(2, "0")}</button>
+                <span className="sheet-step-print-no" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
+                <div><span className="sheet-step-label">{lang === "hi" ? `चरण ${index + 1}` : `STEP ${index + 1}`}</span><Both value={step.action} lang={lang} as="h2" /></div>
+              </div>
+              {(duration || step.heat || step.timedSec) && <p className="sheet-step-meta">{duration && <span><Timer aria-hidden />{duration}</span>}{step.heat && <span><Flame aria-hidden />{pick(heatLabel[step.heat], lang)}</span>}{step.timedSec && <span><Clock aria-hidden />{clockText(step.timedSec, lang)}</span>}</p>}
+              {step.sensoryCues.map((cue, index) => <p className="sheet-cue" key={index}><strong>{lang === "hi" ? "पहचान" : "Look for"}</strong> {pick(cue, lang)}</p>)}
+              {step.tips.map((tip, index) => <p className="sheet-tip" key={index}>{pick(tip, lang)}</p>)}
+              {photo && <figure className="sheet-photo">
+                {/* Captured photo URLs can be presigned or local data URLs. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.url!} alt={pick(photo.caption, lang) || pick(step.action, lang)} />
+                {pick(photo.caption, lang) && <figcaption>{pick(photo.caption, lang)}</figcaption>}
+              </figure>}
+            </div>
+          </li>;
+        })}</ol>
+    <div className="sheet-finish"><span>{lang === "hi" ? "विधि पूरी" : "RECIPE COMPLETE"}</span><ArrowRight aria-hidden /><Heart aria-hidden /><strong>{lang === "hi" ? "आनंद लें!" : "ENJOY!"}</strong></div>
+    {l.ingredients.some(i => !linkedIngredients.has(i.id)) && <div className="sheet-extra"><strong>{lang === "hi" ? "इनकी सामग्री का चरण दर्ज नहीं है" : "No step recorded for these ingredients"}</strong><ul>{l.ingredients.filter(i => !linkedIngredients.has(i.id)).map(i => <IngredientRow key={i.id} i={i} lang={lang} />)}</ul></div>}
+    {looseTips(l).length > 0 && <aside className="sheet-notes"><h2>{lang === "hi" ? "ख़ास बातें" : "Notes"}</h2><ul>{looseTips(l).map((tip, index) => <li key={index}>{pick(tip, lang)}</li>)}</ul></aside>}
+    <footer className="sheet-footer"><span>{lang === "hi" ? `${pick(book.cookName, lang)} की रसोई से` : `From ${pick(book.cookName, lang)}'s kitchen`}</span><span>svaad.ai · {book.sample ? (lang === "hi" ? "नमूना" : "Sample") : pick(book.region, lang)}</span></footer>
+  </article>;
 }
 
 function Contents({
