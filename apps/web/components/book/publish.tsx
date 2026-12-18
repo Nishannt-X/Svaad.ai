@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, Check, Copy, Lock, Store, Users } from "lucide-react";
 import type { Visibility } from "@svaad/contracts";
-import { client } from "@/lib/api";
+import { ApiError, client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { PAYOUT_SHARE, formatInr, type Book } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
@@ -43,6 +43,8 @@ function PublishForm({ book }: { book: Book }) {
   const [hi, setHi] = useState(desc?.hi || "");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Book | null>(null);
+  /** The guardrail turned the market text away: shown next to it, in both languages. */
+  const [blocked, setBlocked] = useState<{ en: string; hi: string } | null>(null);
 
   const l = book.ledger;
   const pending =
@@ -53,6 +55,7 @@ function PublishForm({ book }: { book: Book }) {
 
   async function submit() {
     setBusy(true);
+    setBlocked(null);
     try {
       const next = await client.publish(book.id, {
         visibility,
@@ -61,7 +64,8 @@ function PublishForm({ book }: { book: Book }) {
       });
       setDone(next);
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), "error");
+      if (e instanceof ApiError && e.code === "guardrail_blocked") setBlocked({ en: e.message, hi: e.hi || e.message });
+      else toast(e instanceof Error ? e.message : String(e), "error");
     } finally {
       setBusy(false);
     }
@@ -229,6 +233,13 @@ function PublishForm({ book }: { book: Book }) {
             </label>
           </div>
         </fieldset>
+      )}
+
+      {blocked && (
+        <div className="publish-warn" role="alert">
+          <AlertTriangle aria-hidden />
+          <p>{t(blocked.en, blocked.hi)}</p>
+        </div>
       )}
 
       <Button size="big" block onClick={submit} disabled={busy || book.sample}>

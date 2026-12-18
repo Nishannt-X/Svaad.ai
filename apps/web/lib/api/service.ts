@@ -50,6 +50,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The same message in Hindi, when the server sent one. */
+    public hi?: string,
   ) {
     super(message);
   }
@@ -70,14 +72,16 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!res.ok) {
     let code = "http_" + res.status;
     let message = `Request failed (${res.status})`;
+    let hi: string | undefined;
     try {
       const body = await res.json();
       code = body?.error?.code || code;
       message = body?.error?.message || message;
+      hi = typeof body?.error?.hi === "string" ? body.error.hi : undefined;
     } catch {
       /* not JSON */
     }
-    throw new ApiError(res.status, code, message);
+    throw new ApiError(res.status, code, message, hi);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }

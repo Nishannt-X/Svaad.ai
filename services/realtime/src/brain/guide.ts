@@ -6,7 +6,7 @@ import type { RecipeLedger } from "@svaad/contracts";
 import { nutritionOfLedger, swapsForStep } from "@svaad/contracts/health";
 import { z } from "zod";
 import { config } from "../config";
-import { streamJson } from "../llm/bedrock";
+import { GUARDRAIL_LINE, GuardrailBlocked, streamJson } from "../llm/bedrock";
 import { fmtQty } from "./ledger-ops";
 
 export const GUIDE_SYSTEM_PROMPT = `You are Svaad, a warm, patient cooking guide. You are teaching someone to cook a family recipe that an experienced home cook recorded. Teach HER method exactly, in simple spoken words, one step at a time. You hear the learner through speech-to-text and speak through text-to-speech.
@@ -117,11 +117,18 @@ export class GuideBrain {
         signal: hooks.signal,
         timeoutMs: config.turnTimeoutMs,
         maxTokens: 400,
+        guardText: input.utterance ?? null,
       });
       decision = GuideDecision.parse(r.json);
     } catch (e) {
-      failed = String(e);
-      decision = GuideDecision.parse({ action: "silent" });
+      if (e instanceof GuardrailBlocked) {
+        // Amazon Bedrock Guardrails stopped this turn: a short polite line, then back to the recipe.
+        const hi = /[\u0900-\u097F]/.test(input.utterance ?? "") || this.ledger.language !== "en";
+        decision = GuideDecision.parse({ action: "speak", say: hi ? GUARDRAIL_LINE.hi : GUARDRAIL_LINE.en, lang: hi ? "hi" : "en", goto: "stay" });
+      } else {
+        failed = String(e);
+        decision = GuideDecision.parse({ action: "silent" });
+      }
     }
     // Superseded by a newer utterance: leave history and step untouched.
     if (hooks.signal?.aborted) return { decision: GuideDecision.parse({ action: "silent" }), stepChanged: false, failed: "aborted", ms: performance.now() - t0 };

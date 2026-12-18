@@ -4,6 +4,7 @@
  * before the rest of the object is generated.
  */
 import {
+  ApplyGuardrailCommand,
   BedrockRuntimeClient,
   ConverseStreamCommand,
   type ContentBlock,
@@ -28,6 +29,11 @@ export function bedrock(): BedrockRuntimeClient {
     maxAttempts: 2,
   });
   return client;
+}
+
+/** Tests swap in a fake client. */
+export function setBedrockClient(c: BedrockRuntimeClient | null) {
+  client = c;
 }
 
 const warmedAt = new Map<string, number>();
@@ -76,6 +82,14 @@ export interface JsonCallOptions {
    */
   onSayDelta?: (sayPrefix: string, closed: boolean, action: string | null) => void;
   signal?: AbortSignal;
+  /**
+   * The person's own words in this call (what the cook or learner just said).
+   * When Amazon Bedrock Guardrails is configured, only these words are checked
+   * on the way in (a guardContent block), so the recipe and history in the
+   * prompt are never mistaken for an attack; the reply is checked on the way
+   * out. Empty = no guardrail on this call.
+   */
+  guardText?: string | null;
 }
 
 export interface JsonCallResult {
@@ -145,6 +159,58 @@ export function extractJsonObject(raw: string): unknown {
   }
 }
 
+// ---------------------------------------------------------------- Amazon Bedrock Guardrails
+
+/** Raised when the guardrail stopped a call: the caller says a short polite line instead. */
+export class GuardrailBlocked extends Error {
+  override name = "GuardrailBlocked";
+  constructor(readonly where: "input" | "output") {
+    super(`guardrail intervened on ${where}`);
+  }
+}
+
+/** The polite line Svaad says when the guardrail stops a turn, in the cook's script. */
+export const GUARDRAIL_LINE = {
+  hi: "माफ़ कीजिए, इस बारे में मैं मदद नहीं कर सकती; चलिए रेसिपी पर लौटते हैं।",
+  en: "Sorry, I can't help with that; let's get back to the recipe.",
+};
+
+/** A guardrail id and version are configured (empty = off, for local dev and tests). */
+export function guardrailOn(): boolean {
+  return !!(config.guardrailId && config.guardrailVersion);
+}
+
+/**
+ * Models that refused a guardrailConfig on ConverseStream. For those the
+ * person's words are checked with ApplyGuardrail before the call instead.
+ */
+const noConverseGuardrail = new Set<string>();
+
+export interface GuardrailVerdict {
+  blocked: boolean;
+  /** The text with sensitive information masked, when the guardrail rewrote it. */
+  text: string | null;
+}
+
+/**
+ * ApplyGuardrail: checks text against the guardrail without calling a model.
+ * It works with any model. Off (never blocks) when no guardrail is configured.
+ */
+export async function applyGuardrail(text: string, source: "INPUT" | "OUTPUT", signal?: AbortSignal): Promise<GuardrailVerdict> {
+  if (!guardrailOn() || !text.trim()) return { blocked: false, text: null };
+  const res = await bedrock().send(
+    new ApplyGuardrailCommand({
+      guardrailIdentifier: config.guardrailId,
+      guardrailVersion: config.guardrailVersion,
+      source,
+      content: [{ text: { text } }],
+    }),
+    signal ? { abortSignal: signal } : undefined,
+  );
+  const blocked = res.action === "GUARDRAIL_INTERVENED";
+  return { blocked, text: blocked ? (res.outputs?.map((o) => o.text ?? "").join("") ?? null) : null };
+}
+
 export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult> {
   const t0 = performance.now();
   const system: SystemContentBlock[] = [{ text: opts.system }];
@@ -152,7 +218,11 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   const content: ContentBlock[] = [];
   for (const img of opts.images ?? []) content.push({ image: { format: "jpeg", source: { bytes: img } } });
   content.push({ text: opts.user });
+  const guarded = !!opts.guardText?.trim() && guardrailOn();
+  let viaConverse = guarded && !noConverseGuardrail.has(opts.modelId);
+  if (viaConverse) content.push({ guardContent: { text: { text: opts.guardText! } } });
   const messages: Message[] = [{ role: "user", content }];
+  if (guarded && !viaConverse && (await applyGuardrail(opts.guardText!, "INPUT", opts.signal)).blocked) throw new GuardrailBlocked("input");
 
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? 12000);
@@ -163,6 +233,7 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   let sayMs: number | null = null;
   let inputTokens: number | undefined;
   let outputTokens: number | undefined;
+  let intervened = false;
   const RETRYABLE = /ServiceUnavailable|Throttling|ModelNotReady|InternalServer|ModelStreamError/;
   try {
     for (let attempt = 0; ; attempt++) {
@@ -173,6 +244,9 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
             system,
             messages,
             inferenceConfig: { maxTokens: opts.maxTokens ?? 900, temperature: opts.temperature ?? 0.2 },
+            // Async: chunks stream as they come (speech starts at once) while the
+            // guardrail checks in the background and cuts the rest if it must.
+            ...(viaConverse ? { guardrailConfig: { guardrailIdentifier: config.guardrailId, guardrailVersion: config.guardrailVersion, trace: "disabled" as const, streamProcessingMode: "async" as const } } : {}),
           }),
           { abortSignal: ac.signal },
         );
@@ -199,6 +273,7 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
               }
             }
           }
+          if (ev.messageStop?.stopReason === "guardrail_intervened") intervened = true;
           if (ev.metadata?.usage) {
             inputTokens = ev.metadata.usage.inputTokens;
             outputTokens = ev.metadata.usage.outputTokens;
@@ -209,6 +284,15 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
         // Retry a capacity error once, but only before any text arrived: a
         // retry after the cook already heard part of the reply would repeat it.
         const name = (err as Error)?.name ?? "";
+        // A model that does not take a guardrail on ConverseStream: check her words
+        // with ApplyGuardrail instead and call again without it.
+        if (viaConverse && raw.length === 0 && name === "ValidationException" && /guardrail|guard ?content/i.test((err as Error).message ?? "")) {
+          noConverseGuardrail.add(opts.modelId);
+          viaConverse = false;
+          content.pop();
+          if ((await applyGuardrail(opts.guardText!, "INPUT", ac.signal)).blocked) throw new GuardrailBlocked("input");
+          continue;
+        }
         if (attempt >= 1 || raw.length > 0 || ac.signal.aborted || !RETRYABLE.test(name)) throw err;
         await Bun.sleep(250);
       }
@@ -216,6 +300,9 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   } finally {
     clearTimeout(timer);
   }
+  // Blocked on the way in, the "reply" is the guardrail's own message (no JSON);
+  // blocked on the way out, the rest of the reply was cut.
+  if (intervened) throw new GuardrailBlocked(SAY_RE.test(raw) ? "output" : "input");
   const json = extractJsonObject(raw);
   return { raw, json, firstTokenMs, sayMs, totalMs: performance.now() - t0, inputTokens, outputTokens };
 }
