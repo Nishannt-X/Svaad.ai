@@ -296,3 +296,11 @@ Routes, in order of preference: (a) the account verification completes or the po
 lifted, then `cd infra && bun x cdk deploy`; (b) deploy the same CDK stack to a
 different AWS account; (c) host the service outside AWS for the demo, keeping Bedrock as
 the brain, and deploy to AWS as soon as (a) or (b) is possible.
+
+## From cook-along back to the recipe
+
+A learner can flag a step or send a reaction. The voice guide can also flag a question the recipe leaves unanswered. The store keeps a per-recipe author hash for duplicate checks and rate limiting. A deterministic digest groups reports and optional Bedrock wording combines similar questions. Owner review saves answers with the recipe. On resumed capture, specific unresolved themes can be asked once during a quiet moment. General free-text questions stay on the review page.
+
+## Fridge discovery
+
+The [fridge scanner](FRIDGE.md) sends temporary JPEGs to Bedrock. The service validates compact bilingual rows and the browser holds uncertain items for confirmation. The shared matcher compares the resulting pantry against accessible recipes and marketplace previews. Only summaries leave the server for locked recipes.

@@ -80,7 +80,7 @@ const better = (a: Hit, b: Hit) =>
  * A word left over that changes the food ("leaves", "liver", "oil"), or an
  * unknown word in "X ka Y", makes the answer uncertain.
  */
-export function matchByName(name: { hi: string; en: string }): string | null {
+export function matchByName(name: { hi: string; en: string }, allowPartialName = true): string | null {
   let best: Hit | null = null;
   let bestTokens: string[] = [];
   let bestSide = "";
@@ -99,7 +99,7 @@ export function matchByName(name: { hi: string; en: string }): string | null {
       if (inHay && cover) {
         const h = { key: a.key, cover, forward: true, generic: a.generic, len: a.len, w: a.w };
         if (!best || better(h, best)) { best = h; bestTokens = tokens; bestSide = side; }
-      } else if (cover === core.size) {
+      } else if (allowPartialName && cover === core.size) {
         // The ingredient's words all sit inside this food's longer name.
         const h = { key: a.key, cover, forward: false, generic: a.generic, len: a.len, w: a.w };
         const prev = reverse.get(a.key);

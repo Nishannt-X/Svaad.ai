@@ -38,6 +38,8 @@ import { bi, clockText, pick, quantityText, type Bi, type Book } from "@/lib/mod
 import { connect, serviceSessions, type Link as SessionLink } from "@/lib/session/link";
 import { canListen, command, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
 import { answer, cameraAnswer, stepSpeech } from "@/lib/guide/answer";
+import { guideGap } from "@/lib/guide/feedback";
+import { CookReport } from "./feedback";
 import { chime, useTimers, type KitchenTimer } from "@/lib/guide/timers";
 import { Stamp } from "@/components/ui/stamp";
 import { Cover } from "@/components/ui/plate";
@@ -97,12 +99,13 @@ type QA = { id: string; q: string; a?: Bi; photo?: string; pending?: boolean };
 const QUESTION = /\?|\b(kitna|kitni|kitne|kab|kaise|kya|kyun|how|what|when|why|should|aanch|flame)\b|कितना|कितनी|कब|कैसे|क्या|क्यों/i;
 
 function Guide({ book }: { book: Book }) {
-  const { t, b, lang, toggleLang, toast } = useApp();
+  const { t, b, lang, toggleLang, toast, user } = useApp();
   const router = useRouter();
   const ledger = book.ledger;
   const steps = ledger.steps;
   const other = lang === "hi" ? "en" : "hi";
   const live = serviceSessions && !!book.remote;
+  const feedbackEnabled = !live || !!user?.token;
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [index, setIndex] = useState(0);
@@ -120,6 +123,7 @@ function Guide({ book }: { book: Book }) {
   const [connected, setConnected] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [cooked, setCooked] = useState<number | null>(null);
+  const [unclear, setUnclear] = useState<Record<string, "saving" | "sent">>({});
 
   const step = steps[Math.min(index, steps.length - 1)];
   const linkRef = useRef<SessionLink | null>(null);
@@ -208,6 +212,21 @@ function Guide({ book }: { book: Book }) {
   }, [phase, index, live]);
 
   // ---------- doubts ----------
+  const flagStep = async () => {
+    setUnclear((prev) => ({ ...prev, [step.id]: "saving" }));
+    try {
+      await client.leaveFeedback(book.id, { kind: "unclear", stepId: step.id });
+      setUnclear((prev) => ({ ...prev, [step.id]: "sent" }));
+    } catch {
+      setUnclear((prev) => {
+        const next = { ...prev };
+        delete next[step.id];
+        return next;
+      });
+      toast(t("Couldn’t save feedback. Try again.", "राय सहेज नहीं पाए। फिर कोशिश करें।"), "error");
+    }
+  };
+
   const ask = useCallback(
     (q: string) => {
       setAsking(false);
@@ -219,10 +238,14 @@ function Guide({ book }: { book: Book }) {
         return;
       }
       const a = answer(q, ledger, index);
+      const gap = guideGap(q, a, ledger, index);
+      if (gap) void client.leaveFeedback(book.id, gap).catch(() => {
+        toast(t("Couldn’t save your question.", "आपका सवाल सहेज नहीं पाए।"), "error");
+      });
       setQa((l) => [{ id, q, a: a.text }, ...l].slice(0, 4));
       speak(pick(a.text, lang));
     },
-    [live, ledger, index, lang, speak],
+    [live, ledger, index, lang, speak, book.id, toast, t],
   );
   const photo = (jpeg: string) => {
     const req = camera?.requestId;
@@ -651,8 +674,13 @@ function Guide({ book }: { book: Book }) {
               {t(`Counted. Cooked ${cooked} times now.`, `गिन लिया। अब ${cooked} बार बनाई गई।`)}
             </p>
           )}
+          {feedbackEnabled ? <CookReport id={book.id} local={!live} /> : (
+            <Link className="btn secondary" href={`/auth?next=/guide/${book.id}`}>
+              {t("Sign in to send feedback", "राय देने के लिए लॉग इन करें")}
+            </Link>
+          )}
           <div className="g-done-links">
-            <button className="btn secondary big" onClick={() => { setIndex(0); setPhase("cook"); }}>
+            <button className="btn secondary big" onClick={() => { setIndex(0); setPhase("cook"); setUnclear({}); setCooked(null); }}>
               <RotateCcw aria-hidden />
               {t("Start again", "फिर से शुरू करें")}
             </button>
@@ -824,6 +852,14 @@ function Guide({ book }: { book: Book }) {
 
           {live && caption && <p className="g-caption">{caption}</p>}
           {latest && <AnswerCard q={latest.q} a={latest.a} photo={latest.photo} pending={latest.pending} />}
+          {feedbackEnabled && (
+            <button className="btn quiet g-unclear" disabled={!!unclear[step.id]} onClick={flagStep}>
+              {unclear[step.id] === "sent" ? <Check aria-hidden /> : <MessageCircleQuestion aria-hidden />}
+              {unclear[step.id] === "saving" ? t("Saving…", "सहेज रहे हैं…") :
+                unclear[step.id] === "sent" ? t("Feedback saved", "राय सहेजी गई") :
+                t("This step was unclear", "यह कदम समझ नहीं आया")}
+            </button>
+          )}
         </article>
       </main>
 

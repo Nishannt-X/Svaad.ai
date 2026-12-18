@@ -95,7 +95,7 @@ function Notebook({ ledger, compact }: { ledger: RecipeLedger; compact: boolean 
   const [why, setWhy] = useState<string | null>(null);
   const toggle = (id: string) => setWhy((w) => (w === id ? null : id));
   const other = lang === "hi" ? ledger.dish.name.en : ledger.dish.name.hi;
-  const open = ledger.openQuestions.filter((q) => q.status === "open" || q.status === "asked");
+  const open = ledger.openQuestions.filter((q) => (!compact || !q.fromBuyers) && (q.status === "open" || q.status === "asked"));
   return (
     <div className={"khata" + (compact ? " compact" : "")}>
       <header className="khata-head">

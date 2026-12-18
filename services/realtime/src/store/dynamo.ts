@@ -12,7 +12,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 export class DynamoStore implements Store {
   private readonly db: DynamoDBDocumentClient;
@@ -79,6 +79,10 @@ export class DynamoStore implements Store {
     return this.put(this.t.recipes, r);
   }
   async deleteRecipe(recipeId: string) {
+    const records = await this.listFeedback(recipeId);
+    for (const { item } of records) {
+      await this.db.send(new DeleteCommand({ TableName: this.t.purchases, Key: { buyerId: `feedback#${recipeId}`, listingId: item.id } }));
+    }
     await this.db.send(new DeleteCommand({ TableName: this.t.recipes, Key: { recipeId } }));
   }
   listRecipesByOwner(ownerId: string) {
@@ -134,5 +138,29 @@ export class DynamoStore implements Store {
   }
   putCookFacts(userId: string, facts: CookFact[]) {
     return this.put(this.t.users, { userId: `mem#${userId}`, ownerId: userId, facts });
+  }
+
+  // The purchases table has a composite key. Use a separate namespace with no
+  // cookId so feedback never enters a buyer's purchases or the byCook index.
+  async listFeedback(recipeId: string) {
+    const rows: FeedbackRecord[] = [];
+    let start: Record<string, unknown> | undefined;
+    do {
+      const page = await this.db.send(new QueryCommand({
+        TableName: this.t.purchases,
+        KeyConditionExpression: "buyerId = :id",
+        ExpressionAttributeValues: { ":id": `feedback#${recipeId}` },
+        ConsistentRead: true,
+        ExclusiveStartKey: start,
+      }));
+      for (const row of page.Items ?? []) rows.push(row.record as FeedbackRecord);
+      start = page.LastEvaluatedKey;
+    } while (start);
+    return rows;
+  }
+  putFeedback(record: FeedbackRecord) {
+    return this.put(this.t.purchases, {
+      buyerId: `feedback#${record.item.recipeId}`, listingId: record.item.id, record,
+    });
   }
 }

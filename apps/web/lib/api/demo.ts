@@ -3,7 +3,8 @@
  * this browser's storage. The sample archive is fictional. Purchases are
  * demo transactions; no money moves.
  */
-import type { HealthTag, RecipeLedger } from "@svaad/contracts";
+import { UpdateFeedbackThemeRequest, type Feedback, type HealthTag, type RecipeLedger } from "@svaad/contracts";
+import { applyCookAnswer, buildDigest, feedbackRepeat, prepareFeedback, publicDigest, type FeedbackState } from "@svaad/contracts/feedback";
 import {
   PAYOUT_SHARE,
   type Book,
@@ -53,7 +54,29 @@ function withAccess(b: Book, user: User | null): Book {
 }
 
 function everything(user: User | null): Book[] {
-  return [...samples, ...own()].map((b) => withAccess(b, user));
+  const archive = samples.map((b) => {
+    const ledger = load<RecipeLedger | null>(`sample-ledger.${b.id}`, null);
+    return ledger ? { ...b, ledger, health: undefined } : b;
+  });
+  return [...archive, ...own()].map((b) => withAccess(b, user));
+}
+
+type LocalFeedback = { buyerId: string; item: Feedback };
+
+function demoFeedback(book: Book) {
+  const id = book.id;
+  const entries = load<LocalFeedback[]>(`feedback.${id}`, []);
+  const state = load<FeedbackState>(`feedback-state.${id}`, { recipeId: id, decisions: {} });
+  const items = entries.map((entry) => entry.item);
+  if (book.sample && id === "leela-dal-tadka") {
+    const sample = [
+      { ingredientId: id + "-i4", text: "How much salt should I start with?" },
+      { ingredientId: id + "-i4", text: "How much salt should I start with?" },
+      { stepId: id + "-s2", text: "Should I mash the dal while it is still hot?" },
+    ];
+    sample.forEach((input, n) => items.push(prepareFeedback(book.ledger, { ...input, kind: "question" }, `sample-${n}`, "2026-11-04T12:00:00.000Z")));
+  }
+  return { entries, state, digest: publicDigest(buildDigest(id, items, book.ledger, state, null)) };
 }
 
 /** Seeded, repeatable sales history so sample cooks have a real-looking chart. */
@@ -249,10 +272,16 @@ export const demoClient: KitchenClient = {
     return everything(u).filter((b) => b.ownerId === mine);
   },
   async saveLedger(id, ledger: RecipeLedger) {
+    const current = await this.book(id);
+    if (current?.access !== "owner") throw Error("Only your own recipes can be edited");
+    if (current.sample) {
+      save(`sample-ledger.${id}`, { ...ledger, version: ledger.version + 1 });
+      return (await this.book(id))!;
+    }
     const books = own();
     const b = books.find((x) => x.id === id);
     if (!b) throw Error("Only your own drafts can be edited in the demo");
-    const next = { ...b, ledger: { ...ledger, version: ledger.version + 1 } };
+    const next = { ...b, ledger: { ...ledger, version: ledger.version + 1 }, health: undefined };
     save("books", books.map((x) => (x.id === id ? next : x)));
     return withAccess(next, this.current());
   },
@@ -268,7 +297,11 @@ export const demoClient: KitchenClient = {
     save("books", [...own().filter((x) => x.id !== b.id), b]);
   },
   async deleteBook(id) {
+    const book = await this.book(id);
+    if (book?.access !== "owner" || book.sample) throw Error("Only your own drafts can be deleted");
     save("books", own().filter((b) => b.id !== id));
+    save(`feedback.${id}`, null);
+    save(`feedback-state.${id}`, null);
   },
   async publish(id, opts) {
     const books = own();
@@ -350,6 +383,39 @@ export const demoClient: KitchenClient = {
     marks[id] = (marks[id] || 0) + 1;
     save("cooked", marks);
     return (await this.book(id))?.cookedCount || marks[id];
+  },
+  async leaveFeedback(id, input) {
+    const book = await this.book(id);
+    if (!book?.unlocked || (book.visibility === "private" && book.access === "viewer")) throw Error("Recipe unavailable");
+    const buyerId = this.current()?.id || "guest";
+    const { entries } = demoFeedback(book);
+    const item = prepareFeedback(book.ledger, input, uid());
+    const repeat = feedbackRepeat(entries.filter((e) => e.buyerId === buyerId).map((e) => e.item), item);
+    if (repeat) return repeat;
+    save(`feedback.${id}`, [...entries, { buyerId, item }]);
+    return item;
+  },
+  async feedbackDigest(id) {
+    const book = await this.book(id);
+    if (book?.access !== "owner") throw Error("Only the cook can see feedback");
+    return demoFeedback(book).digest;
+  },
+  async respondToFeedback(id, themeId, input) {
+    const book = await this.book(id);
+    if (book?.access !== "owner") throw Error("Only the cook can answer");
+    const { state, digest } = demoFeedback(book);
+    const theme = digest.themes.find((t) => t.id === themeId);
+    if (!theme) throw Error("Unknown question");
+    if (theme.status !== "open") return digest;
+    const { status, answer, quantity } = UpdateFeedbackThemeRequest.parse(input);
+    const at = new Date().toISOString();
+    if (status === "answered") {
+      if (!answer?.trim()) throw Error("An answer is required");
+      await this.saveLedger(id, applyCookAnswer(book.ledger, theme, answer, at, quantity));
+    }
+    state.decisions[themeId] = { status, at, answer };
+    save(`feedback-state.${id}`, state);
+    return this.feedbackDigest(id);
   },
   async nutrition(id) {
     const b = await this.book(id);

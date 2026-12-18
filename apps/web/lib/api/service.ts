@@ -11,6 +11,8 @@ import type {
   BookResponse,
   CookPage as RemoteCookPage,
   Earnings,
+  Feedback,
+  FeedbackDigest,
   Listing,
   ListingDetail,
   Nutrition,
@@ -58,6 +60,7 @@ export class ApiError extends Error {
 }
 
 const token = () => load<User | null>("user", null)?.token;
+const localRecipe = (id: string) => id.startsWith("local-") || samples.some((s) => s.id === id);
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const t = token();
@@ -416,7 +419,7 @@ export const serviceClient: KitchenClient = {
     return full.filter((r): r is Recipe => !!r).map((r) => fromRecipe(r));
   },
   async saveLedger(id, ledger) {
-    if (id.startsWith("local-")) return demoClient.saveLedger(id, ledger);
+    if (localRecipe(id)) return demoClient.saveLedger(id, ledger);
     const r = await request<Recipe>("/v1/recipes/" + encodeURIComponent(id), {
       method: "PATCH",
       body: JSON.stringify({ ledger }),
@@ -504,6 +507,24 @@ export const serviceClient: KitchenClient = {
   },
   cooks: demoClient.cooks,
   markCooked: demoClient.markCooked,
+  async leaveFeedback(id, input) {
+    if (localRecipe(id)) return demoClient.leaveFeedback(id, input);
+    return request<Feedback>(`/v1/recipes/${encodeURIComponent(id)}/feedback`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+  async feedbackDigest(id) {
+    if (localRecipe(id)) return demoClient.feedbackDigest(id);
+    return request<FeedbackDigest>(`/v1/recipes/${encodeURIComponent(id)}/feedback/digest`);
+  },
+  async respondToFeedback(id, themeId, input) {
+    if (localRecipe(id)) return demoClient.respondToFeedback(id, themeId, input);
+    return request<FeedbackDigest>(`/v1/recipes/${encodeURIComponent(id)}/feedback/themes/${encodeURIComponent(themeId)}`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
   async nutrition(id) {
     if (samples.some((s) => s.id === id) || id.startsWith("local-")) return demoClient.nutrition(id);
     return request<Nutrition>("/v1/recipes/" + encodeURIComponent(id) + "/nutrition").catch(() => null);

@@ -6,6 +6,8 @@ import {
   type AuthConfig,
   type AuthResponse,
   CreateRecipeRequest,
+  CreateFeedbackRequest,
+  UpdateFeedbackThemeRequest,
   ListingQuery,
   PhotoUploadRequest,
   PublishRequest,
@@ -24,6 +26,9 @@ import {
 } from "@svaad/contracts";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { publicDigest } from "@svaad/contracts/feedback";
+import { decideFeedback, FeedbackError, getFeedbackDigest, recordFeedback } from "../feedback";
+import { registerFridge } from "./fridge";
 import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
@@ -143,7 +148,9 @@ async function toRecipe(r: RecipeRecord, access: "owner" | "buyer" | "viewer"): 
   return {
     recipeId: r.recipeId,
     ownerId: r.ownerId,
-    ledger: await withPhotoUrls(media, r.ledger),
+    ledger: await withPhotoUrls(media, access === "owner" ? r.ledger : {
+      ...r.ledger, openQuestions: r.ledger.openQuestions.filter((q) => !q.fromBuyers),
+    }),
     visibility: r.visibility,
     listingId: r.listingId,
     bookStatus: r.bookStatus,
@@ -236,11 +243,17 @@ export function restApi() {
     await next();
   });
   api.onError((e, c) => {
+    if (e instanceof FeedbackError) {
+      const code = { 400: "bad_request", 404: "not_found", 409: "conflict", 429: "rate_limited" }[e.status];
+      return c.json({ error: { code, message: e.message } }, e.status);
+    }
     if (e instanceof HttpError) return c.json({ error: { code: e.code, message: e.message, ...(e.hi ? { hi: e.hi } : {}) } }, e.status);
     console.error(e);
     return c.json({ error: { code: "internal", message: "internal error" } }, 500);
   });
   api.notFound((c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
+
+  registerFridge(api);
 
   api.get("/health", (c) =>
     c.json({
@@ -360,6 +373,29 @@ export function restApi() {
     const access = await recipeAccess(store, r, user?.userId ?? null);
     if (!access) throw notFound("recipe not found");
     return c.json(await toRecipe(r, access));
+  });
+  api.post("/recipes/:id/feedback", async (c) => {
+    const user = requireUser(c);
+    const { store } = getApp();
+    const r = await store.getRecipe(c.req.param("id"));
+    if (!r || !(await recipeAccess(store, r, user.userId))) throw notFound("recipe not found");
+    const input = await body(c, CreateFeedbackRequest);
+    const result = await recordFeedback(store, r.ledger, user.userId, input);
+    return c.json(result.feedback, result.created ? 201 : 200);
+  });
+  api.get("/recipes/:id/feedback/digest", async (c) => {
+    const r = await loadOwned(c.req.param("id"), requireUser(c).userId);
+    return c.json(publicDigest(await getFeedbackDigest(getApp().store, r.ledger)));
+  });
+  api.post("/recipes/:id/feedback/themes/:themeId", async (c) => {
+    const r = await loadOwned(c.req.param("id"), requireUser(c).userId);
+    const input = await body(c, UpdateFeedbackThemeRequest);
+    const { store, media } = getApp();
+    const { recipe, digest } = await decideFeedback(store, r, c.req.param("themeId"), input);
+    if (recipe.listingId && input.status === "answered" && r.ledger.version !== recipe.ledger.version) {
+      void measuresFor(store, r.ownerId).then((m) => refreshListing(store, media, recipe.recipeId, recipe.ledger, recipe.listingId, m));
+    }
+    return c.json(publicDigest(digest));
   });
   api.get("/recipes/:id/nutrition", async (c) => {
     const user = c.get("user");

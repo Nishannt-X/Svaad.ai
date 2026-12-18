@@ -13,7 +13,7 @@
  */
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 const enc = (s: string) => encodeURIComponent(s);
 
@@ -92,6 +92,7 @@ export class S3Store implements Store {
   }
   async deleteRecipe(recipeId: string) {
     const r = await this.getRecipe(recipeId);
+    await this.del(`feedback/${enc(recipeId)}.json`);
     await this.del(`recipes/${enc(recipeId)}.json`);
     if (r) await this.del(`idx/recipes-by-owner/${enc(r.ownerId)}/${enc(recipeId)}`);
   }
@@ -157,5 +158,20 @@ export class S3Store implements Store {
   }
   putCookFacts(userId: string, facts: CookFact[]) {
     return this.putJson(`memory/${enc(userId)}.json`, facts);
+  }
+
+  async listFeedback(recipeId: string) {
+    return (await this.getJson<FeedbackRecord[]>(`feedback/${enc(recipeId)}.json`)) ?? [];
+  }
+  async putFeedback(record: FeedbackRecord) {
+    // This store runs on a single instance. The service serializes writes by recipe.
+    const rows = await this.listFeedback(record.item.recipeId);
+    const path = `feedback/${enc(record.item.recipeId)}.json`;
+    try {
+      await this.putJson(path, [...rows, record]);
+    } catch (error) {
+      this.cache.delete(this.k(path));
+      throw error;
+    }
   }
 }

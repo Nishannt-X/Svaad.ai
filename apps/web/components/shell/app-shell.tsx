@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   CircleHelp,
   CookingPot,
+  Refrigerator,
   Mic,
   ShoppingBasket,
   UserRound,
@@ -136,13 +137,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     key={href}
                     href={href}
                     className="rail-link"
-                    aria-current={active === href && area !== "earnings" ? "page" : undefined}
+                    aria-current={active === href && area !== "earnings" && area !== "fridge" ? "page" : undefined}
                     data-tour={"rail-" + tour.slice(4)}
                   >
                     <Icon aria-hidden />
                     {t(en, hi)}
                   </Link>
                 ))}
+              <Link href="/fridge" className="rail-link" aria-current={area === "fridge" ? "page" : undefined}>
+                <Refrigerator aria-hidden />
+                {t("What can I make?", "क्या बना सकते हैं?")}
+              </Link>
               <Link
                 href="/earnings"
                 className="rail-link"
@@ -192,6 +197,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </header>
           <main id="content" key={path} className="content">
+            {(area === "kitchen" || area === "market") && (
+              <Link href="/fridge" className="btn leaf fridge-entry">
+                <Refrigerator aria-hidden />
+                {t("What can I make?", "क्या बना सकते हैं?")}
+              </Link>
+            )}
             {children}
           </main>
         </div>

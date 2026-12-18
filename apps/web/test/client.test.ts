@@ -114,3 +114,56 @@ describe("cook memory in demo mode", () => {
     if (!r.ok) expect(r.message.en).toContain("Svaad service");
   });
 });
+
+describe("buyer feedback in demo mode", () => {
+  const recipe = "leela-dal-tadka";
+
+  test("the sample cook can clarify an amount without changing the seed data", async () => {
+    await c.signInAsCook("leela");
+    const digest = await c.feedbackDigest(recipe);
+    expect(digest.openCount).toBe(2);
+    const salt = digest.themes.find((x) => x.about === "ingredient")!;
+    expect(salt.count).toBe(2);
+    const updated = await c.respondToFeedback(recipe, salt.id, { status: "answered", answer: "half a teaspoon", quantity: true });
+    expect(updated.openCount).toBe(1);
+    const ledger = (await c.book(recipe))!.ledger;
+    expect(ledger.ingredients.find((i) => i.id === salt.refId)?.quantity).toMatchObject({
+      text: "half a teaspoon", amount: null, provenance: "said", evidence: { via: "cook" },
+    });
+    expect(samples.find((b) => b.id === recipe)!.ledger.ingredients.find((i) => i.id === salt.refId)?.quantity.provenance).toBe("estimated");
+  });
+
+  test("feedback is anonymous, grouped and visible only to the owner, including after a retry", async () => {
+    await c.signInAsCook("padma");
+    const stepId = (await c.book(recipe))!.ledger.steps[0].id;
+    const input = { kind: "unclear" as const, stepId };
+    const first = await c.leaveFeedback(recipe, input);
+    expect((await c.leaveFeedback(recipe, input)).id).toBe(first.id);
+    await c.leaveFeedback(recipe, { kind: "taste", tags: ["too_salty"], text: "More water worked" });
+    await expect(c.feedbackDigest(recipe)).rejects.toThrow();
+    await expect(c.respondToFeedback(recipe, "anything", { status: "dismissed" })).rejects.toThrow();
+    await c.signInAsCook("meera");
+    await c.leaveFeedback(recipe, input);
+    await c.signInAsCook("leela");
+    const digest = await c.feedbackDigest(recipe);
+    const theme = digest.themes.find((item) => item.refId === stepId)!;
+    expect(theme.count).toBe(2);
+    expect(digest.tags).toEqual([{ tag: "too_salty", count: 1 }]);
+    expect(digest.notes).toEqual(["More water worked"]);
+    expect(JSON.stringify(digest)).not.toContain("padma");
+    await c.respondToFeedback(recipe, theme.id, { status: "answered", answer: "Rinse until the water runs clear." });
+    await c.respondToFeedback(recipe, theme.id, { status: "answered", answer: "Rinse until the water runs clear." });
+    const step = (await c.book(recipe))!.ledger.steps[0];
+    expect(step.tips).toEqual([{ en: "Rinse until the water runs clear.", hi: "" }]);
+    expect(step.evidence?.via).toBe("cook");
+  });
+
+  test("a private or locked book cannot collect feedback from a viewer", async () => {
+    await c.signInAsCook("leela");
+    await c.saveDraft(draft("local-private", "leela"));
+    await c.signInAsCook("meera");
+    for (const id of ["local-private", "padma-paper-dosa"]) {
+      await expect(c.leaveFeedback(id, { kind: "taste", tags: ["too_oily"] })).rejects.toThrow();
+    }
+  });
+});

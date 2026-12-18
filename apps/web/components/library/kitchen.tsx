@@ -28,6 +28,22 @@ export function needsCount(book: Book) {
   return missing.length + open.length;
 }
 
+function FeedbackLink({ book }: { book: Book }) {
+  const { t, user } = useApp();
+  const { data } = useLoad(async () => {
+    if (book.access !== "owner" || (!book.listingId && book.visibility === "private")) return null;
+    return client.feedbackDigest(book.id);
+  }, [book.id, book.access, book.listingId, book.visibility, user?.id]);
+  if (!data?.total) return null;
+  const n = data.openCount;
+  return (
+    <ButtonLink href={`/review/${book.id}#feedback`} variant="secondary">
+      {n ? t(`${n} new question${n === 1 ? "" : "s"} from cooks`, `बनाने वालों के ${n} नए सवाल`) :
+        t("See feedback", "राय देखें")}
+    </ButtonLink>
+  );
+}
+
 export function DraftRow({ book, onDelete }: { book: Book; onDelete?: () => void }) {
   const { t, b } = useApp();
   const n = needsCount(book);
@@ -49,6 +65,7 @@ export function DraftRow({ book, onDelete }: { book: Book; onDelete?: () => void
         </p>
       </div>
       <div className="draft-actions">
+        <FeedbackLink book={book} />
         <ButtonLink href={`/review/${book.id}`} variant={n ? "primary" : "leaf"}>
           {n ? t("Continue", "आगे बढ़ें") : t("Review", "देखें")}
         </ButtonLink>
@@ -180,7 +197,10 @@ export function KitchenHome() {
           </div>
           <div className="book-grid four">
             {books.slice(0, 4).map((x) => (
-              <BookCard key={x.id} book={x} href={`/book/${x.id}`} size="sm" />
+              <div className="bought-row" key={x.id}>
+                <BookCard book={x} href={`/book/${x.id}`} size="sm" />
+                <FeedbackLink book={x} />
+              </div>
             ))}
           </div>
         </section>

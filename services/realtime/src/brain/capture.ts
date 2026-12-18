@@ -180,6 +180,7 @@ export class CaptureBrain {
     if (about === "name") this.turnsSinceNameAsked = 0;
     // Mirror into the ledger's open questions.
     for (const q of this.ledger.openQuestions) {
+      if (q.fromBuyers) continue;
       const match = (ref && q.refId === ref) || (!ref && about === q.about);
       if (match && (q.status === "open" || q.status === "asked")) {
         q.status = "asked";
@@ -256,7 +257,12 @@ export class CaptureBrain {
     }
 
     if (decision.action === "silent") decision.say = "";
-    const { ops, errors } = parseOps(decision.ops);
+    const { ops: parsed, errors } = parseOps(decision.ops);
+    const ops = parsed.filter((op) => {
+      if (op.op !== "resolve_question") return true;
+      const q = this.ledger.openQuestions.find((item) => item.id === op.id);
+      return !q?.fromBuyers || (q.status === "asked" && !!input.utterance?.trim());
+    });
 
     if (input.utterance) {
       this.history.push({ who: "cook", text: input.utterance });
@@ -278,6 +284,19 @@ export class CaptureBrain {
     const waitingBefore = this.waiting.map((w) => ({ ...w }));
     const applied = applyOps(this.ledger, ops);
     this.ledger = applied.ledger;
+    for (const op of ops) {
+      if (op.op !== "resolve_question" || !input.utterance) continue;
+      const q = this.ledger.openQuestions.find((item) => item.id === op.id);
+      if (!q?.fromBuyers) continue;
+      const at = new Date(this.now()).toISOString();
+      q.fromBuyers.settledAt = at;
+      if (op.status === "answered") {
+        q.fromBuyers.evidence = {
+          via: "cook", words: input.utterance, at, frameKey: null,
+          sessionId: input.at?.sessionId ?? null, t: input.at?.t ?? null,
+        };
+      }
+    }
     if (input.at) {
       const words = input.utterance ?? "";
       this.ledger = stampEvidence(before, this.ledger, {

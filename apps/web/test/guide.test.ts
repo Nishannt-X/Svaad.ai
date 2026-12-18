@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { answer, cameraAnswer, findIngredients, quantityAnswer } from "../lib/guide/answer";
+import { guideGap } from "../lib/guide/feedback";
 import { sampleById } from "../lib/seeds";
 
 const dal = sampleById("leela-dal-tadka")!.ledger;
@@ -39,5 +40,16 @@ describe("cook-along answers", () => {
 
   test("camera answer compares with the cook's cue", () => {
     expect(cameraAnswer(dal.steps[2]).en).toContain("Compare with the cook's cue");
+  });
+});
+
+describe("cook-along feedback", () => {
+  test("asks about vague amounts and missing cues, skips known answers and unrelated speech", () => {
+    const gap = (text: string, step = 0) => guideGap(text, answer(text, dal, step), dal, step);
+    expect(gap("नमक कितना?")).toMatchObject({ ingredientId: dal.ingredients[3].id });
+    expect(gap("How much water?")).toBeNull();
+    expect(gap("aanch kitni?", 1)).toMatchObject({ stepId: dal.steps[1].id });
+    expect(gap("Can I substitute butter for ghee?", 2)).toMatchObject({ stepId: dal.steps[2].id });
+    expect(gap("What's the weather today?")).toBeNull();
   });
 });

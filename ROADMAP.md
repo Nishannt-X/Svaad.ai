@@ -31,6 +31,8 @@ Exit: a real cooking session gives a downloadable book on a public link.
 - [ ] Publish (visibility, price), browse, recipe detail, cook profile, demo purchase, earnings
 - [ ] Cook-along guide: steps, timers, doubts by voice or camera
 - [ ] AI walkthrough for first-time users
+- [x] Buyer feedback, grouped cook questions, owner review and quiet-moment follow-up
+- [x] Fridge photo recognition, ingredient confirmation and community recipe matching
 - [ ] Someone new cooks from a book
 - [ ] Demo video started
 

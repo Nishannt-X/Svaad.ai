@@ -1567,6 +1567,41 @@
 .rv-card h2 {
   margin: 0 0 12px;
 }
+.rv-feedback {
+  scroll-margin-top: 80px;
+  overflow-wrap: anywhere;
+}
+.rv-feedback fieldset {
+  margin: 16px 0 0;
+  min-width: 0;
+  border: 0;
+  border-top: 1px solid var(--color-rule);
+  padding: 8px 0 0;
+}
+.rv-feedback legend {
+  padding-right: 10px;
+  color: var(--color-ink-2);
+  font-weight: 600;
+}
+.rv-feedback label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rv-feedback input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--color-chilli);
+}
+.rv-feedback .rv-fill {
+  flex-wrap: wrap;
+  border: 0;
+}
+.rv-feedback .rv-fill > span {
+  flex-basis: 160px;
+}
 .rv-look {
   display: flex;
   gap: 12px;

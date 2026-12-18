@@ -1,0 +1,59 @@
+.btn.fridge-entry { display: flex; margin-bottom: 16px; }
+@media (min-width: 900px) {
+  .btn.fridge-entry { display: none; }
+}
+.fridge {
+  display: grid;
+  gap: 20px;
+  max-width: 780px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.fridge :is(h1, h2, h3, p) { margin: 0; }
+.fridge h2 { margin-block: 28px 16px; }
+.fridge-panel, .fridge-camera {
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 28px);
+  min-width: 0;
+}
+.fridge-row, .fridge-chips, .fridge-chips span, .fridge label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fridge-row, .fridge-chips { flex-wrap: wrap; }
+.fridge form .fridge-row { flex-wrap: nowrap; margin-top: 8px; }
+.fridge .input { flex: 1; min-width: 0; }
+.fridge input[type="checkbox"] { accent-color: var(--color-leaf); width: 20px; height: 20px; flex: none; }
+.fridge-panel > label { cursor: pointer; min-height: 44px; }
+.fridge-camera .fridge-row { justify-content: space-between; }
+.fridge-camera video { width: 100%; max-height: 48dvh; border-radius: 12px; background: var(--color-night); }
+.fridge-camera .fridge-row > button:not(.btn) { position: relative; width: 28%; cursor: pointer; }
+.fridge-camera img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; }
+.fridge-camera img + svg { position: absolute; right: 4px; top: 4px; border-radius: 50%; background: var(--color-page); }
+.fridge-chips span {
+  max-width: 100%;
+  padding-left: 14px;
+  color: var(--color-leaf);
+  background: var(--color-leaf-wash);
+  border-radius: 18px;
+}
+.fridge-chips .uncertain { background: var(--color-turmeric-wash); color: var(--color-ink); padding-left: 0; }
+.fridge-chips button { display: grid; place-items: center; width: 44px; height: 44px; flex: none; cursor: pointer; }
+.fridge-chips svg { width: 18px; }
+.fridge-match {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding: 16px;
+  margin-block: 12px;
+}
+.fridge-match .cover { aspect-ratio: 1; border-radius: 14px; }
+.fridge-match p { margin-top: 6px; }
+.fridge-match .btn { grid-column: 1 / -1; }
+@media (min-width: 640px) {
+  .fridge-match { grid-template-columns: 84px minmax(0, 1fr) auto; }
+  .fridge-match .btn { grid-column: auto; align-self: center; }
+}

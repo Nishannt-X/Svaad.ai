@@ -239,3 +239,13 @@ picture a camera measurement was read from. Facts are never inferred.
   `why` says so ("her katori ≈ 140–170 ml, measured on camera").
 - Demo mode (no service) has no memory: `memory()` returns an empty list and
   measuring explains that it needs the service.
+
+## Cook-along feedback
+
+- Authenticated readers can send `POST /v1/recipes/:id/feedback` with a kind, optional step or ingredient ID, note and reaction tags. New reports return 201. A repeated report within an hour returns 200. Each account can submit 20 distinct reports per recipe per hour.
+- Owners can read `GET /v1/recipes/:id/feedback/digest` for grouped questions, example excerpts and reaction counts. Buyer IDs and session IDs are excluded.
+- Owners can send `POST /v1/recipes/:id/feedback/themes/:themeId` with status `answered` and an answer, or `dismissed`. Set `quantity` only when giving an ingredient amount. The response is the updated digest.
+
+## Fridge discovery
+
+See [Fridge discovery](FRIDGE.md) for the authenticated JPEG scan endpoint, ingredient confirmation and recipe matching requests.

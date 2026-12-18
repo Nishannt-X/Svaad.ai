@@ -1,4 +1,5 @@
 import type { CalibrateResponse, CookFact, MeasureUnit, Nutrition, RecipeLedger, Understanding, Visibility } from "@svaad/contracts";
+import type { CreateFeedbackRequest, Feedback, FeedbackDigest, UpdateFeedbackThemeRequest } from "@svaad/contracts";
 import type {
   Bi,
   Book,
@@ -69,6 +70,9 @@ export interface KitchenClient {
   cook(id: string): Promise<{ cook: CookPage; books: Book[] } | null>;
   cooks(): Promise<CookPage[]>;
   markCooked(id: string): Promise<number>;
+  leaveFeedback(id: string, input: CreateFeedbackRequest): Promise<Feedback>;
+  feedbackDigest(id: string): Promise<FeedbackDigest>;
+  respondToFeedback(id: string, themeId: string, input: UpdateFeedbackThemeRequest): Promise<FeedbackDigest>;
   /** Estimated nutrition (Indian Food Composition Tables), or null when it cannot be computed here. */
   nutrition(id: string): Promise<Nutrition | null>;
   /** How Svaad built the recipe, session by session (owner only), or null when not available. */

@@ -85,7 +85,7 @@ function ledgerJson(l: RecipeLedger) {
     ingredients: l.ingredients,
     utensils: l.utensils,
     steps: l.steps.map(({ photos, ...s }) => ({ ...s, photoCount: photos.length })),
-    openQuestions: l.openQuestions.filter((q) => q.status === "open" || q.status === "asked"),
+    openQuestions: l.openQuestions.filter((q) => !q.fromBuyers && (q.status === "open" || q.status === "asked")),
     tips: l.tips,
     story: l.story,
   });
@@ -118,7 +118,7 @@ export async function reconcileLedger(
     callback: ({ ops }) => {
       const { ops: valid, errors } = parseOps(ops);
       // Guard: the scribe may not change who the cook is.
-      const safe = valid.filter((o) => o.op !== "cook" && o.op !== "language").map((o) => sanitize(o.op === "step" ? { ...o, timing: null } : o, working, traceable));
+      const safe = valid.filter((o) => o.op !== "cook" && o.op !== "language" && !(o.op === "resolve_question" && o.id.startsWith("fb_"))).map((o) => sanitize(o.op === "step" ? { ...o, timing: null } : o, working, traceable));
       const res = applyOps(working, safe);
       working = res.ledger;
       changes.push(...res.changes);

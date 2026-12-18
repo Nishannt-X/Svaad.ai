@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Mic, RotateCcw, Sparkles, Square } from "lucide-react";
 import type { Bilingual, OpenQuestion, RecipeLedger, Review as ReviewInfo } from "@svaad/contracts";
+import { FEEDBACK_TEXT_MAX, type FeedbackTheme } from "@svaad/contracts";
+import { feedbackLabels } from "@/lib/guide/feedback";
 import { checkQuestionId, kitchenSense } from "@svaad/contracts/kitchen-sense";
 import { client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
@@ -113,7 +115,7 @@ export function Review({ id }: { id: string }) {
 
   const missing = ledger.ingredients.filter((i) => i.quantity.provenance === "missing");
   const openQs = ledger.openQuestions.filter(
-    (q) => (q.status === "open" || q.status === "asked") && !q.check && !missing.some((m) => m.id === q.refId),
+    (q) => (q.status === "open" || q.status === "asked") && !q.check && !q.fromBuyers && !missing.some((m) => m.id === q.refId),
   );
 
   const persist = async (next: RecipeLedger) => {
@@ -133,7 +135,7 @@ export function Review({ id }: { id: string }) {
     if (!i) return;
     // Her words, marked as said. No number is guessed from them.
     i.quantity = { ...i.quantity, text, provenance: "said", evidence: { sessionId: null, t: null, words: text, frameKey: null, via: "cook", at: new Date().toISOString() } };
-    for (const q of next.openQuestions) if (q.refId === ingredientId) q.status = "answered";
+    for (const q of next.openQuestions) if (q.refId === ingredientId && !q.fromBuyers) q.status = "answered";
     await persist(next);
   };
 
@@ -188,7 +190,7 @@ export function Review({ id }: { id: string }) {
                 "Everything below is in your words. Answer what is missing by voice, then make the book.",
                 "नीचे सब आपके शब्दों में है। जो बाकी है, बोलकर बताइए, फिर किताब बनाइए।",
               )
-            : t("Everything below is in your words. Nothing is missing.", "नीचे सब आपके शब्दों में है। कुछ भी बाकी नहीं।")}
+            : t("Check the ingredients and steps before you make your book.", "किताब बनाने से पहले सामग्री और चरण जाँच लें।")}
         </p>
       </header>
 
@@ -204,6 +206,9 @@ export function Review({ id }: { id: string }) {
             </section>
           )}
           {look && <LookBack look={look} />}
+          {book.data?.access === "owner" && (
+            <CookFeedback id={id} sample={!!book.data.sample} ledger={ledger} reload={book.reload} />
+          )}
           <Link href={`/understood/${id}`} className="rv-trace">
             <Sparkles aria-hidden />
             {t("How Svaad understood it: every moment, every check", "Svaad ने कैसे समझा: हर पल, हर जाँच")}
@@ -320,7 +325,64 @@ function KitchenSense({ ledger, onSettle }: { ledger: RecipeLedger; onSettle: (d
   );
 }
 
-function VoiceFill({ label, hint, onText }: { label: string; hint?: string; onText: (text: string) => Promise<void> }) {
+function CookFeedback({ id, sample, ledger, reload }: { id: string; sample: boolean; ledger: RecipeLedger; reload: () => void }) {
+  const { t, b, toast, user } = useApp();
+  const { data, error, reload: retry } = useLoad(() => client.feedbackDigest(id), [id, user?.id, ledger.version]);
+  const [saving, setSaving] = useState(false);
+  const [amountFor, setAmountFor] = useState<string | null>(null);
+  const section = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (data?.total && window.location.hash === "#feedback") section.current?.scrollIntoView({ block: "start" });
+  }, [data?.total]);
+
+  if (error) return <button className="btn secondary" onClick={retry}>{t("Retry loading feedback", "राय फिर से लोड करें")}</button>;
+  if (!data?.total) return null;
+
+  const respond = async (theme: FeedbackTheme, answer?: string) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await client.respondToFeedback(id, theme.id, answer
+        ? { status: "answered", answer, quantity: amountFor === theme.id }
+        : { status: "dismissed" });
+      toast(answer ? t("Added your answer to the recipe.", "जवाब रेसिपी में जोड़ दिया।") : t("Question skipped.", "सवाल छोड़ दिया।"), "ok");
+      reload();
+    } catch {
+      toast(t("Couldn’t save this answer. Try again.", "जवाब नहीं सहेज पाए। फिर कोशिश करें।"), "error");
+      setSaving(false);
+    }
+  };
+  return (
+    <section className="card rv-card rv-feedback" id="feedback" ref={section}>
+      <h2 className="display h3">{t("From people who cooked it", "जिन्होंने बनाया, उनकी राय")}</h2>
+      {sample && <p className="muted">{t("Sample recipe with fictional questions and feedback from this browser.", "नमूना रेसिपी में काल्पनिक सवाल और इस ब्राउज़र में दी गई राय हैं।")}</p>}
+      {data.reports > 0 && <p>{t(`${data.reports} cooking report${data.reports === 1 ? "" : "s"}`, `${data.reports} बार राय मिली`)}</p>}
+      {!!data.tags.length && <ul>{data.tags.map(({ tag, count }) => <li key={tag}>{t(...feedbackLabels[tag])} · {count}</li>)}</ul>}
+      {data.notes.map((note, i) => <p key={i}>“{note}”</p>)}
+      {data.themes.filter((theme) => theme.status === "open").map((theme) => {
+        const ingredient = theme.about === "ingredient" && ledger.ingredients.find((item) => item.id === theme.refId);
+        const canFill = ingredient && ["missing", "estimated"].includes(ingredient.quantity.provenance);
+        return (
+          <fieldset key={theme.id} disabled={saving}>
+            <legend>{t(`${theme.count} question${theme.count === 1 ? "" : "s"}`, `${theme.count} सवाल`)}</legend>
+            {theme.examples.map((quote) => <p key={quote} className="muted">“{quote}”</p>)}
+            {canFill && ingredient && (
+              <label>
+                <input type="checkbox" checked={amountFor === theme.id} onChange={(e) => setAmountFor(e.target.checked ? theme.id : null)} />
+                {t(`Use my reply as the amount of ${b(ingredient.name)}`, `मेरे जवाब को ${b(ingredient.name)} की मात्रा मानें`)}
+              </label>
+            )}
+            <VoiceFill question label={b(theme.question)} hint={t("Tap the mic to answer", "जवाब देने के लिए माइक दबाएँ")} onText={(text) => respond(theme, text)} />
+            <button className="btn quiet" onClick={() => respond(theme)}>{t("Skip question", "सवाल छोड़ें")}</button>
+          </fieldset>
+        );
+      })}
+    </section>
+  );
+}
+
+function VoiceFill({ label, hint, onText, question }: { label: string; hint?: string; onText: (text: string) => Promise<void>; question?: boolean }) {
   const { t, lang } = useApp();
   const [on, setOn] = useState(false);
   const [heard, setHeard] = useState("");
@@ -367,7 +429,7 @@ function VoiceFill({ label, hint, onText }: { label: string; hint?: string; onTe
             if (v) void onText(v);
           }}
         >
-          <input name="q" className="input" style={{ minHeight: 48, width: 140 }} aria-label={t(`Amount of ${label}`, `${label} की मात्रा`)} />
+          <input name="q" className="input" maxLength={question ? FEEDBACK_TEXT_MAX : undefined} style={{ minHeight: 48, width: 140 }} aria-label={question ? t("Your answer", "आपका जवाब") : t(`Amount of ${label}`, `${label} की मात्रा`)} />
           <button className="btn primary">{t("Save", "सहेजें")}</button>
         </form>
       ) : (
@@ -379,7 +441,7 @@ function VoiceFill({ label, hint, onText }: { label: string; hint?: string; onTe
               setOn(false);
             } else start();
           }}
-          aria-label={on ? t("Stop listening", "सुनना बंद करें") : t(`Say the amount of ${label}`, `${label} की मात्रा बोलिए`)}
+          aria-label={on ? t("Stop listening", "सुनना बंद करें") : question ? t(`Answer: ${label}`, `जवाब दें: ${label}`) : t(`Say the amount of ${label}`, `${label} की मात्रा बोलिए`)}
         >
           {on ? <Square /> : <Mic />}
         </button>

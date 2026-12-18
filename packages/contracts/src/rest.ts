@@ -600,3 +600,103 @@ export const CalibrateResponse = z.union([
   }),
 ]);
 export type CalibrateResponse = z.infer<typeof CalibrateResponse>;
+
+// ------------------------------------------------------------------ feedback from people who cooked it
+
+/**
+ * What a person who cooked a recipe along with Svaad leaves behind: a doubt
+ * the recipe did not answer, a step that was unclear, how it tasted. Svaad
+ * groups these and brings them back to the original cook as questions only
+ * she can answer. Nothing here ever fills an amount: answers come from her.
+ *
+ * The buyer's identity is never part of a Feedback the cook can see; the
+ * service keeps it only for rate limits.
+ */
+export const FeedbackKind = z.enum(["question", "unclear", "taste", "praise", "problem"]);
+export type FeedbackKind = z.infer<typeof FeedbackKind>;
+
+/** Quick chips on the "How did it go?" screen. */
+export const FEEDBACK_TAGS = ["came_out_well", "too_salty", "too_spicy", "too_oily", "amounts_unclear", "took_longer"] as const;
+export const FeedbackTag = z.enum(FEEDBACK_TAGS);
+export type FeedbackTag = z.infer<typeof FeedbackTag>;
+
+export const FEEDBACK_TEXT_MAX = 500;
+
+export const Feedback = z.object({
+  id: z.string(),
+  recipeId: z.string(),
+  stepId: z.string().nullable().default(null),
+  ingredientId: z.string().nullable().default(null),
+  kind: FeedbackKind,
+  /** The person's words (English gist when it came from the voice guide). May be empty for a tap. */
+  text: z.string().max(FEEDBACK_TEXT_MAX).default(""),
+  tags: z.array(FeedbackTag).max(FEEDBACK_TAGS.length).optional(),
+  at: z.string(),
+  /** The cook-along session it came from, when there was one. */
+  sessionId: z.string().nullable().default(null),
+});
+export type Feedback = z.infer<typeof Feedback>;
+
+/** POST /v1/recipes/:id/feedback -> 201 Feedback (200 with the earlier one when it repeats). */
+export const CreateFeedbackRequest = z.object({
+  kind: FeedbackKind,
+  text: z.string().max(FEEDBACK_TEXT_MAX).default(""),
+  stepId: z.string().max(80).nullish(),
+  ingredientId: z.string().max(80).nullish(),
+  tags: z.array(FeedbackTag).max(FEEDBACK_TAGS.length).optional(),
+  sessionId: z.string().max(80).nullish(),
+});
+export type CreateFeedbackRequest = z.input<typeof CreateFeedbackRequest>;
+
+export const FeedbackAbout = z.enum(["ingredient", "step", "servings", "other"]);
+export type FeedbackAbout = z.infer<typeof FeedbackAbout>;
+
+/**
+ * One question for the cook, made from everything people asked about the
+ * same thing ("4 people asked how much water goes in step 2"). Written the
+ * way Svaad would ask her, in both languages.
+ */
+export const FeedbackTheme = z.object({
+  /** Stable across digests: `fb_` + what it is about. Also the open-question id in a recording session. */
+  id: z.string(),
+  kind: z.enum(["question", "unclear", "problem"]),
+  about: FeedbackAbout,
+  refId: z.string().nullable(),
+  question: Bilingual,
+  /** How many signals went into it. */
+  count: z.number().int(),
+  /** Up to 3 short quotes from people who cooked it (never who said them). */
+  examples: z.array(z.string()).max(3),
+  status: z.enum(["open", "answered", "dismissed"]),
+  lastAt: z.string(),
+  answeredAt: z.string().nullable().default(null),
+});
+export type FeedbackTheme = z.infer<typeof FeedbackTheme>;
+
+/** GET /v1/recipes/:id/feedback/digest (owner only). Taste signals are plain counts, never a score. */
+export const FeedbackDigest = z.object({
+  recipeId: z.string(),
+  /** How many "How did it go?" reports came in (people who finished cooking it). */
+  reports: z.number().int(),
+  tags: z.array(z.object({ tag: FeedbackTag, count: z.number().int() })),
+  /** Up to 3 recent notes from those reports. */
+  notes: z.array(z.string()).max(3),
+  themes: z.array(FeedbackTheme),
+  /** Open themes: the "N new questions from cooks" badge. */
+  openCount: z.number().int(),
+  total: z.number().int(),
+  /** "model" when a model merged and worded the questions, "rules" when only the grouping ran. */
+  wording: z.enum(["model", "rules"]),
+  updatedAt: z.string(),
+});
+export type FeedbackDigest = z.infer<typeof FeedbackDigest>;
+
+/** POST /v1/recipes/:id/feedback/themes/:themeId (owner only) -> FeedbackDigest. */
+export const UpdateFeedbackThemeRequest = z.object({
+  status: z.enum(["answered", "dismissed"]),
+  /** Her answer in her words, kept with the theme for the record. */
+  answer: z.string().trim().min(1).max(FEEDBACK_TEXT_MAX).optional(),
+  /** True only if the cook explicitly provided an ingredient quantity. */
+  quantity: z.boolean().optional(),
+});
+export type UpdateFeedbackThemeRequest = z.infer<typeof UpdateFeedbackThemeRequest>;

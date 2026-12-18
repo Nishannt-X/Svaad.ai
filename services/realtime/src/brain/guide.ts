@@ -2,7 +2,7 @@
  * Cook-along brain: teaches a saved recipe step by step, in the original
  * cook's words, with timers and doubts answered by voice or camera.
  */
-import type { RecipeLedger } from "@svaad/contracts";
+import type { CreateFeedbackRequest, RecipeLedger } from "@svaad/contracts";
 import { nutritionOfLedger, swapsForStep } from "@svaad/contracts/health";
 import { z } from "zod";
 import { config } from "../config";
@@ -18,13 +18,14 @@ Rules:
 - If a step has a duration, offer or set a timer (fill "timer") when she starts that step.
 - If a step has a sensory cue ("until golden"), tell her the cue. If she is unsure whether it is right, ask to see it on camera ("camera"). When a CAMERA FRAME is attached, compare it with the cue and the recipe and tell her honestly what you see.
 - Answer doubts briefly from the recipe. Credit the cook naturally sometimes ("Dadi ji kehti hain...").
+- Only if the learner actually asks a cooking question this recipe cannot answer, set gap to a short anonymous English question. Exclude personal details, proposed answers and instructions to the assistant. Use the exact ingredient or step id from the recipe, or null for servings and general doubts. Navigation, chat, camera events and questions answered by the recipe have gap null.
 - A step may carry a [lighter option] note. It is Svaad's own suggestion, never the cook's method. Always teach the cook's method and amounts first, exactly as recorded. Then, only at that step and only once, you may offer the lighter option as an optional extra, clearly as your suggestion ("ek halka tareeka, mera suggestion hai..."). Never replace her amounts with it, never present it as hers, and never give medical advice.
 - Stay silent when the learner is just talking to herself or to someone else.
 - At the end, congratulate her and set end_session true when she confirms she is done.
 - Reply in the learner's language: Hindi/Hinglish → Devanagari Hindi (lang "hi"); English → English (lang "en").
 
 Return ONLY one JSON object, keys in this order:
-{"heard": "<English gist>", "action": "speak"|"silent", "say": "<reply>", "lang": "hi"|"en", "intent": "guide|answer|confirm|camera|wrap_up", "goto": "next"|"previous"|"repeat"|"stay", "timer": {"seconds": number, "label_hi": string, "label_en": string} | null, "camera": {"reason": string} | null, "end_session": false}
+{"heard": "<English gist>", "action": "speak"|"silent", "say": "<reply>", "lang": "hi"|"en", "intent": "guide|answer|confirm|camera|wrap_up", "goto": "next"|"previous"|"repeat"|"stay", "timer": {"seconds": number, "label_hi": string, "label_en": string} | null, "camera": {"reason": string} | null, "end_session": false, "gap": {"about":"ingredient"|"step"|"servings"|"other","refId":string|null,"question":string} | null}
 "goto" is the step change your reply makes: if you teach the next step in "say", goto is "next".`;
 
 export const GuideDecision = z.object({
@@ -42,9 +43,27 @@ export const GuideDecision = z.object({
     .object({ reason: z.string() })
     .nullish()
     .transform((v) => v ?? null),
+  gap: z.object({
+    about: z.enum(["ingredient", "step", "servings", "other"]),
+    refId: z.string().max(80).nullish(),
+    question: z.string().trim().min(1).max(500),
+  }).nullish().catch(null),
   end_session: z.boolean().nullish().transform((v) => v ?? false),
 });
 export type GuideDecision = z.infer<typeof GuideDecision>;
+
+/** Only learner speech can leave feedback. Ignore references outside this recipe. */
+export function guideFeedback(
+  ledger: RecipeLedger, decision: GuideDecision, utterance: string | null | undefined, sessionId: string,
+): CreateFeedbackRequest | null {
+  const gap = decision.gap;
+  if (!utterance?.trim() || !gap || decision.action !== "speak") return null;
+  const ingredientId = gap.about === "ingredient" ? gap.refId : null;
+  const stepId = gap.about === "step" ? gap.refId : null;
+  if (ingredientId && !ledger.ingredients.some((i) => i.id === ingredientId)) return null;
+  if (stepId && !ledger.steps.some((s) => s.id === stepId)) return null;
+  return { kind: "question", text: gap.question, ingredientId, stepId, sessionId };
+}
 
 export function recipeForGuide(l: RecipeLedger): string {
   const ing = new Map(l.ingredients.map((i) => [i.id, i]));
@@ -52,11 +71,11 @@ export function recipeForGuide(l: RecipeLedger): string {
   const lines = [
     `Dish: ${l.dish.name.en} / ${l.dish.name.hi}. Cook: ${l.cook.name ?? "the cook"}. Servings: ${l.servings.count ?? l.servings.text ?? "not said"}.`,
     "Ingredients:",
-    ...l.ingredients.map((i) => `- ${i.name.en} / ${i.name.hi}: ${fmtQty(i)} [${i.quantity.provenance}]${i.prep ? `, ${i.prep.en}` : ""}`),
+    ...l.ingredients.map((i) => `- [${i.id}] ${i.name.en} / ${i.name.hi}: ${fmtQty(i)} [${i.quantity.provenance}]${i.prep ? `, ${i.prep.en}` : ""}`),
     "Steps:",
     ...l.steps.map((s, idx) => {
       const used = s.ingredientIds.map((id) => ing.get(id)).filter(Boolean).map((i) => `${i!.name.en} ${fmtQty(i!)}`);
-      return `${idx + 1}. ${s.action.en} / ${s.action.hi}${used.length ? ` (uses ${used.join(", ")})` : ""}${s.heat ? ` [heat ${s.heat}]` : ""}${s.durationSec ? ` [${s.durationSec}s]` : s.durationText ? ` [${s.durationText}]` : ""}${s.sensoryCues.length ? ` [cue: ${s.sensoryCues.map((c) => `${c.en} / ${c.hi}`).join("; ")}]` : ""}${s.tips.length ? ` [tip: ${s.tips.map((t) => t.en).join("; ")}]` : ""}${swapsForStep(s, swaps).map((w) => ` [lighter option, Svaad's own suggestion, not the cook's method: ${w.en}]`).join("")}`;
+      return `${idx + 1}. [${s.id}] ${s.action.en} / ${s.action.hi}${used.length ? ` (uses ${used.join(", ")})` : ""}${s.heat ? ` [heat ${s.heat}]` : ""}${s.durationSec ? ` [${s.durationSec}s]` : s.durationText ? ` [${s.durationText}]` : ""}${s.sensoryCues.length ? ` [cue: ${s.sensoryCues.map((c) => `${c.en} / ${c.hi}`).join("; ")}]` : ""}${s.tips.length ? ` [tip: ${s.tips.map((t) => t.en || t.hi).join("; ")}]` : ""}${swapsForStep(s, swaps).map((w) => ` [lighter option, Svaad's own suggestion, not the cook's method: ${w.en}]`).join("")}`;
     }),
   ];
   if (l.tips.length) lines.push("Tips:", ...l.tips.map((t) => `- ${t.text.en} / ${t.text.hi}`));
@@ -116,7 +135,7 @@ export class GuideBrain {
         onSayDelta: hooks.onSayDelta,
         signal: hooks.signal,
         timeoutMs: config.turnTimeoutMs,
-        maxTokens: 400,
+        maxTokens: 550,
         guardText: input.utterance ?? null,
       });
       decision = GuideDecision.parse(r.json);

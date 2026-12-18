@@ -150,6 +150,17 @@ export const OpenQuestion = z.object({
       source: z.enum(["rules", "model"]).default("rules"),
     })
     .nullish(),
+  /**
+   * Set when people who cooked the recipe along with Svaad asked this (see
+   * FeedbackTheme). The id is the theme id. Asked live at a quiet moment or
+   * shown on the review page; answered only by the cook.
+   */
+  fromBuyers: z.object({
+    count: z.number().int(),
+    members: z.array(z.string()).optional(),
+    settledAt: z.string().optional(),
+    evidence: Evidence.nullish(),
+  }).nullish(),
 });
 export type OpenQuestion = z.infer<typeof OpenQuestion>;
 

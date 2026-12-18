@@ -29,7 +29,9 @@ import {
 } from "@svaad/contracts";
 import { CaptureBrain, sessionStartEvent } from "../brain/capture";
 import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
-import { GuideBrain } from "../brain/guide";
+import { withBuyerQuestions } from "@svaad/contracts/feedback";
+import { getFeedbackDigest, recordFeedback } from "../feedback";
+import { GuideBrain, guideFeedback } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
 import { applyChecks, finalKitchenSense, kitchenSense } from "../brain/kitchen-sense";
 import { config } from "../config";
@@ -260,8 +262,10 @@ export class Session {
       if (!msg.recipeId) return this.error("bad_message", "guide mode needs recipeId");
       const r = await store.getRecipe(msg.recipeId);
       if (!r || !(await recipeAccess(store, r, this.userId))) return this.error("not_found", "recipe not found");
-      this.recipe = r;
-      this.guide = new GuideBrain(r.ledger, this.model, this.model);
+      // The guide sends this ledger on both session.ready and session.ended.
+      const ledger = { ...r.ledger, openQuestions: r.ledger.openQuestions.filter((q) => !q.fromBuyers) };
+      this.recipe = { ...r, ledger };
+      this.guide = new GuideBrain(ledger, this.model, this.model);
     } else {
       let r = msg.recipeId ? await store.getRecipe(msg.recipeId) : null;
       if (r && r.ownerId !== this.userId) return this.error("not_found", "recipe not found");
@@ -273,6 +277,15 @@ export class Session {
         }
         if (msg.lang !== "auto") r.ledger.language = msg.lang;
         await store.putRecipe(r);
+      } else {
+        // Use cached wording or deterministic questions. Never wait for an extra model turn to greet.
+        try {
+          const digest = await getFeedbackDigest(store, r.ledger, { useModel: false });
+          const questions = digest.themes.filter((theme) => theme.about !== "other");
+          r = { ...r, ledger: withBuyerQuestions(r.ledger, questions).ledger };
+        } catch {
+          log("feedback_load_failed", { session: this.id });
+        }
       }
       this.recipe = r;
       this.capture = new CaptureBrain(r.ledger, this.model ? { model: this.model, visionModel: this.model } : {});
@@ -667,6 +680,11 @@ export class Session {
         await waitIfHeld();
         if (abort.signal.aborted) return;
         if (d.say) this.recordTurn("svaad", d.say);
+        const feedback = guideFeedback(this.guide.ledger, d, input.utterance, this.id);
+        if (feedback && this.recipe?.ownerId !== this.userId) {
+          void recordFeedback(getApp().store, this.guide.ledger, this.userId, feedback)
+            .catch(() => log("guide_feedback_failed", { session: this.id }));
+        }
         if (out.stepChanged && this.guide.stepIndex >= 0) this.sendGuideStep();
         if (d.timer?.seconds && d.timer.seconds > 0) this.setTimer(Math.round(d.timer.seconds), d.timer.label_hi ?? null, d.timer.label_en ?? null, this.guide.ledger.steps[this.guide.stepIndex]?.id ?? null);
         if (d.camera) {
@@ -920,7 +938,25 @@ export class Session {
     const open =
       c.waiting.length +
       l.ingredients.filter((i) => i.quantity.provenance === "missing").length +
-      l.openQuestions.filter((q) => (q.status === "open" || q.status === "asked") && q.check?.severity !== "note").length;
+      l.openQuestions.filter((q) => !q.fromBuyers && (q.status === "open" || q.status === "asked") && q.check?.severity !== "note").length;
+    const learner = l.openQuestions.find((q) => q.fromBuyers && q.status === "open" && !q.askedCount && q.about !== "other");
+    if (!open && learner) {
+      // Existing recipe gaps and any question awaiting a reply take priority.
+      const lang = this.replyLang();
+      const text = learner.question[lang] || learner.question.en || learner.question.hi;
+      if (!text) return;
+      this.lastQuietAsk = now;
+      this.quietAsksUnanswered++;
+      learner.status = "asked";
+      learner.askedCount++;
+      l.version++;
+      l.updatedAt = new Date().toISOString();
+      c.recordSvaad(text);
+      this.recordTurn("svaad", text);
+      this.speak(text, lang, "ask");
+      this.schedulePersist();
+      return;
+    }
     if (!open) return;
     this.lastQuietAsk = now;
     this.quietAsksUnanswered++;

@@ -359,7 +359,7 @@ export function fmtQty(i: Ingredient): string {
 export function syncOpenQuestions(ledger: RecipeLedger) {
   for (const ing of ledger.ingredients) {
     // Kitchen-sense doubts (q.check) are about something else and are settled by the checker.
-    const q = ledger.openQuestions.find((x) => x.about === "ingredient" && x.refId === ing.id && !x.check);
+    const q = ledger.openQuestions.find((x) => x.about === "ingredient" && x.refId === ing.id && !x.check && !x.fromBuyers);
     if (ing.quantity.provenance === "missing") {
       if (!q) {
         const name = ing.name.hi || ing.name.en;
@@ -383,7 +383,7 @@ export function syncOpenQuestions(ledger: RecipeLedger) {
     }
   }
   if (ledger.servings.provenance !== "missing") {
-    for (const q of ledger.openQuestions) if (q.about === "servings" && !q.check && q.status !== "answered") q.status = "answered";
+    for (const q of ledger.openQuestions) if (q.about === "servings" && !q.check && !q.fromBuyers && q.status !== "answered") q.status = "answered";
   }
   if (ledger.dish.name.en || ledger.dish.name.hi) {
     for (const q of ledger.openQuestions) if (q.about === "dish" && q.status !== "answered") q.status = "answered";

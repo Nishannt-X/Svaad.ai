@@ -1,4 +1,4 @@
-import type { Bilingual, CookFact, Listing, Purchase, RecipeLedger, Review, UserProfile, Visibility } from "@svaad/contracts";
+import type { Bilingual, CookFact, Feedback, Listing, Purchase, RecipeLedger, Review, UserProfile, Visibility } from "@svaad/contracts";
 
 export interface RecipeRecord {
   recipeId: string;
@@ -48,7 +48,16 @@ export interface Credential {
   createdAt: string;
 }
 
+/** The author digest is only used for deduplication and rate limiting. */
+export interface FeedbackRecord {
+  authorHash: string;
+  item: Feedback;
+}
+
 export interface Store {
+  listFeedback(recipeId: string): Promise<FeedbackRecord[]>;
+  putFeedback(record: FeedbackRecord): Promise<void>;
+
   getCredential(email: string): Promise<Credential | null>;
   putCredential(c: Credential): Promise<void>;
 

@@ -2,9 +2,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 interface Data {
+  feedback?: Record<string, FeedbackRecord[]>;
   users: Record<string, UserProfile>;
   recipes: Record<string, RecipeRecord>;
   sessions: Record<string, SessionRecord>;
@@ -58,6 +59,7 @@ export class MemoryStore implements Store {
   }
   async deleteRecipe(id: string) {
     delete this.d.recipes[id];
+    delete this.d.feedback?.[id];
     this.touch();
   }
   async listRecipesByOwner(ownerId: string) {
@@ -116,6 +118,15 @@ export class MemoryStore implements Store {
   }
   async putCookFacts(userId: string, facts: CookFact[]) {
     this.d.cookFacts = { ...this.d.cookFacts, [userId]: structuredClone(facts) };
+    this.touch();
+  }
+
+  async listFeedback(recipeId: string) {
+    return structuredClone(this.d.feedback?.[recipeId] ?? []);
+  }
+  async putFeedback(record: FeedbackRecord) {
+    const byRecipe = this.d.feedback ??= {};
+    (byRecipe[record.item.recipeId] ??= []).push(structuredClone(record));
     this.touch();
   }
 }
