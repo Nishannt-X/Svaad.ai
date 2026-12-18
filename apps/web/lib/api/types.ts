@@ -46,6 +46,9 @@ export interface KitchenClient {
   updateProfile(patch: Partial<User>): Promise<User>;
   /** Code from the verification email (Cognito only). */
   confirmEmail?(email: string, code: string): Promise<void>;
+  resendConfirmation?(email: string): Promise<void>;
+  forgotPassword?(email: string): Promise<void>;
+  resetPassword?(email: string, code: string, password: string): Promise<void>;
 
   listings(filter?: ListingFilter): Promise<Book[]>;
   book(id: string): Promise<Book | null>;

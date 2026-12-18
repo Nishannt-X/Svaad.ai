@@ -60,7 +60,7 @@ const looks: Record<string, Look> = {
   gatte: { food: "#d9902e", deep: "#a8641a", fleck: "#f2d9a0", vessel: "katori", garnish: "leaves" },
 };
 
-const photoArt = new Set(["dal", "dosa", "achar", "kitchen", "leela", "poha-simple", "rasam", "thoran", "gatte", "haak", "tenga", "khatti-dal", "sol-kadhi", "gajar-halwa", "lehsuni-dal", "simple-dal"]);
+const photoArt = new Set(["dal", "dosa", "achar", "kitchen", "leela", "poha-simple", "rasam", "thoran", "gatte", "haak", "tenga", "khatti-dal", "sol-kadhi", "gajar-halwa", "lehsuni-dal", "simple-dal", "nimbu-pani"]);
 const illustratedArt = new Set(["poha", "khichuri", "paratha"]);
 
 /* Rounded trig: engines differ in the last bits of cos/sin, which breaks hydration. */

@@ -153,7 +153,7 @@ export const samples: Book[] = [
     region: ["Punjab", "पंजाब"],
     category: "drink",
     diet: "vegan",
-    art: "plate:juice",
+    art: "nimbu-pani",
     price: 0,
     cooked: 96,
     sales: 0,

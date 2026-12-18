@@ -213,7 +213,10 @@ async function cognito(region: string, action: string, body: object) {
     body: JSON.stringify(body),
   });
   const data = await r.json();
-  if (!r.ok) throw Error(data.message || "Sign-in failed");
+  if (!r.ok) {
+    if (String(data.__type || "").endsWith("UserNotConfirmedException")) throw Error("CONFIRM_EMAIL");
+    throw Error(data.message || "Sign-in failed");
+  }
   return data;
 }
 
@@ -339,6 +342,21 @@ export const serviceClient: KitchenClient = {
       Username: email,
       ConfirmationCode: code,
     });
+  },
+  async resendConfirmation(email) {
+    const c = await config();
+    if (!c.cognito) throw Error("Email verification is unavailable.");
+    await cognito(c.cognito.region, "ResendConfirmationCode", { ClientId: c.cognito.clientId, Username: email });
+  },
+  async forgotPassword(email) {
+    const c = await config();
+    if (!c.cognito) throw Error("Password recovery is unavailable.");
+    await cognito(c.cognito.region, "ForgotPassword", { ClientId: c.cognito.clientId, Username: email });
+  },
+  async resetPassword(email, code, password) {
+    const c = await config();
+    if (!c.cognito) throw Error("Password recovery is unavailable.");
+    await cognito(c.cognito.region, "ConfirmForgotPassword", { ClientId: c.cognito.clientId, Username: email, ConfirmationCode: code, Password: password });
   },
 
   async listings(filter = {}) {
