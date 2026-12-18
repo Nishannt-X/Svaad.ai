@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./health": "./src/health/index.ts",
-    "./health/dishes": "./src/health/dishes.ts"
+    "./health/dishes": "./src/health/dishes.ts",
+    "./kitchen-sense": "./src/kitchen-sense.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

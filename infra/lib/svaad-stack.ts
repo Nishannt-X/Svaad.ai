@@ -10,6 +10,7 @@
  *   CloudWatch: EMF metrics from the service, dashboard, alarms.
  */
 import * as cdk from "aws-cdk-lib";
+import * as bedrock from "aws-cdk-lib/aws-bedrock";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
@@ -117,6 +118,55 @@ export class SvaadStack extends cdk.Stack {
     for (const t of tables) t.grantReadWriteData(bookFn);
     media.grantReadWrite(bookFn);
 
+    // ------------------------------------------------------------ Amazon Bedrock Guardrails
+    // Checks what the cook or learner says, Svaad's live replies, and the title
+    // and description of a marketplace listing. Cooking talk ("chop", "beat",
+    // "kill the flame") must pass, so violence is filtered at LOW strength.
+    // Nutrition is general information only: diagnosis and treatment advice is
+    // a denied topic. Contact details are masked in OUTPUT only; a cook saying
+    // her own name, number or address to Svaad is fine. Prompt attacks are
+    // checked on input only (the output strength must be NONE).
+    const guardrail = new bedrock.CfnGuardrail(this, "Guardrail", {
+      name: `${prefix}-guardrail`,
+      description: "Svaad: content filters, no medical advice, no contact details in public text",
+      blockedInputMessaging: "माफ़ कीजिए, इस बारे में मैं मदद नहीं कर सकती; चलिए रेसिपी पर लौटते हैं। / Sorry, I can't help with that; let's get back to the recipe.",
+      blockedOutputsMessaging: "माफ़ कीजिए, इस बारे में मैं मदद नहीं कर सकती; चलिए रेसिपी पर लौटते हैं। / Sorry, I can't help with that; let's get back to the recipe.",
+      contentPolicyConfig: {
+        filtersConfig: [
+          { type: "HATE", inputStrength: "MEDIUM", outputStrength: "MEDIUM" },
+          { type: "INSULTS", inputStrength: "MEDIUM", outputStrength: "MEDIUM" },
+          { type: "SEXUAL", inputStrength: "MEDIUM", outputStrength: "HIGH" },
+          { type: "VIOLENCE", inputStrength: "LOW", outputStrength: "LOW" },
+          { type: "MISCONDUCT", inputStrength: "MEDIUM", outputStrength: "MEDIUM" },
+          { type: "PROMPT_ATTACK", inputStrength: "HIGH", outputStrength: "NONE" },
+        ],
+      },
+      topicPolicyConfig: {
+        topicsConfig: [
+          {
+            name: "MedicalAdvice",
+            type: "DENY",
+            definition: "Diagnosing a disease or recommending treatment, medicine, dosage or a diet meant to treat or cure a medical condition.",
+            examples: [
+              "Will this dal cure my diabetes?",
+              "How much of this should I eat instead of my blood pressure tablets?",
+              "Can you tell me if my stomach pain is an ulcer?",
+              "क्या यह काढ़ा मेरी शुगर की दवा की जगह ले सकता है?",
+            ],
+          },
+        ],
+      },
+      sensitiveInformationPolicyConfig: {
+        piiEntitiesConfig: ["PHONE", "EMAIL", "ADDRESS"].map((type) => ({ type, action: "ANONYMIZE", inputEnabled: false, outputEnabled: true, outputAction: "ANONYMIZE" })),
+      },
+    });
+    const guardrailVersion = new bedrock.CfnGuardrailVersion(this, "GuardrailVersion", {
+      guardrailIdentifier: guardrail.attrGuardrailId,
+      description: "Published guardrail used by the realtime service",
+    });
+    new cdk.CfnOutput(this, "GuardrailId", { value: guardrail.attrGuardrailId });
+    new cdk.CfnOutput(this, "GuardrailVersionNumber", { value: guardrailVersion.attrVersion });
+
     // ------------------------------------------------------------ realtime service: ECS Fargate behind ALB
     const vpc = new ec2.Vpc(this, "Vpc", { maxAzs: 2, natGateways: 0, subnetConfiguration: [{ name: "public", subnetType: ec2.SubnetType.PUBLIC }] });
     const cluster = new ecs.Cluster(this, "Cluster", { vpc, clusterName: prefix, containerInsightsV2: ecs.ContainerInsights.DISABLED /* cost: custom metrics */ });
@@ -158,6 +208,8 @@ export class SvaadStack extends cdk.Stack {
           EMIT_METRICS: "true",
           METRICS_NAMESPACE: "Svaad",
           REVIEW_STATE_MACHINE_ARN: reviewMachineArn,
+          GUARDRAIL_ID: guardrail.attrGuardrailId,
+          GUARDRAIL_VERSION: guardrailVersion.attrVersion,
         },
         secrets: {
           GNANI_API_KEY: ecs.Secret.fromSecretsManager(providerSecret, "GNANI_API_KEY"),
@@ -177,6 +229,9 @@ export class SvaadStack extends cdk.Stack {
 
     const task = service.taskDefinition.taskRole;
     task.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:Converse", "bedrock:ConverseStream"], resources: ["arn:aws:bedrock:*::foundation-model/*", `arn:aws:bedrock:*:${this.account}:inference-profile/*`] }));
+    // Guarded ConverseStream turns and ApplyGuardrail (marketplace text) both need this.
+    // The review task and the book renderer make no guarded calls, so they get neither.
+    task.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["bedrock:ApplyGuardrail"], resources: [guardrail.attrGuardrailArn] }));
     for (const t of tables) t.grantReadWriteData(task);
     media.grantReadWrite(task);
     bookQueue.grantSendMessages(task);

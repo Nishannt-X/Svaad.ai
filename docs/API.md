@@ -70,7 +70,7 @@ she talks. Review, book, marketplace and cook-along all read it.
 | `ingredients[].quantity` | `amount`, `unit`, `text` (her words), `provenance`, `note` |
 | `utensils[]` | `id`, `name` |
 | `steps[]` | `id`, `order` (1-based), `action {hi,en}`, `ingredientIds`, `utensilIds`, `durationSec`, `durationText`, `durationProvenance`, `heat`, `sensoryCues[]`, `photos[]`, `tips[]` |
-| `openQuestions[]` | what is still missing; `status` = `open` / `asked` / `answered` / `dismissed`, `askedCount` |
+| `openQuestions[]` | what is still missing; `status` = `open` / `asked` / `answered` / `dismissed`, `askedCount`. A kitchen-sense doubt (something that does not make kitchen sense, such as 3 kg of salt for 4) also carries `check {severity: "ask" \| "note", why, source: "rules" \| "model"}` and an id starting `ks_`. `ask` doubts may be asked during the call at a quiet moment; `note` doubts only show on the review page. Settling one never changes an amount. |
 | `tips[]`, `story` | her tips and the family story, bilingual |
 
 **Provenance** is on every quantity, servings and step duration:
@@ -175,8 +175,9 @@ alongside voice.
 
 ## REST
 
-All paths are under `/v1`. JSON in and out. Errors: `{ "error": { "code", "message" } }`
-with codes `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `internal`.
+All paths are under `/v1`. JSON in and out. Errors: `{ "error": { "code", "message", "hi"? } }`
+with codes `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `internal`,
+`guardrail_blocked`. `hi` is the same message in Hindi, when the server has one.
 Lists: `{ "items": [...], "nextCursor": string | null }`.
 
 | Method & path | Auth | Body → Response |
@@ -194,7 +195,7 @@ Lists: `{ "items": [...], "nextCursor": string | null }`.
 | `POST /v1/recipes/:id/photos/upload-url` | owner | `PhotoUploadRequest` → `PhotoUploadResponse` (then `PUT` bytes to `uploadUrl`) |
 | `POST /v1/recipes/:id/book` | owner or buyer | `BookRequest` → 202 `BookResponse` |
 | `GET /v1/recipes/:id/book` | owner or buyer | → `BookResponse` (poll while `pending`) |
-| `POST /v1/recipes/:id/publish` | owner | `PublishRequest` → `Listing` |
+| `POST /v1/recipes/:id/publish` | owner | `PublishRequest` → `Listing`. With Amazon Bedrock Guardrails configured, the public title and description are checked first; a blocked text → 400 `guardrail_blocked` (bilingual message: remove contact details, health claims or anything unkind) and nothing is listed |
 | `GET /v1/marketplace/listings` | public | query `ListingQuery` → `ListingList`. `health=high_protein\|light\|low_salt\|high_fibre` keeps only recipes that earned that tag per serving; each `Listing` carries `nutrition` (the card line: kcal and protein ranges, tags) |
 | `GET /v1/marketplace/listings/:listingId` | public (token optional, sets `unlocked`) | → `ListingDetail` |
 | `POST /v1/marketplace/listings/:listingId/purchase` | user | → `Purchase` (demo, no payment; idempotent) |

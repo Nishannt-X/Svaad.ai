@@ -32,6 +32,7 @@ import { nutritionFor } from "../health/service";
 import { nutritionOfLedger, summarize } from "@svaad/contracts/health";
 import { understanding } from "../review/story";
 import { config } from "../config";
+import { applyGuardrail } from "../llm/bedrock";
 import { pickStt, ttsChain } from "../voice";
 import type { ListingRecord, RecipeRecord } from "../store/types";
 
@@ -42,11 +43,33 @@ class HttpError extends Error {
     readonly status: 400 | 401 | 403 | 404 | 409 | 500,
     readonly code: string,
     message: string,
+    readonly hi?: string,
   ) {
     super(message);
   }
 }
 const bad = (m: string) => new HttpError(400, "bad_request", m);
+
+/**
+ * Amazon Bedrock Guardrails on text the whole marketplace will read (title and
+ * description): no contact details, nothing hateful or unsafe, no medical
+ * claims. Off when no guardrail is configured; a guardrail outage does not
+ * block publishing (the text was the cook's own, already shown to her).
+ */
+export async function guardPublicText(parts: string[]): Promise<void> {
+  const text = parts.map((p) => p.trim()).filter(Boolean).join("\n");
+  const verdict = await applyGuardrail(text, "OUTPUT").catch((e) => {
+    console.error("guardrail_failed", String(e));
+    return { blocked: false };
+  });
+  if (verdict.blocked)
+    throw new HttpError(
+      400,
+      "guardrail_blocked",
+      "This title or description can't go on the marketplace. Please remove phone numbers, emails, addresses, health claims or anything unkind, and try again.",
+      "यह शीर्षक या विवरण बाज़ार में नहीं जा सकता। कृपया फ़ोन नंबर, ईमेल, पता, सेहत से जुड़े दावे या कोई भी कड़वी बात हटाकर फिर से कोशिश कीजिए।",
+    );
+}
 const notFound = (m = "not found") => new HttpError(404, "not_found", m);
 
 function requireUser(c: Context<Env>): AuthUser {
@@ -209,7 +232,7 @@ export function restApi() {
     await next();
   });
   api.onError((e, c) => {
-    if (e instanceof HttpError) return c.json({ error: { code: e.code, message: e.message } }, e.status);
+    if (e instanceof HttpError) return c.json({ error: { code: e.code, message: e.message, ...(e.hi ? { hi: e.hi } : {}) } }, e.status);
     console.error(e);
     return c.json({ error: { code: "internal", message: "internal error" } }, 500);
   });
@@ -432,6 +455,7 @@ export function restApi() {
     const r = await loadOwned(c.req.param("id"), u.userId);
     const { store } = getApp();
     if (!r.ledger.dish.name.en && !r.ledger.dish.name.hi) throw bad("the recipe needs a dish name before publishing");
+    await guardPublicText([r.ledger.dish.name.en, r.ledger.dish.name.hi, req.description?.en ?? r.ledger.dish.description?.en ?? "", req.description?.hi ?? r.ledger.dish.description?.hi ?? ""]);
     const profile = await ensureUser(store, u.userId, { name: u.name });
     const now = new Date().toISOString();
     const existing = r.listingId ? await store.getListing(r.listingId) : null;

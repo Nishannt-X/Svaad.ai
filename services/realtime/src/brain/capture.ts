@@ -10,7 +10,7 @@
 import { stampEvidence, turnNotes, type Note } from "./notes";
 import type { RecipeLedger } from "@svaad/contracts";
 import { config } from "../config";
-import { streamJson } from "../llm/bedrock";
+import { GUARDRAIL_LINE, GuardrailBlocked, streamJson } from "../llm/bedrock";
 import { applyOps } from "./ledger-ops";
 import { buildTurnPrompt, CAPTURE_SYSTEM_PROMPT } from "./prompt";
 import { Decision, parseOps, type AskTopic, type LedgerOp } from "./schema";
@@ -228,6 +228,7 @@ export class CaptureBrain {
           onSay: hooks.onSay,
           onSayDelta: hooks.onSayDelta,
           signal: hooks.signal,
+          guardText: input.utterance ?? null,
         });
       // An event with nobody speaking (the session opening) has no later utterance to recover
       // on, and the first call of a session can be slow while the model route warms: try twice.
@@ -240,8 +241,15 @@ export class CaptureBrain {
         // Superseded by a newer utterance: leave all state untouched.
         return { decision: Decision.parse({ action: "silent" }), ops: [], opErrors: [], ledger: this.ledger, changes: [], timings, model, failed: "aborted", notes: [] };
       }
-      // Fail quiet: never hang the turn and never say something wrong.
-      decision = Decision.parse({ heard: "", action: "silent", say: "", ops: [] });
+      if (e instanceof GuardrailBlocked) {
+        // Amazon Bedrock Guardrails stopped this turn: a short polite line, and the session carries on.
+        failed = undefined;
+        const hi = /[\u0900-\u097F]/.test(input.utterance ?? "") || this.ledger.language !== "en";
+        decision = Decision.parse({ heard: "(guardrail)", action: "speak", say: hi ? GUARDRAIL_LINE.hi : GUARDRAIL_LINE.en, lang: hi ? "hi" : "en", intent: "answer", ops: [] });
+      } else {
+        // Fail quiet: never hang the turn and never say something wrong.
+        decision = Decision.parse({ heard: "", action: "silent", say: "", ops: [] });
+      }
     }
 
     if (decision.action === "silent") decision.say = "";

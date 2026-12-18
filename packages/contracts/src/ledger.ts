@@ -135,6 +135,21 @@ export const OpenQuestion = z.object({
   status: OpenQuestionStatus.default("open"),
   /** How many times it has been asked. The agent asks at most once unless the cook invites it. */
   askedCount: z.number().int().default(0),
+  /**
+   * Set when the doubt came from the kitchen-sense checker (something that
+   * does not make kitchen sense, such as 3 kg of salt for 4), not from a gap.
+   * The checker never changes an amount; it only asks.
+   */
+  check: z
+    .object({
+      /** "ask" may be asked during the call; "note" is only shown on the review page. */
+      severity: z.enum(["ask", "note"]),
+      /** Plain English reason, shown on the review page. */
+      why: z.string(),
+      /** "rules" (deterministic) or "model" (the end-of-session second pass). */
+      source: z.enum(["rules", "model"]).default("rules"),
+    })
+    .nullish(),
 });
 export type OpenQuestion = z.infer<typeof OpenQuestion>;
 

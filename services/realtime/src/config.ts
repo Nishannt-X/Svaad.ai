@@ -15,6 +15,12 @@ export const config = {
   /** Vision model for camera frames (must accept images). */
   visionModel: env("VISION_MODEL", "moonshotai.kimi-k2.5")!,
   turnTimeoutMs: Number(env("TURN_TIMEOUT_MS", "9000")),
+  /**
+   * Amazon Bedrock Guardrails for what the cook or learner says, Svaad's
+   * replies and public marketplace text. Empty = off (local dev and tests).
+   */
+  guardrailId: env("GUARDRAIL_ID", "")!,
+  guardrailVersion: env("GUARDRAIL_VERSION", "")!,
 
   authMode: env("AUTH_MODE", "dev") as "dev" | "cognito" | "local",
   /** HMAC secret for built-in (local) auth tokens. */

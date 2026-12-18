@@ -12,8 +12,10 @@ import { Bilingual, Diet, Lang, Photo, RecipeLedger } from "./ledger";
 
 export const ApiError = z.object({
   error: z.object({
-    code: z.string(), // bad_request | unauthorized | forbidden | not_found | conflict | internal
+    code: z.string(), // bad_request | unauthorized | forbidden | not_found | conflict | internal | guardrail_blocked
     message: z.string(),
+    /** The same message in Hindi, when the server has one (e.g. guardrail_blocked). */
+    hi: z.string().optional(),
   }),
 });
 export type ApiError = z.infer<typeof ApiError>;
