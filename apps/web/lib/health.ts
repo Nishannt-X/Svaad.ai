@@ -9,11 +9,17 @@ import { load } from "./api/store";
 import { demoStoryKey } from "./session/replay";
 import type { Book } from "./model";
 
-/** Nutrition computed here, matching ingredients to the food table by name only. */
-export function localNutrition(book: Book): Nutrition {
+/**
+ * Nutrition computed here, matching ingredients to the food table by name only.
+ * The INDB dish list is loaded only now, so pages that never show a nutrition
+ * card do not carry it.
+ */
+export async function localNutrition(book: Book): Promise<Nutrition> {
   const l = book.ledger;
   const foods = new Map(l.ingredients.map((i) => [i.id, matchByName(i.name)]));
-  return { recipeId: book.id, version: l.version, computedAt: l.updatedAt, ...computeNutrition(l, foods) };
+  const computed = computeNutrition(l, foods);
+  const { referenceFor } = await import("@svaad/contracts/health/dishes");
+  return { recipeId: book.id, version: l.version, computedAt: l.updatedAt, ...computed, reference: referenceFor(l, computed) };
 }
 
 /** Marks the walkthrough rebuilt from a sample book (no recorded session behind it). */

@@ -30,6 +30,7 @@ const UNIT_ALIAS: Record<string, string> = {
   cups: "cup", katoris: "katori", glasses: "glass", mutthi: "handful", handfuls: "handful",
   gram: "g", grams: "g", gm: "g", gms: "g", kilo: "kg", litre: "l", liter: "l", pieces: "piece", pc: "piece", nos: "piece",
   cloves: "clove", packets: "packet", pinches: "pinch", chutki: "pinch", inches: "inch",
+  roti: "piece", rotis: "piece", chapati: "piece", chapatis: "piece", phulka: "piece", phulke: "piece", "रोटी": "piece",
   bunches: "bunch", gaddi: "bunch", "गड्डी": "bunch", sprig: "bunch", sprigs: "bunch",
 };
 
@@ -203,7 +204,77 @@ function servingsOf(l: RecipeLedger): Range | null {
   return c && c > 0 ? r(c) : null;
 }
 
-export interface Computed extends Omit<Nutrition, "recipeId" | "version" | "computedAt"> {}
+/**
+ * One ingredient line that names more than one food: "Salt and sugar",
+ * "Mustard seeds and curry leaves", "Ghee or oil". Each part must be a food the
+ * table knows by name, or the line is not split at all.
+ */
+export function compoundLine(name: { hi: string; en: string }): { foods: { part: string; food: Food }[]; either: boolean } | null {
+  const en = (name.en || "").trim();
+  const parts = en.split(/\s*(?:,|&|\+|\/|\band\b|\baur\b|\bor\b|\bya\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2) return null;
+  const found = parts.map((part) => ({ part, key: matchByName({ en: part, hi: "" }) }));
+  if (found.some((x) => !x.key)) return null;
+  return { foods: found.map((x) => ({ part: x.part, food: byKey.get(x.key!)! })), either: /\s(or|ya)\s|\//i.test(en) };
+}
+
+/**
+ * Count a line that names several foods. "Or" means one of them: counted as the
+ * first, and said so. "And" means all of them: a stated amount is shared evenly
+ * between them (said so), and with no amount each gets its own usual range.
+ */
+function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof compoundLine>>, whole: Nutrients, items: NutritionItem[], contrib: Contrib[]) {
+  const parts = several.either ? several.foods.slice(0, 1) : several.foods;
+  const q = ing.quantity;
+  const share = !several.either && q.amount != null && q.amount > 0 ? parts.length : 1;
+  const total: Record<NutrientKey, Range> = Object.fromEntries(NUTRIENTS.map((k) => [k, r(0)])) as Record<NutrientKey, Range>;
+  const grams = r(0);
+  const whys: string[] = [];
+  const done: Contrib[] = [];
+  let typical = false;
+  for (const { part, food } of parts) {
+    const piece: Ingredient = { ...ing, quantity: { ...q, amount: q.amount != null ? q.amount / share : null } };
+    const g = gramsFor(piece, food);
+    whys.push(`${part}: ${g.why}`);
+    if (!g.range) continue;
+    if ((g as Grams).basis === "typical") typical = true;
+    const n = Object.fromEntries(NUTRIENTS.map((k) => [k, r((g.range!.lo * food.per100g[k]) / 100, (g.range!.hi * food.per100g[k]) / 100)])) as Record<NutrientKey, Range>;
+    for (const k of NUTRIENTS) {
+      total[k].lo += n[k].lo;
+      total[k].hi += n[k].hi;
+    }
+    grams.lo += g.range.lo;
+    grams.hi += g.range.hi;
+    done.push({ id: ing.id, key: food.key, name: { en: part, hi: part }, basis: (g as Grams).basis, n });
+  }
+  // All of the line or none of it: half a line would make the total look more complete than it is.
+  const counted = done.length === parts.length ? done.length : 0;
+  if (counted) {
+    for (const k of NUTRIENTS) {
+      whole[k].lo += total[k].lo;
+      whole[k].hi += total[k].hi;
+    }
+    contrib.push(...done.filter((c) => c.key !== "water"));
+  }
+  const head = several.either
+    ? `counted as ${parts[0]!.part}, the first of the options`
+    : share > 1
+      ? `the amount is shared evenly between ${several.foods.map((x) => x.part).join(" and ")}`
+      : `each counted on its own`;
+  items.push({
+    ingredientId: ing.id,
+    name: ing.name,
+    food: parts.map((x) => x.food.source.description).join(" + "),
+    db: [...new Set(parts.map((x) => x.food.source.db))].join(", "),
+    approx: null,
+    grams: counted ? { lo: round(grams.lo), hi: round(grams.hi) } : null,
+    basis: counted ? (typical ? "typical" : "household") : "none",
+    why: `${head}. ${whys.join("; ")}`,
+    kcal: counted ? { lo: Math.round(total.kcal.lo), hi: Math.round(total.kcal.hi) } : null,
+  });
+}
+
+export interface Computed extends Omit<Nutrition, "recipeId" | "version" | "computedAt" | "reference"> {}
 
 /**
  * Compute nutrition for a ledger. `foods` maps ingredient id → food key (or
@@ -217,6 +288,11 @@ export function computeNutrition(l: RecipeLedger, foods: Map<string, string | nu
   for (const ing of l.ingredients) {
     const key = foods.get(ing.id) ?? null;
     const f = key ? byKey.get(key) : undefined;
+    const several = !f ? compoundLine(ing.name) : null;
+    if (several) {
+      countCompound(ing, several, whole, items, contrib);
+      continue;
+    }
     if (!f) {
       items.push({ ingredientId: ing.id, name: ing.name, food: null, db: null, approx: null, grams: null, basis: "none", why: "not in the food table yet", kcal: null });
       continue;
@@ -378,6 +454,8 @@ export function healthTags(n: Pick<Nutrition, "servings" | "perServing" | "items
 /** The compact form for cards and covers; null when nothing could be counted. */
 export function summarize(n: Pick<Nutrition, "servings" | "perServing" | "whole" | "items" | "confidence">): NutritionSummary | null {
   if (!n.items.some((i) => i.basis !== "none" && i.food)) return null;
+  // A very rough count with gaps (the dosa batter itself uncounted) would print a misleading "about 20 kcal".
+  if (n.confidence === "very_rough" && n.items.some((i) => i.basis === "none")) return null;
   const v = n.servings ? n.perServing : n.whole;
   const rd = (x: Range): Range => ({ lo: Math.round(x.lo), hi: Math.round(x.hi) });
   return { kcal: rd(v.kcal), protein: rd(v.protein), perServing: !!n.servings, tags: healthTags(n) };

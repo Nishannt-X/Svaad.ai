@@ -24,7 +24,8 @@ describe("market health filters (demo archive)", () => {
   });
 
   test("every sample carries a card line, and a locked preview never computes one from an empty recipe", () => {
-    for (const b of samples) expect(healthOf(b)).not.toBeNull();
+    // Every sample but the dosa, whose batter (the main ingredient) cannot be counted from raw foods.
+    for (const b of samples) expect(healthOf(b) === null).toBe(b.id === "padma-paper-dosa");
     const locked = { ...samples.find((b) => b.price > 0)!, health: undefined, unlocked: false, ledger: { ...samples[0]!.ledger, ingredients: [] } };
     expect(healthOf(locked)).toBeNull();
   });

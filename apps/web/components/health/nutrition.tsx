@@ -12,6 +12,7 @@ import {
   HeartPulse,
   Info,
   Leaf,
+  Scale,
   ThumbsUp,
 } from "lucide-react";
 import type { Nutrition, NutritionItem, Range } from "@svaad/contracts";
@@ -94,7 +95,7 @@ export function NutritionCard({
   const left = n.items.filter(
     (i) => i.basis === "none" && !/water/i.test(i.why),
   );
-  const ifct = n.items.some((i) => i.db === "IFCT 2017");
+  const dbs = new Set(n.items.flatMap((i) => (i.db ?? "").split(", ")).filter(Boolean));
 
   return (
     <section className={"nut " + className} aria-label={t("Nutrition", "पोषण")}>
@@ -183,6 +184,8 @@ export function NutritionCard({
         </ul>
       )}
 
+      {n.reference && <CrossCheck r={n.reference} />}
+
       {n.swaps.length > 0 && (
         <div className="nut-swaps">
           <h3>
@@ -223,15 +226,16 @@ export function NutritionCard({
       )}
 
       <p className="nut-foot">
-        {ifct
-          ? t(
-              "Numbers from the Indian Food Composition Tables 2017 (NIN, ICMR); USDA FoodData Central for the few foods they do not list. General information, not medical advice.",
-              "आँकड़े भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR) से; जो उसमें नहीं, वे USDA FoodData Central से। यह सामान्य जानकारी है, डॉक्टरी सलाह नहीं।",
-            )
-          : t(
-              "Numbers from USDA FoodData Central. General information, not medical advice.",
-              "आँकड़े USDA FoodData Central से। यह सामान्य जानकारी है, डॉक्टरी सलाह नहीं।",
-            )}
+        {t("Worked out from each raw ingredient and its amount in this recipe. ", "इस रेसिपी की हर कच्ची सामग्री और उसकी मात्रा से गिना गया। ")}
+        {t("Data: ", "आँकड़े: ")}
+        {[
+          dbs.has("IFCT 2017") && t("Indian Food Composition Tables 2017 (NIN, ICMR)", "भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR)"),
+          dbs.has("USDA SR Legacy") && t("USDA FoodData Central", "USDA FoodData Central"),
+          (dbs.has("INDB 2024") || n.reference) && t("Indian Nutrient Databank (Anuvaad)", "इंडियन न्यूट्रिएंट डेटाबैंक (अनुवाद)"),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        {t(". General information, not medical advice.", "। यह सामान्य जानकारी है, डॉक्टरी सलाह नहीं।")}
       </p>
     </section>
   );
@@ -263,5 +267,31 @@ function ItemLine({ i }: { i: NutritionItem }) {
         </p>
       )}
     </li>
+  );
+}
+
+/** The same dish in INDB, beside Svaad's count. A check only: INDB's numbers never go into Svaad's. */
+function CrossCheck({ r }: { r: NonNullable<Nutrition["reference"]> }) {
+  const { t } = useApp();
+  const name = r.name;
+  const verdict = {
+    in_line: t(`In line with the usual ${name}.`, `आम ${name} जैसा ही।`),
+    higher: t(`Richer than the usual ${name}: more oil, ghee or sugar than most would explain it.`, `आम ${name} से भारी: ज़्यादा तेल, घी या चीनी इसकी वजह हो सकती है।`),
+    lower: t(`Lighter than the usual ${name}.`, `आम ${name} से हल्का।`),
+    unknown: t(`Servings were not given, so it cannot be compared per serving.`, `कितने लोगों के लिए है, यह नहीं बताया, इसलिए हिस्से के हिसाब से तुलना नहीं हो सकती।`),
+  }[r.verdict];
+  return (
+    <div className={"nut-ref " + r.verdict}>
+      <h3>
+        <Scale aria-hidden /> {t("Cross-check", "मिलान")}
+      </h3>
+      <p>{verdict}</p>
+      <p className="nut-ref-src">
+        {t(
+          `Indian Nutrient Databank: one ${r.serving.unit} of ${name} (${r.serving.grams} g) is about ${r.perServing.kcal} kcal and ${Math.round(r.perServing.protein)} g protein${r.match === "close" ? " (a close match by name)" : ""}. A check only; it is not used in the numbers above.`,
+          `इंडियन न्यूट्रिएंट डेटाबैंक: ${name} का एक ${r.serving.unit} (${r.serving.grams} g) लगभग ${r.perServing.kcal} kcal और ${Math.round(r.perServing.protein)} g प्रोटीन${r.match === "close" ? " (नाम से मिलता-जुलता)" : ""}। सिर्फ़ मिलान के लिए; ऊपर के आँकड़ों में इसे नहीं जोड़ा गया।`,
+        )}
+      </p>
+    </div>
   );
 }

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { emptyLedger, Step, type RecipeLedger } from "@svaad/contracts";
 import { applyOps } from "../src/brain/ledger-ops";
-import { byKey, computeNutrition, gramsFor, healthTags, matchByName, measureFromWords, nutritionOfLedger, summarize, swapsForStep } from "@svaad/contracts/health";
+import { byKey, computeNutrition, FOODS, gramsFor, healthTags, matchByName, measureFromWords, nutritionOfLedger, summarize, swapsForStep } from "@svaad/contracts/health";
 import { mapFoods, nutritionFor } from "../src/health/service";
 import { recipeForGuide } from "../src/brain/guide";
+import { DISHES, matchDish, referenceFor } from "@svaad/contracts/health/dishes";
 
 const ing = (o: Record<string, unknown>) => ({ op: "ingredient", ref: null, hi: null, en: null, amount: null, unit: null, qty_text: null, provenance: null, qty_note: null, prep_hi: null, prep_en: null, optional: null, ...o }) as any;
 const one = (o: Record<string, unknown>) => applyOps(emptyLedger("r"), [ing(o)]).ledger.ingredients[0]!;
@@ -141,7 +142,7 @@ describe("matching and keeping", () => {
     };
     const a = await nutritionFor(files, "r", l, pick);
     expect(asked).toEqual(["Nani secret mix"]);
-    expect(a.items.find((i) => i.name.en === "Nani secret mix")!.food).toContain("curry powder");
+    expect(a.items.find((i) => i.name.en === "Nani secret mix")!.food).toMatch(/garam masala/i);
 
     asked = [];
     l.version += 1;
@@ -289,4 +290,119 @@ test("salt 'to taste' is shown as a usual amount but never earns salt advice; a 
   const b = nutritionOfLedger(measured);
   expect(b.highlights.some((h) => h.kind === "watch" && /Salt/.test(h.text.en))).toBe(true);
   expect(b.swaps.find((x) => /salt/i.test(x.en))?.ingredientId).toBe(measured.ingredients[1]!.id);
+});
+
+describe("the raw-material table, INDB spice blends, and the dish cross-check", () => {
+  test("a recipe that says cooked rice counts cooked rice, not raw rice three times over", () => {
+    expect(matchByName({ en: "Cooked rice", hi: "" })).toBe("rice_cooked");
+    expect(matchByName({ en: "Boiled rice", hi: "उबले चावल" })).toBe("rice_cooked");
+    expect(matchByName({ en: "Rice", hi: "चावल" })).toBe("rice");
+    const cooked = gramsFor(one({ en: "Cooked rice", amount: 1, unit: "cup", provenance: "said" }), byKey.get("rice_cooked")!);
+    const raw = gramsFor(one({ en: "Rice", amount: 1, unit: "cup", provenance: "said" }), byKey.get("rice")!);
+    // A cup of cooked rice is a lot less food energy than a cup of raw rice.
+    const kcal = (f: string, g: { range: { lo: number } | null }) => (g.range!.lo * byKey.get(f)!.per100g.kcal) / 100;
+    expect(kcal("rice_cooked", cooked)).toBeLessThan(kcal("rice", raw) / 2);
+  });
+
+  test("the ingredient table is raw materials: INDB only for spice blends, never a cooked dish", () => {
+    const fromIndb = FOODS.filter((f) => f.source.db === "INDB 2024").map((f) => f.key).sort();
+    expect(fromIndb).toEqual(["garam_masala", "rasam_powder", "sambar_powder"]);
+    expect(byKey.get("rice_cooked")!.source.db).toBe("USDA SR Legacy");
+    expect(byKey.has("chapati")).toBe(false);
+    expect(matchByName({ en: "Masala chai", hi: "" })).not.toBe("chai");
+    expect(matchByName({ en: "Chai patti", hi: "चाय पत्ती" })).toBe("tea");
+    expect(byKey.get("garam_masala")!.source.approx).toBeUndefined();
+  });
+
+  test("IFCT's other raw foods are found by their English and regional names", () => {
+    expect(FOODS.length).toBeGreaterThan(500);
+    expect(matchByName({ en: "Moth", hi: "" })).toBe("ifct_b016");
+    expect(matchByName({ en: "Bathua", hi: "" })).toBe("ifct_c008");
+    expect(matchByName({ en: "Singhara", hi: "" })).toBe("ifct_f016");
+    expect(matchByName({ en: "Bombil", hi: "" })).toBe("ifct_p007");
+    expect(matchByName({ en: "Chicken liver", hi: "" })).toBe("ifct_n005");
+    expect(matchByName({ en: "Dry red chillies", hi: "" })).toBe("red_chilli");
+    expect(matchByName({ en: "Sabudana", hi: "" })).toBe("sabudana");
+  });
+
+  test("a name that does not settle the food is left to the model, never guessed", () => {
+    expect(matchByName({ en: "Chawli leaves", hi: "" })).toBeNull(); // the bean is in the table, its leaves are not
+    expect(matchByName({ en: "Kuttu ka atta", hi: "" })).toBeNull(); // buckwheat flour is not wheat atta
+    expect(matchByName({ en: "Potato and cauliflower", hi: "" })).toBeNull(); // two foods in one line
+    expect(matchByName({ en: "Dal", hi: "" })).toBeNull(); // which dal?
+    expect(matchByName({ en: "Methi leaves", hi: "" })).toBe("methi_leaves");
+    expect(matchByName({ en: "Sarson ka tel", hi: "" })).toBe("mustard_oil");
+  });
+
+  test("a dish is matched by name, not by one shared word; possessives and spellings do not get in the way", () => {
+    expect(matchDish({ en: "Mom's carrot halwa", hi: "" })?.dish.n).toBe("Carrot halwa");
+    expect(matchDish({ en: "Gajar ka halwa", hi: "" })?.dish.n).toBe("Carrot halwa");
+    expect(matchDish({ en: "Aloo gobi", hi: "" })?.dish.n).toBe("Potato cauliflower");
+    expect(matchDish({ en: "Masala Maggi", hi: "" })).toBeNull();
+    expect(matchDish({ en: "Dal", hi: "" })).toBeNull();
+    expect(matchDish({ en: "", hi: "गाजर का हलवा" })).toBeNull();
+  });
+
+  test("the cross-check sets INDB's serving beside Svaad's count and says how they compare", () => {
+    const l = applyOps(emptyLedger("r"), [
+      ing({ en: "Carrot", amount: 500, unit: "g", provenance: "said" }),
+      ing({ en: "Milk", amount: 500, unit: "ml", provenance: "said" }),
+      ing({ en: "Sugar", amount: 100, unit: "g", provenance: "said" }),
+      ing({ en: "Ghee", amount: 3, unit: "tbsp", provenance: "said" }),
+    ]).ledger;
+    l.dish.name = { en: "Gajar halwa", hi: "" };
+    l.servings = { count: 4, text: null, provenance: "said" };
+    const n = nutritionOfLedger(l);
+    const r = referenceFor(l, n)!;
+    expect(r.name).toBe("Carrot halwa");
+    expect(r.match).toBe("exact");
+    expect(r.db).toBe("INDB 2024");
+    expect(r.verdict).toBe("in_line");
+    l.servings = { count: null, text: null, provenance: "missing" };
+    expect(referenceFor(l, nutritionOfLedger(l))!.verdict).toBe("unknown");
+    // A count far lighter or heavier than INDB's serving is called out, not hidden.
+    const light = { servings: { lo: 4, hi: 4 }, perServing: { ...n.perServing, kcal: { lo: 40, hi: 60 } } };
+    expect(referenceFor(l, light)!.verdict).toBe("lower");
+    const heavy = { servings: { lo: 4, hi: 4 }, perServing: { ...n.perServing, kcal: { lo: 900, hi: 1100 } } };
+    expect(referenceFor(l, heavy)!.verdict).toBe("higher");
+  });
+
+  test("entries that are not believable are not in the dish file", () => {
+    expect(DISHES.some((d) => d.n === "Poori")).toBe(false);
+    expect(DISHES.some((d) => d.n === "Paneer kofta curry")).toBe(false);
+    expect(DISHES.every((d) => d.s.kcal <= 1000 && d.g > 0)).toBe(true);
+    expect(DISHES.length).toBeGreaterThan(700);
+  });
+});
+
+describe("one line that names several foods", () => {
+  test("'salt and sugar' with no amount counts each at its usual amount; 'ghee or oil' counts the first option", () => {
+    const l = applyOps(emptyLedger("r"), [
+      ing({ en: "Salt and sugar", qty_text: "स्वाद अनुसार", provenance: "estimated" }),
+      ing({ en: "Ghee or oil", amount: 2, unit: "tbsp", provenance: "said" }),
+    ]).ledger;
+    l.servings = { count: 2, text: null, provenance: "said" };
+    const n = nutritionOfLedger(l);
+    const both = n.items[0]!;
+    expect(both.basis).toBe("typical");
+    expect(both.food).toContain("Salt");
+    expect(both.food).toContain("Sugar");
+    const either = n.items[1]!;
+    expect(either.food).toBe("Ghee");
+    expect(either.why).toContain("first of the options");
+  });
+
+  test("an amount given for two foods is shared evenly between them, and says so", () => {
+    const l = applyOps(emptyLedger("r"), [ing({ en: "Turmeric and coriander powder", amount: 2, unit: "tsp", provenance: "said" })]).ledger;
+    const item = nutritionOfLedger(l).items[0]!;
+    expect(item.why).toContain("shared evenly");
+    const t = gramsFor(one({ en: "Turmeric", amount: 1, unit: "tsp", provenance: "said" }), byKey.get("turmeric")!).range!;
+    const c = gramsFor(one({ en: "Coriander powder", amount: 1, unit: "tsp", provenance: "said" }), byKey.get("coriander_powder")!).range!;
+    expect(item.grams!.lo).toBeCloseTo(t.lo + c.lo, 0);
+  });
+
+  test("if any part cannot be counted, none of the line is", () => {
+    const l = applyOps(emptyLedger("r"), [ing({ en: "Salt and nani secret mix", amount: 1, unit: "tsp", provenance: "said" })]).ledger;
+    expect(nutritionOfLedger(l).items[0]!.basis).toBe("none");
+  });
 });

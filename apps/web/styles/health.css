@@ -367,3 +367,42 @@
   background: rgb(246 239 224 / 0.12);
   color: #f6efe0;
 }
+
+/* Cross-check against the Indian Nutrient Databank. */
+.nut-ref {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--color-paper);
+  box-shadow: inset 3px 0 0 var(--color-steel);
+}
+.nut-ref.in_line {
+  box-shadow: inset 3px 0 0 var(--color-leaf-2);
+}
+.nut-ref.higher,
+.nut-ref.lower {
+  box-shadow: inset 3px 0 0 var(--color-turmeric);
+}
+.nut-ref h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.nut-ref h3 svg {
+  width: 16px;
+  height: 16px;
+}
+.nut-ref p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+.nut-ref .nut-ref-src {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.detail-nutrition {
+  margin-top: 8px;
+}

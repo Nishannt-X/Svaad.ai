@@ -6,7 +6,8 @@
 import type { Nutrition, RecipeLedger } from "@svaad/contracts";
 import { config } from "../config";
 import { streamJson } from "../llm/bedrock";
-import { FOODS, byKey, computeNutrition, matchByName, nameKey } from "@svaad/contracts/health";
+import { FOODS, byKey, compoundLine, computeNutrition, matchByName, nameKey } from "@svaad/contracts/health";
+import { referenceFor } from "@svaad/contracts/health/dishes";
 
 interface Files {
   get(key: string): Promise<Uint8Array | null>;
@@ -73,6 +74,10 @@ export async function mapFoods(ledger: RecipeLedger, foodMap: Record<string, str
     if (byName) {
       out.set(ing.id, byName);
       foodMap[nk] = byName;
+    } else if (compoundLine(ing.name)) {
+      // "Salt and sugar": the calculator counts each part itself; the model would pick only one.
+      out.set(ing.id, null);
+      foodMap[nk] = null;
     } else ask.push({ id: ing.id, hi: ing.name.hi, en: ing.name.en, nk });
   }
   if (ask.length) {
@@ -98,9 +103,11 @@ export async function mapFoods(ledger: RecipeLedger, foodMap: Record<string, str
 /** The recipe's nutrition for its current version, computed once per version. */
 export async function nutritionFor(files: Files, recipeId: string, ledger: RecipeLedger, pick: Pick = pickWithModel): Promise<Nutrition> {
   const cached = await load(files, recipeId);
-  if (cached.nutrition && cached.nutrition.version === ledger.version) return cached.nutrition;
+  // Kept results from before the INDB cross-check existed are worked out again once.
+  if (cached.nutrition && cached.nutrition.version === ledger.version && "reference" in cached.nutrition) return cached.nutrition;
   const { foods, settled } = await mapFoods(ledger, cached.foodMap, pick);
-  const nutrition: Nutrition = { recipeId, version: ledger.version, computedAt: new Date().toISOString(), ...computeNutrition(ledger, foods) };
+  const computed = computeNutrition(ledger, foods);
+  const nutrition: Nutrition = { recipeId, version: ledger.version, computedAt: new Date().toISOString(), ...computed, reference: referenceFor(ledger, computed) };
   if (!settled) return nutrition;
   try {
     await files.put(keyFor(recipeId), new TextEncoder().encode(JSON.stringify({ nutrition, foodMap: cached.foodMap } satisfies Cached)), "application/json");

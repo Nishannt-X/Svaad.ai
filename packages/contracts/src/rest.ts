@@ -399,6 +399,28 @@ export type NutritionItem = z.infer<typeof NutritionItem>;
 export const Swap = Bilingual.extend({ ingredientId: z.string().nullable().default(null) });
 export type Swap = z.infer<typeof Swap>;
 
+/**
+ * The same kind of dish in the Indian Nutrient Databank (INDB, Anuvaad
+ * Solutions): what one serving of it usually holds, set beside Svaad's count
+ * for this recipe as a sanity check. Never mixed into Svaad's own numbers.
+ */
+export const NutritionReference = z.object({
+  code: z.string(),
+  name: z.string(),
+  db: z.string(),
+  /** One INDB serving, as INDB measures it ("1 bowl, 277 g"). */
+  serving: z.object({ unit: z.string(), grams: z.number() }),
+  perServing: z.object({ kcal: z.number(), protein: z.number(), carbs: z.number(), fat: z.number(), fibre: z.number(), sodium: z.number(), iron: z.number(), calcium: z.number(), vitC: z.number() }),
+  /** exact = the same dish name; close = most of the name matches. */
+  match: z.enum(["exact", "close"]),
+  /**
+   * How Svaad's calories compare with INDB's serving: in_line (within about a
+   * third either way), higher, lower, or unknown when servings were not given.
+   */
+  verdict: z.enum(["in_line", "higher", "lower", "unknown"]),
+});
+export type NutritionReference = z.infer<typeof NutritionReference>;
+
 export const NutritionNote = z.object({
   kind: z.enum(["good", "watch", "info"]),
   text: Bilingual,
@@ -424,6 +446,8 @@ export const Nutrition = z.object({
   highlights: z.array(NutritionNote),
   /** Optional lighter swaps; general information, not medical advice. */
   swaps: z.array(Swap),
+  /** A cross-check against INDB, when this dish (or one very like it) is in it. */
+  reference: NutritionReference.nullable().default(null),
   source: z.string(),
   computedAt: z.string(),
 });

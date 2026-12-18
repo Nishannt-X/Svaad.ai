@@ -8,7 +8,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./health": "./src/health/index.ts"
+    "./health": "./src/health/index.ts",
+    "./health/dishes": "./src/health/dishes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

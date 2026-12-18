@@ -14,12 +14,24 @@ Built for the WeMakeDevs x AWS WinterHacks (17–20 Dec 2026). Work in progress.
 
 ## Data and credits
 
-Nutrition estimates use the **Indian Food Composition Tables 2017**: Longvah T.,
-Ananthan R., Bhaskarachary K., Venkaiah K., National Institute of Nutrition (ICMR),
-Hyderabad. They are read from the open
-[ifct2017 dataset](https://github.com/ifct2017/compositions) by Subhajit Sahu (MIT).
-Foods that IFCT does not list (salt, sugar, butter, curd and a few others) and all
-spoon, cup and piece weights come from
-[USDA FoodData Central](https://fdc.nal.usda.gov/), SR Legacy (public domain, CC0).
-`services/realtime/scripts/build-nutrition.ts` builds the table from both sources.
-The numbers are general information, not medical advice.
+Nutrition is always worked out from a recipe's own raw ingredients and their
+amounts, never taken from a stored dish value: every cook's quantities differ.
+
+- **Indian Food Composition Tables 2017** (Longvah T., Ananthan R.,
+  Bhaskarachary K., Venkaiah K., National Institute of Nutrition, ICMR,
+  Hyderabad): the main source, for about 540 raw foods. Read from the open
+  [ifct2017 dataset](https://github.com/ifct2017/compositions) by Subhajit Sahu (MIT).
+- **USDA FoodData Central**, SR Legacy (public domain, CC0): foods IFCT does not
+  list (salt, sugar, butter, curd, sabudana and a few others) and spoon, cup and
+  piece weights.
+- **Indian Nutrient Databank (INDB)**, Anuvaad Solutions (Vijayakumar A., Dubasi
+  H.B., Awasthi A., Jaacks L.M., *Current Developments in Nutrition*, 2024): the
+  composition of spice blends (garam masala, rasam and sambar powder), and a
+  cross-check of a recipe against the same dish's usual serving. Dish values are
+  shown beside Svaad's count, never mixed into it. Entries whose numbers are not
+  believable (a poori at 921 kcal a serving) are left out; see
+  `docs/NUTRITION-DATA.md`.
+
+`services/realtime/scripts/build-nutrition.ts` and `build-indb.ts` build the
+tables from these sources. The numbers are general information, not medical
+advice.

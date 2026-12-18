@@ -19,6 +19,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readIndb } from "./indb";
 
 interface Kitchen {
   key: string;
@@ -26,7 +27,9 @@ interface Kitchen {
   names: string[];
   /** Exact IFCT 2017 food name; nutrients come from here when given. */
   ifct?: string;
-  /** Exact SR Legacy description: nutrients when there is no IFCT food, and household portion weights. */
+  /** INDB food code, only for a spice blend IFCT and USDA do not list (see indb.ts). Never a cooked dish. */
+  indb?: string;
+  /** Exact SR Legacy description: nutrients when there is no IFCT or INDB food, and household portion weights. */
   sr?: string;
   approx?: string;
   /** Grams in one piece, when the SR portions have no fitting "medium"/"whole" entry. */
@@ -122,7 +125,7 @@ const KITCHEN: Kitchen[] = [
   { key: "red_chilli", names: ["red chilli powder", "लाल मिर्च", "lal mirch", "chilli powder", "kashmiri mirch", "red chilli", "dry red chilli"], ifct: "Chillies, red", sr: "Spices, chili powder" },
   { key: "cumin", names: ["cumin", "जीरा", "jeera", "zeera", "cumin seeds", "jeera powder"], ifct: "Cumin seeds", sr: "Spices, cumin seed" },
   { key: "coriander_powder", names: ["coriander powder", "धनिया पाउडर", "dhania powder", "coriander seeds"], ifct: "Coriander seeds", sr: "Spices, coriander seed" },
-  { key: "garam_masala", names: ["garam masala", "गरम मसाला", "masala", "sabzi masala", "chhole masala", "kitchen king"], sr: "Spices, curry powder", approx: "neither IFCT nor USDA lists garam masala; curry powder is the closest spice blend" },
+  { key: "garam_masala", names: ["garam masala", "गरम मसाला", "masala", "sabzi masala", "chhole masala", "kitchen king"], indb: "BFP001", sr: "Spices, curry powder" },
   { key: "maggi_masala", names: ["maggi masala", "मैगी मसाला", "tastemaker"], sr: "Spices, curry powder", approx: "taken as a spice blend; the sachet's salt is in the noodles entry", pieceG: 5 },
   { key: "mustard_seeds", names: ["mustard seeds", "राई", "rai", "sarson"], ifct: "Mustard seeds", sr: "Spices, mustard seed, ground" },
   { key: "fenugreek_seeds", names: ["fenugreek seeds", "मेथी दाना", "methi dana"], ifct: "Fenugreek seeds", sr: "Spices, fenugreek seed" },
@@ -176,6 +179,15 @@ const KITCHEN: Kitchen[] = [
   { key: "raw_mango", names: ["raw mango", "कच्ची कैरी", "कैरी", "kairi", "keri", "कच्चा आम", "kachcha aam", "green mango"], ifct: "Mango, green, raw", pieceG: 200, gPerMl: 0.6 },
   { key: "collard_greens", names: ["haak", "हाक", "collard greens", "collard"], ifct: "Cabbage, collard greens", gPerMl: 0.15 },
   { key: "sattu", names: ["sattu", "सत्तू", "roasted gram flour"], ifct: "Bengal gram, dal", approx: "sattu is roasted chana dal, ground; counted as chana dal", gPerMl: 0.45 },
+  // Cooked rice as a single ingredient (measured by USDA, not a recipe): a recipe that says "cooked" or "boiled" rice must not be counted as raw rice, which is about three times as dense.
+  { key: "rice_cooked", names: ["boiled rice", "cooked rice", "steamed rice", "uble chawal", "pakka chawal", "pake chawal", "bhaat", "bhat", "भात", "उबले चावल", "पके चावल", "पका चावल"], sr: "Rice, white, long-grain, regular, enriched, cooked" },
+  // Spice blends are bought and used as ingredients. IFCT and USDA list none; INDB gives each blend's composition.
+  { key: "rasam_powder", names: ["rasam powder", "rasam masala", "रसम पाउडर"], indb: "BFP004", sr: "Spices, curry powder" },
+  { key: "sambar_powder", names: ["sambar powder", "sambar masala", "सांभर मसाला", "सांभर पाउडर"], indb: "BFP005", sr: "Spices, curry powder" },
+  // Common Indian raw foods IFCT does not list.
+  { key: "small_onion", names: ["shallot", "shallots", "small onion", "sambar onion", "pearl onion", "chinna vengayam", "छोटा प्याज़"], ifct: "Onion, small", pieceG: 10 },
+  { key: "sabudana", names: ["sabudana", "साबूदाना", "sago", "tapioca pearls", "tapioca"], sr: "Tapioca, pearl, dry", gPerMl: 0.65 },
+  { key: "makhana", names: ["makhana", "मखाना", "fox nuts", "fox nut", "lotus seeds", "phool makhana"], sr: "Seeds, lotus seeds, dried", gPerMl: 0.12 },
   { key: "mace", names: ["mace", "जावित्री", "javitri"], ifct: "Mace", gPerMl: 0.35 },
 ];
 
@@ -210,7 +222,9 @@ function rows(file: string): string[][] {
 
 const dir = process.argv[2];
 const ifctFile = process.argv[3];
-if (!dir || !ifctFile) throw new Error("usage: bun scripts/build-nutrition.ts <SR Legacy CSV folder> <IFCT index.csv>");
+const indbFile = process.argv[4];
+if (!dir || !ifctFile || !indbFile) throw new Error("usage: bun scripts/build-nutrition.ts <SR Legacy CSV folder> <IFCT index.csv> <INDB xlsx>");
+const indbByCode = new Map((await readIndb(indbFile)).map((r) => [r.code, r]));
 
 // IFCT 2017: energy in kJ, sodium in g, the rest in g per 100 g edible portion.
 const ifctRows = rows(ifctFile);
@@ -220,7 +234,7 @@ const col = (c: string) => {
   if (i < 0) throw new Error(`IFCT column ${c} not found`);
   return i;
 };
-const IFCT_COLS = { code: col("code"), protein: col("protcnt"), fat: col("fatce"), satFat: col("fasat"), carbs: col("choavldf"), fibre: col("fibtg"), sugar: col("fsugar"), sodium: col("na") };
+const IFCT_COLS = { lang: col("lang"), grup: col("grup"), code: col("code"), protein: col("protcnt"), fat: col("fatce"), satFat: col("fasat"), carbs: col("choavldf"), fibre: col("fibtg"), sugar: col("fsugar"), sodium: col("na") };
 const ifctByName = new Map(ifctRows.map((r) => [r[1]!, r]));
 function ifctNutrients(r: string[]) {
   const n = (k: keyof typeof IFCT_COLS) => Number(r[IFCT_COLS[k]]) || 0;
@@ -235,7 +249,9 @@ const units = new Map(rows(join(dir, "measure_unit.csv")).map((r) => [r[0]!, r[1
 const wanted = new Set<string>();
 const missing: string[] = [];
 for (const k of KITCHEN) {
-  if (!k.ifct && !k.sr) missing.push(`${k.key}: no source`);
+  if (!k.ifct && !k.indb && !k.sr) missing.push(`${k.key}: no source`);
+  if (k.indb && !indbByCode.has(k.indb)) missing.push(`${k.key}: INDB "${k.indb}"`);
+  if (k.indb && indbByCode.get(k.indb)?.suspect) missing.push(`${k.key}: INDB ${k.indb} is not believable: ${indbByCode.get(k.indb)!.suspect}`);
   if (k.ifct && !ifctByName.has(k.ifct)) missing.push(`${k.key}: IFCT "${k.ifct}"`);
   if (!k.sr) continue;
   const id = byDesc.get(k.sr);
@@ -285,15 +301,20 @@ const foods = KITCHEN.map((k) => {
   const p = portions.get(id) ?? {};
   const n = per100.get(id) ?? {};
   const ifct = k.ifct ? ifctByName.get(k.ifct)! : null;
+  const indb = !ifct && k.indb ? indbByCode.get(k.indb)! : null;
   return {
     key: k.key,
     names: k.names,
     source: ifct
       ? { db: "IFCT 2017", id: ifct[IFCT_COLS.code]!, description: k.ifct!, ...(k.approx ? { approx: k.approx } : {}) }
-      : { db: "USDA SR Legacy", id: id, description: k.sr!, ...(k.approx ? { approx: k.approx } : {}) },
+      : indb
+        ? { db: "INDB 2024", id: indb.code, description: indb.name, ...(k.approx ? { approx: k.approx } : {}) }
+        : { db: "USDA SR Legacy", id: id, description: k.sr!, ...(k.approx ? { approx: k.approx } : {}) },
     per100g: ifct
       ? ifctNutrients(ifct)
-      : { kcal: n.kcal ?? 0, protein: n.protein ?? 0, fat: n.fat ?? 0, satFat: n.satFat ?? 0, carbs: n.carbs ?? 0, fibre: n.fibre ?? 0, sugar: n.sugar ?? 0, sodium: n.sodium ?? 0 },
+      : indb
+        ? indb.per100g
+        : { kcal: n.kcal ?? 0, protein: n.protein ?? 0, fat: n.fat ?? 0, satFat: n.satFat ?? 0, carbs: n.carbs ?? 0, fibre: n.fibre ?? 0, sugar: n.sugar ?? 0, sodium: n.sodium ?? 0 },
     grams: {
       ...(p.tsp ? { tsp: p.tsp } : {}),
       ...(p.tbsp ? { tbsp: p.tbsp } : {}),
@@ -303,21 +324,67 @@ const foods = KITCHEN.map((k) => {
     gPerMl: k.gPerMl ?? density(p),
   };
 });
+// Every other raw food in IFCT, so an ingredient the list above does not name can still be counted.
+// They match only when no food above does, and their spoon and cup weights are the usual for their group.
+const GROUP_G_PER_ML: Record<string, number | null> = {
+  "Cereals and Millets": 0.6, "Grain Legumes": 0.8, "Green Leafy Vegetables": 0.15, "Other Vegetables": 0.5, "Fruits": 0.6, "Roots and Tubers": 0.6,
+  "Condiments and Spices": 0.45, "Nuts and Oil Seeds": 0.55, "Sugars": 0.85, "Mushrooms": 0.35, "Miscellaneous Foods": 1, "Milk and Milk Products": 1.03,
+  "Egg and Egg Products": 1, "Edible Oils and Fats": 0.91,
+};
+const usedIfct = new Set(KITCHEN.map((k) => k.ifct).filter(Boolean));
+const curated = new Set(KITCHEN.flatMap((k) => k.names.map((n) => n.toLowerCase())));
+/**
+ * Names from IFCT's list of local names, in the languages cooks here write in
+ * (Hindi, English, Marathi, Gujarati, Bengali, Punjabi, Urdu, Tamil, Telugu,
+ * Kannada, Malayalam). An entry can carry several prefixes: "H., Mar. Shingara".
+ */
+const LANGS = new Set(["H", "E", "Mar", "G", "B", "P", "U", "Tam", "Tel", "Kan", "Mal"]);
+const localNames = (lang: string) =>
+  lang
+    .split(";")
+    .map((x) => /^((?:[A-Z][a-z]*\.,?\s*)+)(.*)$/.exec(x.trim()))
+    .filter((m): m is RegExpExecArray => !!m && m[1]!.split(/[.,\s]+/).some((p) => LANGS.has(p)))
+    .flatMap((m) => m[2]!.split(","))
+    .map((x) => x.replace(/\(.*?\)/g, "").replace(/\.$/, "").trim())
+    .filter((x) => x.length > 3 && !curated.has(x.toLowerCase()));
+const genericRows = ifctRows.filter((r) => !usedIfct.has(r[1]!) && !/-\s*\d+$/.test(r[1]!));
+const heads = new Map<string, number>();
+for (const r of genericRows) heads.set(r[1]!.split(",")[0]!.trim().toLowerCase(), (heads.get(r[1]!.split(",")[0]!.trim().toLowerCase()) ?? 0) + 1);
+const generic = genericRows.map((r) => {
+  const name = r[1]!.trim();
+  const head = name.split(",")[0]!.trim();
+  const names = [name.replace(/,/g, " ").replace(/\s+/g, " ")];
+  if (head !== name && heads.get(head.toLowerCase()) === 1 && !curated.has(head.toLowerCase())) names.push(head);
+  names.push(...localNames(r[IFCT_COLS.lang] ?? ""));
+  return {
+    key: "ifct_" + r[IFCT_COLS.code]!.toLowerCase(),
+    names: [...new Set(names)],
+    generic: true,
+    source: { db: "IFCT 2017", id: r[IFCT_COLS.code]!, description: name },
+    per100g: ifctNutrients(r),
+    grams: {},
+    gPerMl: GROUP_G_PER_ML[r[IFCT_COLS.grup] ?? ""] ?? null,
+  };
+});
+foods.push(...(generic as typeof foods));
+
 const out = join(import.meta.dir, "../../../packages/contracts/src/health/foods.json");
 writeFileSync(
   out,
   JSON.stringify(
     {
-      source: "Indian Food Composition Tables 2017 (NIN, ICMR); USDA FoodData Central SR Legacy for foods IFCT does not list and for spoon and cup weights",
+      source: "Indian Food Composition Tables 2017 (NIN, ICMR); the Indian Nutrient Databank (Anuvaad) for cooked and prepared foods; USDA FoodData Central SR Legacy for the rest and for spoon and cup weights",
       sources: [
         { db: "IFCT 2017", cite: "Longvah T., Ananthan R., Bhaskarachary K., Venkaiah K. Indian Food Composition Tables 2017. National Institute of Nutrition (ICMR), Hyderabad.", via: "ifct2017 open dataset (npm @ifct2017/compositions, MIT), https://github.com/ifct2017/compositions" },
+        { db: "INDB 2024", cite: "Vijayakumar A, Dubasi HB, Awasthi A, Jaacks LM. Development of an Indian Food Composition Database. Current Developments in Nutrition. 2024;103790. Indian Nutrient Databank, Anuvaad Solutions.", via: "https://www.anuvaad.org.in/indian-nutrient-databank/" },
         { db: "USDA SR Legacy", cite: "U.S. Department of Agriculture, FoodData Central, SR Legacy (April 2018). Public domain (CC0).", via: "https://fdc.nal.usda.gov/" },
       ],
       foods,
     },
-    null,
-    1,
+    // Three decimals is more than any of the sources measure; keeps the file small for phones.
+    (_k, v) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v),
   ) + "\n",
 );
 console.log(`${foods.length} foods → ${out}`);
-for (const f of foods) if (!f.gPerMl) console.log(`  no spoon/cup weight: ${f.key}`);
+console.log(`  ${KITCHEN.length} named kitchen foods + ${generic.length} more raw foods from IFCT`);
+for (const f of foods.slice(0, KITCHEN.length)) if (!f.gPerMl) console.log(`  no spoon/cup weight: ${f.key}`);

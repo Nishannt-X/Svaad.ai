@@ -12,6 +12,7 @@ import { Cover } from "@/components/ui/plate";
 import { Stamp } from "@/components/ui/stamp";
 import { FamilyTree, hasFamily } from "./shared";
 import { NutritionLine } from "@/components/health/line";
+import { NutritionCard, useNutrition } from "@/components/health/nutrition";
 import { healthOf } from "@/lib/health";
 
 export function Detail({ id }: { id: string }) {
@@ -214,6 +215,8 @@ export function Detail({ id }: { id: string }) {
             </section>
           )}
 
+          {x.unlocked && <DetailNutrition id={x.id} version={x.ledger.version} />}
+
           {x.unlocked && !owner && (
             <section className="cooked-it">
               <p>
@@ -238,4 +241,10 @@ export function Detail({ id }: { id: string }) {
       </div>
     </article>
   );
+}
+
+/** The full nutrition card for a book you can open: every number, how it was counted, and the INDB cross-check. */
+function DetailNutrition({ id, version }: { id: string; version: number }) {
+  const n = useNutrition(id, version);
+  return n ? <NutritionCard n={n} className="detail-nutrition" /> : null;
 }

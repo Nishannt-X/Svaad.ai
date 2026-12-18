@@ -769,11 +769,11 @@ function NutritionPage({ n, lang }: { n: Nutrition; lang: Lang }) {
       <p className="leaf-note nut-book-src">
         {ifct
           ? hi
-            ? "भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR) से; कुछ चीज़ें USDA से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
-            : "From the Indian Food Composition Tables 2017 (NIN, ICMR); a few foods from USDA. General information, not medical advice."
+            ? "इस रेसिपी की हर कच्ची सामग्री से गिना गया: भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR), कुछ चीज़ें USDA और इंडियन न्यूट्रिएंट डेटाबैंक से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
+            : "Worked out from each raw ingredient: Indian Food Composition Tables 2017 (NIN, ICMR), a few foods from USDA and the Indian Nutrient Databank. General information, not medical advice."
           : hi
-            ? "USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
-            : "From USDA FoodData Central. General information, not medical advice."}
+            ? "इस रेसिपी की हर कच्ची सामग्री से गिना गया (USDA FoodData Central)। सामान्य जानकारी, डॉक्टरी सलाह नहीं।"
+            : "Worked out from each raw ingredient (USDA FoodData Central). General information, not medical advice."}
       </p>
     </>
   );

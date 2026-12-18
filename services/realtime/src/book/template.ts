@@ -70,8 +70,8 @@ function nutritionHtml(n: Nutrition, showHi: boolean, showEn: boolean): string {
   const notes = [...n.highlights.filter((h) => h.kind !== "info").slice(0, 3), ...n.swaps.slice(0, 2).map((text) => ({ kind: "swap", text }))];
   const ifct = n.items.some((i) => i.db === "IFCT 2017");
   const src = ifct
-    ? both("भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR) से; कुछ चीज़ें USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "From the Indian Food Composition Tables 2017 (NIN, ICMR); a few foods from USDA FoodData Central. General information, not medical advice.")
-    : both("USDA FoodData Central से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "From USDA FoodData Central. General information, not medical advice.");
+    ? both("इस रेसिपी की हर कच्ची सामग्री से गिना गया: भारतीय खाद्य संरचना तालिका 2017 (NIN, ICMR), कुछ चीज़ें USDA FoodData Central और इंडियन न्यूट्रिएंट डेटाबैंक से। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "Worked out from each raw ingredient: Indian Food Composition Tables 2017 (NIN, ICMR), a few foods from USDA FoodData Central and the Indian Nutrient Databank. General information, not medical advice.")
+    : both("इस रेसिपी की हर कच्ची सामग्री से गिना गया (USDA FoodData Central)। सामान्य जानकारी, डॉक्टरी सलाह नहीं।", "Worked out from each raw ingredient (USDA FoodData Central). General information, not medical advice.");
   return `<div class="nutrition"><h2>${showHi ? "पोषण" : "Nutrition"}${showHi && showEn ? "<small>Nutrition</small>" : ""}</h2>
 <div class="legend">${esc(sub)}</div>
 <table class="nut">${rows.map(([hi, en, r, unit]) => `<tr><td>${esc(both(hi, en))}</td><td>${esc(span(r, unit))}</td></tr>`).join("")}</table>
