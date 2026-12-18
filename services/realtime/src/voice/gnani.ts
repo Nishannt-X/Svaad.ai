@@ -54,11 +54,15 @@ export class GnaniStt implements SttProvider {
   ) {}
 
   open(o: { lang: "hi" | "en" | "hinglish" | "auto" }, ev: SttEvents): Promise<SttStream> {
-    // Prisma v3 takes language hints as a comma-separated list in language_code.
-    const language = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
+    // The live service takes exactly one main locale in language_code and rejects a
+    // comma list (checked 18 Dec 2026, although the docs say a list is allowed);
+    // code-mixed speech uses `format: codemix` plus the locales in `multi_lang_codes`.
+    const language = o.lang === "en" ? "en-IN" : "hi-IN";
+    const others = o.lang === "en" ? "en-IN,hi-IN" : "hi-IN,en-IN";
     const headers: Record<string, string> = {
       "x-api-key-id": this.apiKey,
       language_code: language,
+      multi_lang_codes: others,
       model: this.opts.model ?? "prisma-v3.0",
       "x-sample-rate": "16000",
       format: "codemix",

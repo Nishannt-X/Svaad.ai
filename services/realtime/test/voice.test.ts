@@ -52,13 +52,14 @@ describe("sentence streaming", () => {
   });
 });
 
-test("Gnani STT opens with supported Hindi and English language hints", async () => {
+test("Gnani STT opens with one main locale and Hindi plus English in multi_lang_codes", async () => {
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     fetch(req, srv) {
       const { headers } = req;
-      if (headers.get("language_code") !== "hi-IN,en-IN" || headers.has("multi_lang_codes")) {
+      // The live service rejects a comma list in language_code (error, then close 1008).
+      if (headers.get("language_code") !== "hi-IN" || headers.get("multi_lang_codes") !== "hi-IN,en-IN") {
         return new Response("invalid language headers", { status: 400 });
       }
       return srv.upgrade(req, { data: undefined }) ? undefined : new Response("upgrade", { status: 426 });
