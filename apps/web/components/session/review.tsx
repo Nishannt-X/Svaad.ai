@@ -12,7 +12,7 @@ import type { Bilingual, OpenQuestion, RecipeLedger, Review as ReviewInfo } from
 import { FEEDBACK_TEXT_MAX, type FeedbackTheme } from "@svaad/contracts";
 import { feedbackLabels } from "@/lib/guide/feedback";
 import { checkQuestionId, kitchenSense } from "@svaad/contracts/kitchen-sense";
-import { client } from "@/lib/api";
+import { ApiError, client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { canListen, listen } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
@@ -56,7 +56,7 @@ function LookBack({ look }: { look: ReviewInfo }) {
 }
 
 export function Review({ id }: { id: string }) {
-  const { t, b, user } = useApp();
+  const { t, b, user, toast } = useApp();
   const router = useRouter();
   const book = useLoad(() => client.book(id), [id, user?.id]);
   const [ledger, setLedger] = useState<RecipeLedger | null>(null);
@@ -118,41 +118,62 @@ export function Review({ id }: { id: string }) {
     (q) => (q.status === "open" || q.status === "asked") && !q.check && !q.fromBuyers && !missing.some((m) => m.id === q.refId),
   );
 
-  const persist = async (next: RecipeLedger) => {
-    setLedger(next);
-    try {
-      const saved: Book = await client.saveLedger(id, next);
-      setLedger(saved.ledger);
-    } catch (e) {
-      book.reload();
-      throw e;
+  /**
+   * Save one edit. Svaad may have changed the recipe in the background meanwhile
+   * (the after-call write-up, kitchen sense, the review), which makes the server
+   * reject this copy as stale: then the edit is applied again to the latest
+   * version and saved, so the cook's answer is never lost and nothing of Svaad's
+   * is overwritten.
+   */
+  const persist = async (edit: (l: RecipeLedger) => RecipeLedger): Promise<boolean> => {
+    setLedger(edit(structuredClone(ledger)));
+    let base = ledger;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const saved: Book = await client.saveLedger(id, edit(structuredClone(base)));
+        setLedger(saved.ledger);
+        return true;
+      } catch (e) {
+        const fresh = e instanceof ApiError && e.status === 409 && attempt < 2 ? await client.book(id).catch(() => null) : null;
+        if (fresh) {
+          base = fresh.ledger;
+          continue;
+        }
+        book.reload();
+        toast(t("Could not save that. Please try again.", "यह सहेजा नहीं जा सका। कृपया फिर कोशिश करें।"), "error");
+        return false;
+      }
     }
   };
 
   const fill = async (ingredientId: string, text: string) => {
-    const next = structuredClone(ledger);
-    const i = next.ingredients.find((x) => x.id === ingredientId);
-    if (!i) return;
-    // Her words, marked as said. No number is guessed from them.
-    i.quantity = { ...i.quantity, text, provenance: "said", evidence: { sessionId: null, t: null, words: text, frameKey: null, via: "cook", at: new Date().toISOString() } };
-    for (const q of next.openQuestions) if (q.refId === ingredientId && !q.fromBuyers) q.status = "answered";
-    await persist(next);
+    const at = new Date().toISOString();
+    await persist((next) => {
+      const i = next.ingredients.find((x) => x.id === ingredientId);
+      if (!i) return next;
+      // Her words, marked as said. No number is guessed from them.
+      i.quantity = { ...i.quantity, text, provenance: "said", evidence: { sessionId: null, t: null, words: text, frameKey: null, via: "cook", at } };
+      for (const q of next.openQuestions) if (q.refId === ingredientId && !q.fromBuyers) q.status = "answered";
+      return next;
+    });
   };
 
   const dismiss = async (questionId: string) => {
-    const next = structuredClone(ledger);
-    const q = next.openQuestions.find((x) => x.id === questionId);
-    if (q) q.status = "dismissed";
-    await persist(next);
+    await persist((next) => {
+      const q = next.openQuestions.find((x) => x.id === questionId);
+      if (q) q.status = "dismissed";
+      return next;
+    });
   };
 
   /** A kitchen-sense doubt settled by the cook: "that's right" or skipped. The amount itself is never changed here. */
   const settle = async (d: SenseDoubt, status: "answered" | "dismissed") => {
-    const next = structuredClone(ledger);
-    const q = next.openQuestions.find((x) => x.id === d.id);
-    if (q) q.status = status;
-    else next.openQuestions.push({ ...d.question, status });
-    await persist(next);
+    await persist((next) => {
+      const q = next.openQuestions.find((x) => x.id === d.id);
+      if (q) q.status = status;
+      else next.openQuestions.push({ ...d.question, status });
+      return next;
+    });
   };
 
   const makeBook = async () => {
@@ -168,7 +189,10 @@ export function Review({ id }: { id: string }) {
       return;
     setBusy(true);
     try {
-      if (ledger.status !== "complete") await persist({ ...ledger, status: "complete" });
+      if (ledger.status !== "complete" && !(await persist((next) => ({ ...next, status: "complete" })))) {
+        setBusy(false);
+        return;
+      }
       router.push(`/book/${id}`);
     } catch {
       setBusy(false);
