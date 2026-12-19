@@ -42,11 +42,18 @@ try {
 } catch {}
 `;
 
+const restoreIntro = `
+try {
+  if (sessionStorage.getItem("svaad.chiliIntroSeen.v1") && new URLSearchParams(location.search).get("intro") !== "1") document.documentElement.dataset.chiliIntroSeen = "true";
+} catch {}
+`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${outfit.variable} ${mukta.variable} ${tiro.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: restoreTheme }} />
+        <script dangerouslySetInnerHTML={{ __html: restoreIntro }} />
       </head>
       <body>
         <AppProvider>{children}</AppProvider>

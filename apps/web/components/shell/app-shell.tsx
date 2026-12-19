@@ -32,14 +32,17 @@ import { Tour, startTour } from "@/components/tour/tour";
 
 const tabs = [
   { href: "/kitchen", icon: CookingPot, en: "Kitchen", hi: "रसोई", tour: "tab-kitchen" },
-  { href: "/market", icon: ShoppingBasket, en: "Market", hi: "बाज़ार", tour: "tab-market" },
+  { href: "/fridge", icon: Refrigerator, en: "Fridge", hi: "फ़्रिज", tour: "tab-fridge" },
   { href: "/record", icon: Mic, en: "Record", hi: "रिकॉर्ड", tour: "tab-record" },
+  { href: "/market", icon: ShoppingBasket, en: "Market", hi: "बाज़ार", tour: "tab-market" },
   { href: "/shelf", icon: BookOpen, en: "Shelf", hi: "किताबें", tour: "tab-shelf" },
   { href: "/me", icon: UserRound, en: "Profile", hi: "प्रोफ़ाइल", tour: "tab-me" },
 ] as const;
+const navigationTabs = tabs.filter((tab) => tab.href !== "/me");
 
 const tabFor: Record<string, string> = {
   kitchen: "/kitchen",
+  fridge: "/fridge",
   record: "/record",
   review: "/record",
   market: "/market",
@@ -149,13 +152,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!isFocus && (
           <aside className="rail" aria-label={t("Main", "मुख्य")}>
             <Brand href="/kitchen" />
-            {path !== "/kitchen" && <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
+            <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
               <Mic />
               {t("Record a recipe", "रेसिपी रिकॉर्ड करें")}
-            </Link>}
+            </Link>
             <nav aria-label={t("Sections", "हिस्से")}>
-              {tabs
-                .filter((x) => x.href !== "/record")
+              {navigationTabs
+                .filter((x) => x.href !== "/record" && x.href !== "/fridge")
                 .map(({ href, icon: Icon, en, hi, tour }) => (
                   <Link
                     key={href}
@@ -229,7 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         {!isFocus && (
           <nav className="tabbar" aria-label={t("Sections", "हिस्से")}>
-            {tabs.map(({ href, icon: Icon, en, hi, tour }) =>
+            {navigationTabs.map(({ href, icon: Icon, en, hi, tour }) =>
               href === "/record" ? (
                 <Link
                   key={href}

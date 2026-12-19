@@ -82,7 +82,8 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
   const start = performance.now();
 
   const draw = (now: number) => {
-    const time = (now - start) / 1000;
+    const compact = canvas.clientWidth < 600;
+    const time = ((now - start) / 1000) * (compact ? 1.25 : 1);
     if (time >= endAt) {
       finish();
       return;
@@ -93,7 +94,7 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
       finish();
       return;
     }
-    const density = Math.min(window.devicePixelRatio || 1, 2);
+    const density = Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 2);
     const drawWidth = Math.round(width * density);
     const drawHeight = Math.round(height * density);
     if (canvas.width !== drawWidth || canvas.height !== drawHeight) {
@@ -105,7 +106,9 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
     context.globalAlpha = 1;
     context.filter = "none";
 
-    const photoScale = Math.min(width / 530, height / 367);
+    const photoScale = compact
+      ? Math.min(width / 400, height / 650)
+      : Math.min(width / 530, height / 367);
     const approach = clamp((time - focusStart) / (approachEnd - focusStart));
     const camera = 0.245 + 0.765 * approach ** 2.1 + 0.04 * smooth(approach);
     const subjectX = width * (0.54 - 0.04 * approach);
@@ -145,7 +148,7 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
       }
 
       const drift = clamp(time / focusStart) * 0.08 + approach;
-      for (let index = 0; index < 20; index++) {
+      for (let index = 0; index < (compact ? 12 : 20); index++) {
         const angle = index * 2.39996;
         const distance = (0.30 + (index % 9) * 0.052) * (1 + drift * (0.61 + (index % 5) * 0.58));
         const x = width / 2 + Math.cos(angle) * width * distance;
@@ -287,7 +290,7 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
           context.fillStyle = dust;
           context.fillRect(-radius, 10 - radius, radius * 2, radius * 2);
         }
-        for (let index = 0; index < 62; index++) {
+        for (let index = 0; index < (compact ? 36 : 62); index++) {
           const angle = index * 2.39996;
           const progress = Math.max(0, age - (index % 4) * 0.009);
           const reach = (29 + index * 3.1) * (1 - Math.exp(-progress * 9)) + progress * (23 + (index % 7) * 8);
@@ -360,17 +363,21 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
 
 export function ChiliIntro({ replayToken }: { replayToken: number }) {
   const { t } = useApp();
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const skipRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const forced = replayToken > 0 || new URLSearchParams(window.location.search).get("intro") === "1";
+    if (forced) document.documentElement.removeAttribute("data-chili-intro-seen");
+    let shouldPlay = !reducedMotion;
     try {
-      if (!forced && window.sessionStorage.getItem(sessionKey)) return;
+      if (!forced && window.sessionStorage.getItem(sessionKey)) {
+        shouldPlay = false;
+      }
     } catch {}
-    const frame = window.requestAnimationFrame(() => setPlaying(true));
+    const frame = window.requestAnimationFrame(() => setPlaying(shouldPlay));
     return () => window.cancelAnimationFrame(frame);
   }, [replayToken]);
 
@@ -381,7 +388,10 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const finish = () => setPlaying(false);
+    const finish = () => {
+      document.documentElement.dataset.chiliIntroSeen = "true";
+      setPlaying(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") finish();
       if (event.key === "Tab") event.preventDefault();
@@ -443,7 +453,11 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
   return (
     <div className="ci-root" role="dialog" aria-modal="true" aria-label={t("Opening animation", "शुरुआती ऐनिमेशन")}>
       <canvas ref={canvasRef} className="ci-canvas" aria-hidden="true" />
-      <button ref={skipRef} type="button" className="ci-skip" onClick={() => setPlaying(false)}>
+      <button ref={skipRef} type="button" className="ci-skip" onClick={() => {
+        try { window.sessionStorage.setItem(sessionKey, "1"); } catch {}
+        document.documentElement.dataset.chiliIntroSeen = "true";
+        setPlaying(false);
+      }}>
         {t("Skip intro", "इंट्रो छोड़ें")}
       </button>
     </div>
