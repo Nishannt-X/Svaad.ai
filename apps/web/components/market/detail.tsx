@@ -16,7 +16,7 @@ import { NutritionCard, useNutrition } from "@/components/health/nutrition";
 import { healthOf } from "@/lib/health";
 
 export function Detail({ id }: { id: string }) {
-  const { t, b, lang, toast } = useApp();
+  const { t, b, toast } = useApp();
   const book = useLoad(() => client.book(id), [id]);
   const all = useLoad(() => client.listings({}), []);
   const [cooked, setCooked] = useState<number | null>(null);
@@ -59,7 +59,6 @@ export function Detail({ id }: { id: string }) {
           </p>
           <h1 className="display h1 detail-title">{title}</h1>
           {x.sample && <p className="muted">{t("Sample book · fictional cook and activity", "नमूना किताब · काल्पनिक रसोइया और गतिविधि")}</p>}
-          {lang === "en" && l.dish.name.hi && <p className="hindi detail-alt">{l.dish.name.hi}</p>}
           <Link href={`/cooks/${x.cookId}`} className="detail-cook">
             {t("Recorded by ", "रिकॉर्ड किया ")}
             <strong>{b(x.cookName)}</strong>

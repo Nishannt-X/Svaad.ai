@@ -527,15 +527,10 @@
   min-width: 0;
 }
 .lp-page-title {
-  margin: 0;
+  margin: 0 0 14px;
   font-size: clamp(1.8rem, 3vw, 2.55rem);
   font-weight: 600;
   line-height: 1.15;
-}
-.lp-translation {
-  margin: 4px 0 14px;
-  color: var(--color-chilli-ink);
-  font-size: 1.25rem;
 }
 .lp-page-art {
   aspect-ratio: 2 / 1;

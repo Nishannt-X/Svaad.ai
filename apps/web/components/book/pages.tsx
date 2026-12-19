@@ -166,7 +166,7 @@ function cookTip(book: Book, lang: Lang) {
   return cook ? `${cook}'s tip` : "Cook's tip";
 }
 
-/** Primary text in the reader's language, the other script underneath. */
+/** Recipe text in the reader's selected language. */
 function Both({
   value,
   lang,
@@ -179,18 +179,11 @@ function Both({
   className?: string;
 }) {
   if (!value) return null;
-  const first = pick(value, lang);
-  const other = lang === "hi" ? value.en : value.hi;
   return (
     <Tag className={"both " + className}>
       <span className="first" lang={lang === "hi" ? "hi" : "en"}>
-        {first}
+        {pick(value, lang)}
       </span>
-      {other && other !== first && (
-        <span className="second" lang={lang === "hi" ? "en" : "hi"}>
-          {other}
-        </span>
-      )}
     </Tag>
   );
 }
@@ -230,9 +223,6 @@ function Heading({ en, hi, lang }: { en: string; hi: string; lang: Lang }) {
       <h2 className="leaf-title" lang={lang === "hi" ? "hi" : "en"}>
         {lang === "hi" ? hi : en}
       </h2>
-      <p className="leaf-sub" lang={lang === "hi" ? "en" : "hi"}>
-        {lang === "hi" ? en : hi}
-      </p>
     </header>
   );
 }
@@ -296,7 +286,7 @@ export function Leaf({
           </ul>
           {spec.part === spec.parts && l.utensils.length > 0 && (
             <div className="utensils">
-              <p className="kicker">{lang === "hi" ? "बर्तन · Vessels" : "Vessels · बर्तन"}</p>
+              <p className="kicker">{lang === "hi" ? "बर्तन" : "Vessels"}</p>
               <p>{l.utensils.map((u) => pick(u.name, lang)).join(" · ")}</p>
             </div>
           )}
@@ -349,14 +339,9 @@ function CoverPage({ book, lang }: { book: Book; lang: Lang }) {
   return (
     <div className="cover-page">
       <div className="blueprint-masthead"><span>SVAAD / {lang === "hi" ? "नुस्ख़ा" : "RECIPE"}</span><span>{String(l.steps.length).padStart(2, "0")} {lang === "hi" ? "चरण" : "STEPS"}</span></div>
-      <h1 className="cover-title" lang="en">
-        {l.dish.name.en || l.dish.name.hi}
+      <h1 className="cover-title" lang={lang === "hi" ? "hi" : "en"}>
+        {pick(l.dish.name, lang)}
       </h1>
-      {l.dish.name.hi && l.dish.name.hi !== l.dish.name.en && (
-        <p className="cover-title-hi" lang="hi">
-          {l.dish.name.hi}
-        </p>
-      )}
       <div className="blueprint-facts">
         <div><span>{lang === "hi" ? "समय" : "TIME"}</span><strong>{l.totalTimeMin ? minutes(l.totalTimeMin * 60, lang) : "—"}</strong></div>
         <div><span>{lang === "hi" ? "परोसें" : "SERVES"}</span><strong>{l.servings.count || l.servings.text || "—"}</strong></div>
@@ -600,7 +585,7 @@ function Card({ book, lang }: { book: Book; lang: Lang }) {
       )}
       {facts.length > 0 && <p className="card-facts">{facts}</p>}
       <section>
-        <p className="kicker">{lang === "hi" ? "सामग्री · Ingredients" : "Ingredients · सामग्री"}</p>
+        <p className="kicker">{lang === "hi" ? "सामग्री" : "Ingredients"}</p>
         <ul className="ing-list card-ing">
           {l.ingredients.map((i) => (
             <IngredientRow key={i.id} i={i} lang={lang} />
@@ -608,7 +593,7 @@ function Card({ book, lang }: { book: Book; lang: Lang }) {
         </ul>
       </section>
       <section>
-        <p className="kicker">{lang === "hi" ? "विधि · Method" : "Method · विधि"}</p>
+        <p className="kicker">{lang === "hi" ? "विधि" : "Method"}</p>
         <ol className="card-steps">
           {sortedSteps(l).map((st) => {
             const dur = st.durationText || minutes(st.durationSec, lang);
@@ -736,7 +721,7 @@ function StepPage({ step, book, lang }: { step: Step; book: Book; lang: Lang }) 
       )}
       {step.sensoryCues.length > 0 && (
         <div className="cues">
-          <p className="kicker">{lang === "hi" ? "कैसे पहचानें · How you know" : "How you know · कैसे पहचानें"}</p>
+          <p className="kicker">{lang === "hi" ? "कैसे पहचानें" : "How you know"}</p>
           <ul>
             {step.sensoryCues.map((c, k) => (
               <li key={k}>

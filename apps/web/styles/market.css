@@ -331,11 +331,6 @@
 .detail-title {
   margin: 0;
 }
-.detail-alt {
-  margin: -20px 0 0;
-  font-size: 1.4rem;
-  color: var(--color-ink-2);
-}
 .detail-cook {
   margin-top: -16px;
   color: var(--color-ink-2);

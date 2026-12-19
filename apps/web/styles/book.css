@@ -372,10 +372,6 @@
   display: grid;
   gap: 0.15em;
 }
-.both .second {
-  font-size: 0.84em;
-  color: var(--color-ink-2);
-}
 .leaf-head {
   margin-bottom: 1.2em;
   padding-bottom: 0.7em;
@@ -392,14 +388,6 @@
   font-family: var(--font-hindi);
   letter-spacing: 0;
   line-height: 1.3;
-}
-.leaf-sub {
-  margin-top: 0.2em;
-  font-size: 0.95em;
-  color: var(--color-ink-3);
-}
-.leaf-sub[lang="hi"] {
-  font-family: var(--font-hindi);
 }
 .folio {
   position: absolute;
@@ -487,13 +475,6 @@
   line-height: 1.05;
   color: #fbf3e0;
   letter-spacing: -0.01em;
-}
-.cover-title-hi {
-  margin-top: 0.3em !important;
-  font-family: var(--font-hindi);
-  font-size: 1.6em;
-  line-height: 1.3;
-  color: #e6cf98;
 }
 .cover-meta {
   margin-top: 0.7em !important;
@@ -1228,9 +1209,6 @@
   display: grid;
   gap: 16px;
 }
-@media (min-width: 760px) {
-  .kitchen-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .record-hero {
   display: grid;
   position: relative;
@@ -1258,7 +1236,7 @@
   max-width: 480px;
 }
 .record-hero-body h2, .record-hero-body p { margin: 0; color: #fff9ef; }
-.record-hero-body h2, .kitchen-actions .fridge-panel h2 { font-size: clamp(1.65rem, 2.45vw, 2.2rem); }
+.record-hero-body h2 { font-size: clamp(1.65rem, 2.45vw, 2.2rem); }
 .record-hero-body p { max-width: 38ch; }
 .record-hero-body .btn { margin-top: 6px; }
 .record-facts {
@@ -1493,7 +1471,7 @@
 .blueprint-masthead { display: flex; justify-content: space-between; width: 100%; padding: .5em 0; border-block: .25cqw solid var(--color-ink); color: var(--color-ink-2); font-size: .7em; font-weight: 700; letter-spacing: .08em; }
 .cover-page { align-items: stretch; text-align: left; }
 .cover-title { margin: .4em 0 .1em !important; font-family: var(--font-sans); font-style: normal; font-size: 2.8em; font-weight: 800; line-height: 1.02; letter-spacing: -.035em; color: var(--color-ink); text-wrap: balance; }
-.cover-title-hi { margin: 0 0 .45em !important; color: var(--color-chilli-ink); font-size: 1.3em; }
+.cover-title[lang="hi"] { font-family: var(--font-hindi); line-height: 1.2; letter-spacing: 0; }
 .blueprint-facts { display: grid; grid-template-columns: repeat(3, 1fr); border-block: .25cqw solid var(--color-ink); }
 .blueprint-facts > div { display: grid; align-content: center; min-height: 4.6em; padding: .55em .7em; }
 .blueprint-facts > div + div { border-left: 1px solid var(--color-rule); }

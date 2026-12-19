@@ -113,7 +113,7 @@ export function Landing() {
       example: (
         <a className="lp-how-book" href="#sample-book">
           <BookOpen aria-hidden />
-          <span><span lang="hi">गाजर का हलवा</span><br /><span lang="en">Gajar halwa</span></span>
+                <span>{b(halwa.ledger.dish.name)}</span>
           <ArrowRight size={18} aria-hidden />
         </a>
       ),
@@ -277,9 +277,6 @@ export function Landing() {
         <div className="lp-spread">
           <div className="lp-page left">
             <h3 className="display lp-page-title">{b(halwa.ledger.dish.name)}</h3>
-            <p className="lp-translation" lang={lang === "hi" ? "en" : "hi"}>
-              {lang === "hi" ? halwa.ledger.dish.name.en : halwa.ledger.dish.name.hi}
-            </p>
             <div className="lp-page-art">
               <Cover art={halwa.art} alt="" sizes="(max-width: 760px) 90vw, 500px" />
             </div>

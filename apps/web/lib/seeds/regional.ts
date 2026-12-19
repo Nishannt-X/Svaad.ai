@@ -360,7 +360,7 @@ export const regionalBooks: Book[] = [
     region: ["Karnataka", "कर्नाटक"],
     category: "breakfast",
     diet: "vegan",
-    art: "poha-simple",
+    art: "poha-kettle",
     price: 29,
     cooked: 143,
     sales: 38,

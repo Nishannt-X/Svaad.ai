@@ -1,5 +1,4 @@
 "use client";
-import { Fridge } from "@/components/fridge/fridge";
 import { plateFor } from "@/lib/art";
 import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
@@ -141,7 +140,6 @@ export function KitchenHome() {
             )}
           </div>
         </section>
-        <Fridge embedded />
       </div>
 
       {(mine.error || bought.error) && <div role="alert">
