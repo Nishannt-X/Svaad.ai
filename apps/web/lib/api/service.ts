@@ -59,11 +59,95 @@ export class ApiError extends Error {
   }
 }
 
-const token = () => load<User | null>("user", null)?.token;
+
+/** Expiry of a JWT in ms, or null when the token is not a readable JWT. */
+function expiresAt(jwt: string): number | null {
+  try {
+    const part = jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    const exp = JSON.parse(atob(part)).exp;
+    return typeof exp === "number" ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+const signedInUser = () => load<User | null>("user", null);
+
+function sameSignIn(previous: User, current: User | null): current is User {
+  return !!current && previous.email === current.email &&
+    (previous.refreshToken ? previous.refreshToken === current.refreshToken : previous.token === current.token);
+}
+
+let renewing: { refreshToken: string; promise: Promise<boolean> } | null = null;
+/** Get a new Cognito ID token with the stored refresh token. False when the sign-in can't be renewed. */
+function renewSignIn(u: User): Promise<boolean> {
+  const refreshToken = u.refreshToken;
+  if (!refreshToken || !sameSignIn(u, signedInUser())) return Promise.resolve(false);
+  if (renewing?.refreshToken === refreshToken) return renewing.promise;
+  const promise = (async () => {
+    try {
+      const c = await config();
+      if (c.mode !== "cognito" || !c.cognito) return false;
+      const r = await cognito(c.cognito.region, "InitiateAuth", {
+        ClientId: c.cognito.clientId,
+        AuthFlow: "REFRESH_TOKEN_AUTH",
+        AuthParameters: { REFRESH_TOKEN: refreshToken },
+      });
+      const idToken: string | undefined = r.AuthenticationResult?.IdToken;
+      const now = load<User | null>("user", null);
+      // Someone signed out or switched accounts while this was in flight.
+      if (!idToken || !sameSignIn(u, now)) return false;
+      save("user", { ...now, token: idToken });
+      return true;
+    } catch {
+      return false;
+    }
+  })().finally(() => {
+    if (renewing?.promise === promise) renewing = null;
+  });
+  renewing = { refreshToken, promise };
+  return promise;
+}
+
+/** Forget a sign-in the server no longer accepts, and tell the app. */
+function expireSignIn() {
+  save("user", null);
+  if (!onServer) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+}
+export const SIGNED_OUT_EVENT = "svaad:signed-out";
+
+/**
+ * Keep the stored sign-in usable: renew a token that expires within ten
+ * minutes, and sign out one that has expired and can't be renewed, so the app
+ * never shows someone as signed in while the server turns them away.
+ */
+export async function keepSignedIn(): Promise<User | null> {
+  const u = load<User | null>("user", null);
+  if (!u?.token || u.demoCookId || u.token.startsWith("dev:")) return u;
+  const exp = expiresAt(u.token);
+  if (exp === null || exp - Date.now() > 10 * 60_000) return u;
+  const renewed = await renewSignIn(u);
+  const current = signedInUser();
+  if (!sameSignIn(u, current) || renewed || current.token !== u.token || exp > Date.now()) return current;
+  expireSignIn();
+  return null;
+}
+
+const expiredError = () =>
+  new ApiError(401, "session_expired", "Your sign-in has expired. Please sign in again.", "आपका साइन-इन खत्म हो गया है। कृपया फिर से साइन इन कीजिए।");
+
 const localRecipe = (id: string) => id.startsWith("local-") || samples.some((s) => s.id === id);
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const t = token();
+  const auth = path.startsWith("/v1/auth/");
+  const previous = signedInUser();
+  const user = auth ? previous : await keepSignedIn();
+  if (previous?.token && !sameSignIn(previous, user)) throw expiredError();
+  return sendRequest<T>(path, init, user, auth);
+}
+
+async function sendRequest<T>(path: string, init: RequestInit, user: User | null, auth: boolean, retried = false): Promise<T> {
+  const t = user?.token;
   const res = await fetch(apiUrl + path, {
     ...init,
     headers: {
@@ -72,6 +156,18 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       ...init.headers,
     },
   });
+  if (res.status === 401 && user && t && !auth && !t.startsWith("dev:")) {
+    const current = signedInUser();
+    if (sameSignIn(user, current)) {
+      if (!retried && (current.token !== t || await renewSignIn(current))) {
+        const renewed = signedInUser();
+        if (sameSignIn(user, renewed)) return sendRequest<T>(path, init, renewed, auth, true);
+      }
+      const latest = signedInUser();
+      if (sameSignIn(user, latest) && latest.token === current.token) expireSignIn();
+    }
+    throw expiredError();
+  }
   if (!res.ok) {
     let code = "http_" + res.status;
     let message = `Request failed (${res.status})`;
@@ -239,13 +335,16 @@ async function finish(user: User, extra?: Partial<User>): Promise<User> {
   save("user", user);
   try {
     let me = await request<UserProfile>("/v1/me");
+    if (!sameSignIn(user, signedInUser())) throw expiredError();
     if (extra?.name && me.displayName !== extra.name)
       me = await request<UserProfile>("/v1/me", {
         method: "PATCH",
         body: JSON.stringify({ displayName: extra.name }),
       });
+    const current = signedInUser();
+    if (!sameSignIn(user, current)) throw expiredError();
     const next: User = {
-      ...user,
+      ...current,
       ...extra,
       id: me.userId,
       name: me.displayName || user.name,
@@ -254,7 +353,7 @@ async function finish(user: User, extra?: Partial<User>): Promise<User> {
     save("user", next);
     return next;
   } catch (e) {
-    save("user", null);
+    if (sameSignIn(user, signedInUser())) save("user", null);
     throw e;
   }
 }
@@ -323,7 +422,7 @@ export const serviceClient: KitchenClient = {
       });
       const idToken: string | undefined = r.AuthenticationResult?.IdToken;
       if (!idToken) throw Error("Additional sign-in step required");
-      return finish({ id: "", name: email, email, token: idToken }, extra);
+      return finish({ id: "", name: email, email, token: idToken, refreshToken: r.AuthenticationResult?.RefreshToken }, extra);
     }
     // dev: the server accepts dev:<id>. Keep ids stable per email.
     const id = email.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "cook";
@@ -345,6 +444,10 @@ export const serviceClient: KitchenClient = {
           language: next.lang,
         }),
       }).catch(() => undefined);
+    const current = signedInUser();
+    if (!sameSignIn(u, current)) throw expiredError();
+    next.token = current.token;
+    next.refreshToken = current.refreshToken;
     save("user", next);
     save("prefs." + u.email.toLowerCase(), { role: next.role, elderName: next.elderName, lang: next.lang, onboarded: next.onboarded });
     return next;
@@ -452,6 +555,9 @@ export const serviceClient: KitchenClient = {
     if (!b) throw Error("Book not found");
     if (b.sample || !b.remote) return demoClient.buy(id);
     if (!b.listingId) throw Error("This book is not for sale");
+    const u = this.current();
+    if (!u?.token || u.demoCookId)
+      throw new ApiError(401, "sign_in", "Sign in with your own account to buy this book.", "यह किताब खरीदने के लिए अपने खाते से साइन इन कीजिए।");
     return toPurchase(
       await request<Purchase>(
         "/v1/marketplace/listings/" + encodeURIComponent(b.listingId) + "/purchase",

@@ -34,6 +34,8 @@ export interface User {
   name: string;
   email: string;
   token?: string;
+  /** Cognito refresh token, used to renew `token` before it expires. */
+  refreshToken?: string;
   role?: Role;
   /** For a family member recording for an elder: whose recipes these are. */
   elderName?: string;

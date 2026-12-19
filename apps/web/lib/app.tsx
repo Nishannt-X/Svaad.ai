@@ -14,6 +14,7 @@ import {
   type DependencyList,
 } from "react";
 import { client } from "./api";
+import { keepSignedIn, SIGNED_OUT_EVENT } from "./api/service";
 import { load, save } from "./api/store";
 import { pick, type Bi, type Lang, type User } from "./model";
 
@@ -78,6 +79,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToasts((x) => [...x, { id, text, tone }]);
     setTimeout(() => setToasts((x) => x.filter((t) => t.id !== id)), 3800);
   }, []);
+
+  // Renew the sign-in before it expires, and show a signed-out state (not a
+  // stale name) when the server stops accepting it.
+  useEffect(() => {
+    const check = () => keepSignedIn().catch(() => undefined);
+    void check();
+    const timer = setInterval(check, 5 * 60_000);
+    const onVisible = () => document.visibilityState === "visible" && void check();
+    const onSignedOut = () => {
+      setUserState(null);
+      const hi = (load<Lang | null>("lang", null) || "en") === "hi";
+      toast(hi ? "आपका साइन-इन खत्म हो गया है। कृपया फिर से साइन इन कीजिए।" : "Your sign-in has expired. Please sign in again.", "error");
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(SIGNED_OUT_EVENT, onSignedOut);
+    };
+  }, [toast]);
 
   const value = useMemo<AppState>(
     () => ({
