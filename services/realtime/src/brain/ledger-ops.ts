@@ -5,7 +5,7 @@
  * open-question tracking). Only unambiguous counts are recovered from words.
  */
 import type { Bilingual, Ingredient, OpenQuestion, RecipeLedger, Step } from "@svaad/contracts";
-import { RecipeLedger as LedgerSchema, countFromIngredientWords, honestProvenance, isUnheardQuantityText } from "@svaad/contracts";
+import { MEALS, RecipeLedger as LedgerSchema, TASTES, countFromIngredientWords, honestProvenance, isUnheardQuantityText } from "@svaad/contracts";
 import { cookingWithoutEnd } from "@svaad/contracts/kitchen-sense";
 import type { LedgerOp } from "./schema";
 
@@ -164,7 +164,7 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
       }
       case "dish": {
         if (op.clear) {
-          ledger.dish = { ...ledger.dish, name: { hi: "", en: "" }, region: null, category: null, diet: null };
+          ledger.dish = { ...ledger.dish, name: { hi: "", en: "" }, region: null, category: null, diet: null, meals: [], tastes: [] };
           for (const q of ledger.openQuestions) if (q.about === "dish" && q.status === "answered") q.status = "open";
           changes.push("Dish cleared (it was wrong)");
           if (!op.hi && !op.en) break;
@@ -175,6 +175,11 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
         if (op.diet && DIETS.has(op.diet)) ledger.dish.diet = op.diet as RecipeLedger["dish"]["diet"];
         if (op.description_hi || op.description_en) ledger.dish.description = bi(op.description_hi, op.description_en, ledger.dish.description);
         if (op.total_time_min != null) ledger.totalTimeMin = op.total_time_min;
+        const meals = MEALS.filter((m) => op.meals?.some((v) => v.trim().toLowerCase() === m));
+        const tastes = TASTES.filter((t) => op.tastes?.some((v) => v.trim().toLowerCase() === t));
+        // An explicit empty list clears the tags (inference takes over); an omitted one keeps them.
+        if (meals.length || op.meals?.length === 0) ledger.dish.meals = meals;
+        if (tastes.length || op.tastes?.length === 0) ledger.dish.tastes = tastes;
         if (op.hi || op.en) changes.push(`Dish: ${label(ledger.dish.name)}`);
         break;
       }

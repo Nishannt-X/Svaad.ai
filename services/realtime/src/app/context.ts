@@ -83,9 +83,15 @@ export async function recipeAccess(store: Store, r: RecipeRecord, userId: string
   return null;
 }
 
-/** Resolves presigned URLs for every photo in a ledger (in place on a copy). */
+/**
+ * The ledger as a client receives it: a copy with presigned URLs for every
+ * photo. Every ledger sent over HTTP or the WebSocket goes through here, so it
+ * also blanks the hidden suggestion tags (dish.meals, dish.tastes), which only
+ * the fridge matcher reads.
+ */
 export async function withPhotoUrls(media: MediaStore, ledger: RecipeLedger): Promise<RecipeLedger> {
   const l = structuredClone(ledger);
+  l.dish = { ...l.dish, meals: [], tastes: [] };
   const sign = async (p: Photo) => {
     p.url = await media.getUrl(p.key).catch(() => null);
     if (p.clipKey) p.clipUrl = await media.getUrl(p.clipKey).catch(() => null);

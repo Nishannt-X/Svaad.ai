@@ -43,6 +43,9 @@ export const DishOp = z.object({
   description_hi: str.optional(),
   description_en: str.optional(),
   total_time_min: num.optional(),
+  /** Hidden suggestion tags (scribe only); unknown values are dropped when applied. */
+  meals: z.array(z.string()).nullish(),
+  tastes: z.array(z.string()).nullish(),
 });
 
 export const ServingsOp = z.object({

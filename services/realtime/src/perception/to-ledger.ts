@@ -25,7 +25,7 @@ export function reportToLedger(r: Report, opts: { id: string; photoKeyAt?: (t: n
     id: opts.id,
     version: 1,
     status: r.doubts.length ? "draft" : "complete",
-    dish: { name: r.dish, region: null, category: null, diet: null, description: null },
+    dish: { name: r.dish, region: null, category: null, diet: null, description: null, meals: [], tastes: [] },
     servings: { count: null, text: null, provenance: "missing" },
     cook: { mode: "anonymous", name: null, addressAs: "aap", gender: "unknown", userId: null },
     language: "hinglish",

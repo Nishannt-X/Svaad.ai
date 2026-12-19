@@ -116,6 +116,9 @@ export function sample(row: SampleRow): Book {
       category: row.category,
       diet: row.diet,
       description: bi(row.description[0], row.description[1]),
+      // Left empty so the fridge finder works the tags out (cravings.ts).
+      meals: [],
+      tastes: [],
     },
     servings: {
       count: row.servings.count,

@@ -417,7 +417,9 @@ export function restApi() {
     const r = await loadOwned(c.req.param("id"), u.userId);
     if (ledger.version !== r.ledger.version) throw new HttpError(409, "conflict", `ledger version ${ledger.version} is stale (current ${r.ledger.version})`);
     const now = new Date().toISOString();
-    r.ledger = RecipeLedger.parse({ ...ledger, id: r.recipeId, version: r.ledger.version + 1, updatedAt: now });
+    // The client never sees the hidden suggestion tags, so keep the stored ones.
+    const dish = { ...ledger.dish, meals: r.ledger.dish.meals, tastes: r.ledger.dish.tastes };
+    r.ledger = RecipeLedger.parse({ ...ledger, dish, id: r.recipeId, version: r.ledger.version + 1, updatedAt: now });
     r.updatedAt = now;
     await getApp().store.putRecipe(r);
     // The card of a published recipe follows its edits.

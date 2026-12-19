@@ -4,8 +4,10 @@ import type { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import { Ingredient, Step } from "@svaad/contracts";
 import { FridgeRecipesRequest } from "@svaad/contracts/fridge";
 import { fridgeRecipes, registerFridge, scanResult } from "../src/api/fridge";
+import { applyOps } from "../src/brain/ledger-ops";
+import { DishOp } from "../src/brain/schema";
 import type { AuthUser } from "../src/auth";
-import { newRecipeRecord } from "../src/app/context";
+import { newRecipeRecord, withPhotoUrls } from "../src/app/context";
 import { setBedrockClient } from "../src/llm/bedrock";
 import { MemoryStore } from "../src/store/memory";
 
@@ -101,4 +103,28 @@ test("a conflicting translation or an ambiguous label requires confirmation", ()
   const { items } = scanResult({ items: [["lettuce", "पत्ता गोभी", "", 0.99], ["juice", "रस", "", 0.96]] });
   expect(items[0]).toMatchObject({ name: { en: "lettuce", hi: "lettuce" }, confirm: true });
   expect(items[1]).toMatchObject({ key: null, confirm: true });
+});
+
+test("the scribe's dish tags drive a craving server side and never reach the response", async () => {
+  const store = new MemoryStore();
+  const r = newRecipeRecord("cook");
+  r.ledger.status = "complete";
+  r.ledger.dish.name = { en: "Egg bhurji", hi: "" };
+  r.ledger.ingredients = [Ingredient.parse({ id: "egg", name: egg.name, quantity: { text: "two", provenance: "said" } })];
+  r.ledger.steps = [Step.parse({ id: "one", order: 1, action: { en: "Scramble" } })];
+  const { ledger } = applyOps(r.ledger, [DishOp.parse({ op: "dish", meals: ["Breakfast", "brunch"], tastes: ["SPICY", "umami"] })]);
+  expect(ledger.dish).toMatchObject({ meals: ["breakfast"], tastes: ["spicy"] });
+  await store.putRecipe({ ...r, ledger });
+  const find = async (craving: "spicy" | "sweet") =>
+    (await fridgeRecipes(store, "cook", FridgeRecipesRequest.parse({ have: [{ key: "egg", name: egg.name }], craving, meal: "breakfast" }))).items;
+  expect((await find("spicy"))[0]?.fit).toBe(3);
+  expect((await find("sweet"))[0]?.fit).toBe(1);
+  const body = JSON.stringify(await find("spicy"));
+  expect(body).not.toContain("meals");
+  expect(body).not.toContain("tastes");
+  // Recipe and live ledger responses blank the tags too.
+  expect((await withPhotoUrls({ getUrl: async (k: string) => k } as never, ledger)).dish).toMatchObject({ meals: [], tastes: [] });
+  // An explicit empty list clears them, an omitted one keeps them.
+  expect(applyOps(ledger, [DishOp.parse({ op: "dish", en: "Egg bhurji" })]).ledger.dish.tastes).toEqual(["spicy"]);
+  expect(applyOps(ledger, [DishOp.parse({ op: "dish", tastes: [] })]).ledger.dish.tastes).toEqual([]);
 });

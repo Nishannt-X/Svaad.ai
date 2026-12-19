@@ -1,11 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Camera, Check, Clock, Mic, Plus, Square, X } from "lucide-react";
-import { STAPLES_LABEL, type FridgeItem, type FridgeMatch } from "@svaad/contracts/fridge";
+import {
+  MEALS, MEAL_LABELS, STAPLES_LABEL, TASTES, TASTE_LABELS, mealAt, splitPicks,
+  type FridgeItem, type FridgeMatch, type Meal, type Taste,
+} from "@svaad/contracts/fridge";
 import { serviceMode } from "@/lib/api";
 import { useApp } from "@/lib/app";
 import { plateFor } from "@/lib/art";
 import { ingredientsFromText, mergeIngredients, recipeMatches } from "@/lib/fridge";
+import { getMealTimes, subscribeMealTimes } from "@/lib/meal-times";
 import { listen } from "@/lib/session/media";
 import { NutritionLine } from "@/components/health/line";
 import { TopBar } from "@/components/shell/app-shell";
@@ -21,12 +26,19 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
   const [voice, setVoice] = useState(false);
   const [staples, setStaples] = useState(true);
   const [healthierFirst, setHealthier] = useState(true);
+  const [craving, setCraving] = useState<Taste | null>(null);
+  // "auto" follows the clock. The server render has no clock reading (null), so it and the browser agree.
+  const [mealChoice, setMeal] = useState<Meal | null | "auto">("auto");
+  const clockMeal = useSyncExternalStore(subscribeMealTimes, () => mealAt(new Date(), getMealTimes()), () => null);
+  const meal = mealChoice === "auto" ? clockMeal : mealChoice;
   const [results, setResults] = useState<FridgeMatch[] | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const mic = useRef<(() => void) | null>(null);
   const pending = useRef<AbortController | null>(null);
+  // The craving and meal the results on screen were found for.
+  const [searched, setSearched] = useState<{ craving: Taste | null; meal: Meal | null }>({ craving: null, meal: null });
   const have = items.filter(i => !i.confirm);
 
   useEffect(() => () => {
@@ -72,7 +84,14 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
     });
   }
 
-  async function match() {
+  /** Changing the mood re-runs a search already on screen; otherwise it waits for Find recipes. */
+  function choose(next: { craving?: Taste | null; meal?: Meal | null }) {
+    if (next.craving !== undefined) setCraving(next.craving);
+    if (next.meal !== undefined) setMeal(next.meal);
+    if (results) void match(next);
+  }
+
+  async function match(prefs: { craving?: Taste | null; meal?: Meal | null } = {}) {
     reset();
     const ingredients = mergeIngredients(items, ingredientsFromText(query));
     if (ingredients.length > 80) {
@@ -89,9 +108,17 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
     setLoading(true);
     const request = new AbortController();
     pending.current = request;
+    // Read the clock now: the page may have sat open across a meal boundary.
+    const want = {
+      craving: prefs.craving !== undefined ? prefs.craving : craving,
+      meal: prefs.meal !== undefined ? prefs.meal : mealChoice === "auto" ? mealAt(new Date(), getMealTimes()) : mealChoice,
+    };
     try {
-      const found = await recipeMatches({ have: confirmed.map(({ name, key }) => ({ name, key })), staples, healthierFirst }, lang, request.signal);
-      if (!request.signal.aborted) setResults(found);
+      const found = await recipeMatches({ have: confirmed.map(({ name, key }) => ({ name, key })), staples, healthierFirst, ...want }, lang, request.signal);
+      if (!request.signal.aborted) {
+        setSearched(want);
+        setResults(found);
+      }
     } catch {
       if (!request.signal.aborted) setError(t("Couldn’t load recipes. Try again.", "रेसिपी नहीं मिल पाईं। फिर कोशिश करें।"));
     } finally {
@@ -154,28 +181,93 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
         </div>}
         <label title={b(STAPLES_LABEL)}><input type="checkbox" checked={staples} onChange={() => { reset(); setStaples(!staples); }} />{embedded ? t("Assume salt, sugar, oil, water and basic spices", "नमक, चीनी, तेल, पानी और आम मसाले घर में हैं") : b(STAPLES_LABEL)}</label>
         <label><input type="checkbox" checked={healthierFirst} onChange={() => { reset(); setHealthier(!healthierFirst); }} />{t("Healthier first", "पहले सेहतमंद विकल्प")}</label>
+        <fieldset className="fridge-mood">
+          <legend>{t("Craving something?", "किस चीज़ का मन है?")}</legend>
+          <div className="fridge-row">
+            {TASTES.map(taste => (
+              <button key={taste} type="button" className="chip" aria-pressed={craving === taste} disabled={loading}
+                onClick={() => choose({ craving: craving === taste ? null : taste })}>
+                {b(TASTE_LABELS[taste].label)}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset className="fridge-mood">
+          <legend>{t("Cooking for", "किसके लिए बना रहे हैं?")}</legend>
+          <div className="fridge-row">
+            {MEALS.map(m => (
+              <button key={m} type="button" className="chip" aria-pressed={meal === m} disabled={loading}
+                onClick={() => choose({ meal: meal === m ? null : m })}>
+                {b(MEAL_LABELS[m].label)}
+              </button>
+            ))}
+          </div>
+          <Link className="fridge-times" href="/me#meal-times">{t("Change meal times", "खाने का समय बदलें")}</Link>
+        </fieldset>
         {error && <p role="alert">{error}</p>}
-        <Button size="big" disabled={(!have.length && !query.trim()) || loading || voice || camera} onClick={match}>
+        <Button size="big" disabled={(!have.length && !query.trim()) || loading || voice || camera} onClick={() => match()}>
           {loading ? t("Finding recipes…", "रेसिपी ढूँढ रही हूँ…") : t("Find recipes", "रेसिपी खोजें")}
         </Button>
       </section>
       <div className="fridge-results" aria-live="polite">
         {results && (results.length ? (
-          <>
-            <Results matches={embedded && !expanded ? results.slice(0, 3) : results} />
-            {embedded && results.length > 3 && (
-              <Button variant="secondary" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-                {expanded ? t("Show fewer recipes", "कम रेसिपी देखें") : t(`Show all ${results.length} recipes`, `सभी ${results.length} रेसिपी देखें`)}
-              </Button>
-            )}
-          </>
+          <Suggestions results={results} craving={searched.craving} meal={searched.meal} healthierFirst={healthierFirst}
+            embedded={embedded} expanded={expanded} onExpand={() => setExpanded(!expanded)} />
         ) : <p>{t("No matches yet. Add other ingredients to try again.", "अभी कोई मेल नहीं मिला। कुछ और सामग्री जोड़ें।")}</p>)}
       </div>
     </div>
   );
 }
 
-function Results({ matches }: { matches: FridgeMatch[] }) {
+/**
+ * The dishes that best suit the craving and meal come first, under one
+ * heading. Everything else waits in a collapsed "More dishes" section. When
+ * nothing suits, the list shows as before. Tags are never shown per dish.
+ */
+function Suggestions({ results, craving, meal, healthierFirst, embedded, expanded, onExpand }: {
+  results: FridgeMatch[]; craving: Taste | null; meal: Meal | null; healthierFirst: boolean;
+  embedded: boolean; expanded: boolean; onExpand: () => void;
+}) {
+  const { t, b } = useApp();
+  const { picks, rest, fit } = splitPicks(results, { healthierFirst });
+  const want = craving ? TASTE_LABELS[craving].some : null;
+  const when = meal ? MEAL_LABELS[meal].for : null;
+  const missed = want && fit < 2 ? <p className="muted">{t(`Nothing ${want.en.replace("Something ", "")} with these ingredients.`, `इन सामग्रियों से ${want.hi} नहीं बनेगा।`)}</p> : null;
+
+  if (!picks.length) {
+    const shown = embedded && !expanded ? rest.slice(0, 3) : rest;
+    return (
+      <>
+        {missed}
+        <Results matches={shown} />
+        {embedded && rest.length > 3 && (
+          <Button variant="secondary" aria-expanded={expanded} onClick={onExpand}>
+            {expanded ? t("Show fewer recipes", "कम रेसिपी देखें") : t(`Show all ${rest.length} recipes`, `सभी ${rest.length} रेसिपी देखें`)}
+          </Button>
+        )}
+      </>
+    );
+  }
+
+  const heading = fit === 3 && want && when ? t(`${want.en} ${when.en}`, `${when.hi} ${want.hi}`)
+    : fit === 2 && want ? t(`${want.en} for you`, `आपके लिए ${want.hi}`)
+    : when ? t(`Picks ${when.en}`, `${when.hi} ये रहीं`) : "";
+  return (
+    <>
+      {missed}
+      <h2 className="display h2 fridge-picks-title">{heading}</h2>
+      <Results matches={picks} grouped={false} />
+      {!!rest.length && (
+        <details className="fridge-more">
+          <summary>{t(`More dishes you can make (${rest.length})`, `और रेसिपी जो बन सकती हैं (${rest.length})`)}</summary>
+          <Results matches={rest} showNote={false} />
+        </details>
+      )}
+    </>
+  );
+}
+
+function Results({ matches, grouped = true, showNote = true }: { matches: FridgeMatch[]; grouped?: boolean; showNote?: boolean }) {
   const { t, b } = useApp();
   const headings = {
     now: t("Make now", "अभी बनाएँ"),
@@ -184,10 +276,10 @@ function Results({ matches }: { matches: FridgeMatch[] }) {
   };
   return (
     <>
-      <p className="muted">{t("Matches compare ingredient names. Check quantities before you cook.", "मिलान सामग्री के नाम से है। पकाने से पहले मात्रा जाँच लें।")}</p>
+      {showNote && <p className="muted">{t("Matches compare ingredient names. Check quantities before you cook.", "मिलान सामग्री के नाम से है। पकाने से पहले मात्रा जाँच लें।")}</p>}
       {matches.map((m, i) => (
         <div key={m.recipeId}>
-          {matches[i - 1]?.group !== m.group && <h2 className="display h2">{headings[m.group]}</h2>}
+          {grouped && matches[i - 1]?.group !== m.group && <h2 className="display h2">{headings[m.group]}</h2>}
           <article className="fridge-match card">
             <Cover art={plateFor(m.title)} sizes="84px" />
             <div>

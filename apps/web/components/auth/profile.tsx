@@ -12,6 +12,7 @@ import { TopBar } from "@/components/shell/app-shell";
 import { startTour } from "@/components/tour/tour";
 import { LanguagePicker, RolePicker, roles } from "./roles";
 import { CookMemory } from "./memory";
+import { MealTimesSettings } from "./meal-times";
 
 export function Profile() {
   const { t, lang, setLang, user, setUser, toast, ready } = useApp();
@@ -46,6 +47,7 @@ export function Profile() {
           </ButtonLink>
           <LanguagePicker value={lang} onChange={setLang} />
         </div>
+        <MealTimesSettings />
       </div>
     );
 
@@ -141,6 +143,8 @@ export function Profile() {
       </form>
 
       <CookMemory />
+
+      <MealTimesSettings />
 
       <div className="card pf-mode">
         <Server aria-hidden size={18} />
