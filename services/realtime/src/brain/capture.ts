@@ -9,6 +9,7 @@
  */
 import { stampEvidence, turnNotes, type Note } from "./notes";
 import type { RecipeLedger } from "@svaad/contracts";
+import { unclearAmount } from "@svaad/contracts/kitchen-sense";
 import { config } from "../config";
 import { GUARDRAIL_LINE, GuardrailBlocked, streamJson } from "../llm/bedrock";
 import { applyOps } from "./ledger-ops";
@@ -37,6 +38,8 @@ interface WaitingQuestion {
 export interface TurnInput {
   utterance?: string | null;
   event?: string | null;
+  /** A question the session asked by itself, which these words may answer. */
+  clarification?: string;
   images?: Uint8Array[];
   /** Part of Svaad's response that the cook spoke over before these words. */
   interruptedReply?: InterruptedReply | null;
@@ -134,8 +137,10 @@ export class CaptureBrain {
     const ref = this.refFor(about, question, given);
     // Without a known item, only the exact topic of a general question can match.
     const same = this.waiting.find((w) => w.about === about && w.ref === ref && (ref != null || ["dish", "name", "servings"].includes(about)));
-    if (same) same.reminded = true;
-    else
+    if (same) {
+      same.reminded = true;
+      same.askedTurn = this.cookTurns;
+    } else
       this.waiting = [
         ...this.waiting,
         this.waitingQuestion(question, about, ref),
@@ -155,8 +160,9 @@ export class CaptureBrain {
     const w = this.waiting.find((x) => !x.reminded && this.cookTurns - x.askedTurn >= 3);
     if (!w) return null;
     // Reuse the question as first asked, so its grammar stays right ("कितना दूध", "कितनी चीनी").
-    const asked = w.question.split(/(?<=[।.!])\s+/).filter((x) => x.includes("?")).at(-1)?.trim();
     const ing = w.ref ? this.ledger.ingredients.find((i) => i.id === w.ref) : undefined;
+    // "I noted “X” for the cheese. How much is that?" makes no sense cut down to its question.
+    const asked = ing && unclearAmount(ing) ? undefined : w.question.split(/(?<=[।.!])\s+/).filter((x) => x.includes("?")).at(-1)?.trim();
     const hindi = lang !== "en";
     const text = asked
       ? (hindi ? `और, ${asked}` : `And, ${asked.charAt(0).toLowerCase()}${asked.slice(1)}`)
@@ -172,8 +178,10 @@ export class CaptureBrain {
     const l = this.ledger;
     const q = w.ref ? l.openQuestions.find((x) => !x.fromBuyers && !x.check && x.refId === w.ref &&
       (x.about === w.about || (x.about === "ingredient" && ["quantity", "ingredients"].includes(w.about)))) : undefined;
-    if (q && (q.status === "answered" || q.status === "dismissed")) return true;
     const ing = w.ref ? l.ingredients.find((i) => i.id === w.ref) : undefined;
+    // Words that do not tell how much fill the gap but do not answer the question.
+    if (ing && (w.about === "quantity" || w.about === "ingredients") && q?.status !== "dismissed" && unclearAmount(ing)) return false;
+    if (q && (q.status === "answered" || q.status === "dismissed")) return true;
     if (ing && (w.about === "quantity" || w.about === "ingredients") && ing.quantity.provenance !== "missing") return true;
     const step = w.ref ? l.steps.find((s) => s.id === w.ref) : undefined;
     if (step && w.about === "heat" && step.heat) return true;
@@ -250,6 +258,7 @@ export class CaptureBrain {
       waiting: this.waiting.map((w) => ({ ...w, turnsAgo: this.cookTurns - w.askedTurn })),
       cookMemory: this.cookMemory || undefined,
       interruptedReply: input.interruptedReply?.text,
+      clarification: input.clarification,
     });
 
     let decision: Decision;
@@ -299,6 +308,7 @@ export class CaptureBrain {
     const ops = parsed.filter((op) => {
       if (op.op !== "resolve_question") return true;
       const q = this.ledger.openQuestions.find((item) => item.id === op.id);
+      if (q?.check && !input.utterance?.trim()) return false;
       return !q?.fromBuyers || (q.status === "asked" && !!input.utterance?.trim());
     });
 
@@ -381,7 +391,7 @@ export class CaptureBrain {
 
     // Keep the promise of one reminder: when the cook has moved on and this reply
     // asks nothing new, add the old question at its end. Never during a story.
-    if (input.utterance && !input.interruptedReply && decision.action === "speak" && decision.say && !decision.asks && !ops.some((o) => o.op === "story")) {
+    if (input.utterance && !input.clarification && !decision.end_session && !input.interruptedReply && decision.action === "speak" && decision.say && !decision.asks && !ops.some((o) => o.op === "story")) {
       const r = this.reminderFor(decision.lang);
       if (r) {
         decision.say = `${decision.say.trim()} ${r.text}`;
