@@ -191,7 +191,9 @@ piped input for scripted runs.
 2. During recipe recording, `speech_start` aborts TTS and sends `tts.stop` as soon as
    the provider detects speech. `processing` marks the end of speech. The session
    waits for the final transcript and targets 800 ms of quiet, counting the silence
-   the provider already waited through. Cook Along keeps its 350 ms barge-in grace period.
+   the provider already waited through. If a final arrives without `processing`
+   and no older endpoint is awaiting it, the session starts the full 800 ms
+   quiet period from that final. Cook Along keeps its 350 ms barge-in grace period.
 3. The echo filter runs before `stt.final`. Recipe recording combines nearby transcripts
    before processing the cook's words. If the interruption has words, the next turn
    considers any unfinished question alongside them and saves the new recipe details.

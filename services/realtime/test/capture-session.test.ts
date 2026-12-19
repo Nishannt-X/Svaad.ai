@@ -198,3 +198,33 @@ test("ending the session preserves finals that were still waiting for quiet", as
   const record = call.saveSession.mock.calls.at(-1)?.[0];
   expect(record?.turns.find((turn) => turn.who === "cook")?.text).toBe("Add two cups of water");
 });
+
+test("answers consecutive Hindi transcripts when the provider skips processing", async () => {
+  const call = await capture(
+    () => ({ action: "speak", say: "आगे बताइए।" }),
+    undefined,
+    { action: "speak", say: "नमस्ते, मैं स्वाद एआई हूँ। आज क्या बनाना सीखाएँगे?" },
+  );
+  const words = ["आपको मेरा नाम पता है?", "क्या आपको मेरा नाम पता है?", "आज Maggi बनाएंगे।"];
+  for (const [i, text] of words.entries()) {
+    call.stt.onSpeechStart();
+    call.stt.onTranscript(text, String(i), "hi");
+    await advance(799);
+    expect(call.prompts).toHaveLength(i + 1);
+    await advance(1);
+    expect(call.prompts[i + 1]).toContain(text);
+    expect(call.synthesis.at(-1)).toBe("आगे बताइए।");
+    await advance(2000);
+  }
+  await call.finish();
+});
+
+test("an empty final without processing releases playback after quiet", async () => {
+  const call = await capture(() => ({ action: "silent" }));
+  call.stt.onSpeechStart();
+  call.stt.onTranscript("", "noise", null);
+  await advance(800);
+  expect(call.synthesis.length).toBeGreaterThan(2);
+  expect(call.prompts).toHaveLength(1);
+  await call.finish();
+});

@@ -9,7 +9,11 @@ export class CaptureVoice {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private waiters: (() => void)[] = [];
 
-  constructor(private readonly onQuiet: () => void, private readonly now = () => performance.now()) {}
+  constructor(
+    private readonly onQuiet: () => void,
+    private readonly now = () => performance.now(),
+    private readonly onMissingEndpoint: () => void = () => {},
+  ) {}
 
   get busy() {
     return this.active || this.timer != null;
@@ -34,7 +38,13 @@ export class CaptureVoice {
   final(hasWords = false) {
     // An older segment can finalize while the cook is speaking again.
     if (this.finalsDue.length) this.finalsDue.shift();
-    else if (!this.active && hasWords && this.quietAt === 0) {
+    else if (this.active) {
+      // A final, including an empty or echo result, can arrive without processing.
+      // Only release this onset if no older endpoint was waiting for that final.
+      this.active = false;
+      this.quietAt = this.now() + CAPTURE_QUIET_MS;
+      this.onMissingEndpoint();
+    } else if (hasWords && this.quietAt === 0) {
       // An isolated final with no endpoint gives us no earlier timestamp.
       this.quietAt = this.now() + CAPTURE_QUIET_MS;
     }

@@ -188,7 +188,11 @@ export class Session {
   private speaking: Speaking | null = null;
   private captureWords: string[] = [];
   private captureRevision = 0;
-  private readonly captureVoice = new CaptureVoice(() => this.onCaptureQuiet());
+  private readonly captureVoice = new CaptureVoice(
+    () => this.onCaptureQuiet(),
+    undefined,
+    () => log("speech_missing_endpoint", { session: this.id }),
+  );
   private interruptedCapture: { speech: Speaking; remainder: string; heardEcho: boolean } | null = null;
   private interruptedByWords: InterruptedReply | null = null;
   private lastSaid: { text: string; endedAt: number } | null = null;
