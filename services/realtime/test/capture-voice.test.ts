@@ -55,3 +55,20 @@ test("capture remains gated for a slow final, then recovers after an endpoint wi
   advance(1);
   expect(voice.busy).toBe(false);
 });
+
+test("an expired earlier endpoint cannot swallow the next turn's final", () => {
+  jest.useFakeTimers();
+  let now = 0;
+  let quiet = 0;
+  const voice = new CaptureVoice(() => quiet++, () => now);
+  voice.start();
+  voice.end(350);
+  voice.start();
+  now += 3000;
+  jest.advanceTimersByTime(3000);
+  expect(voice.busy).toBe(true);
+  voice.final(true);
+  now += 800;
+  jest.advanceTimersByTime(800);
+  expect(quiet).toBe(1);
+});

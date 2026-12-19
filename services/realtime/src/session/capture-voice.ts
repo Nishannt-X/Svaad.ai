@@ -36,6 +36,9 @@ export class CaptureVoice {
   }
 
   final(hasWords = false) {
+    // A new onset suspends the quiet timer, so expire older waits here too.
+    const now = this.now();
+    this.finalsDue = this.finalsDue.filter((deadline) => deadline > now);
     // An older segment can finalize while the cook is speaking again.
     if (this.finalsDue.length) this.finalsDue.shift();
     else if (this.active) {
