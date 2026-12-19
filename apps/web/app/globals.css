@@ -10,6 +10,7 @@
 @import "../styles/health.css";
 @import "../styles/fridge.css";
 @import "../styles/understood.css";
+@import "../styles/theme.css";
 
 /*
  * Svaad design system. See docs/DESIGN.md.
@@ -18,9 +19,9 @@
  * in the illustrations, the live session and the book.
  */
 @theme {
-  --color-paper: #f8eee4;
+  --color-paper: #fafafa;
   --color-paper-2: #f1dfcc;
-  --color-page: #fff9f2;
+  --color-page: #fff;
   --color-ink: #4f0e08;
   --color-ink-2: #634a40;
   --color-ink-3: #705a4d;
@@ -132,7 +133,7 @@ a {
 .display em,
 .display i {
   font-style: normal;
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
 }
 .h1 {
   font-size: clamp(2rem, 6vw, 3.4rem);
@@ -202,18 +203,23 @@ a {
   flex: none;
 }
 .btn.primary {
-  background: var(--color-chilli);
+  --button-texture: var(--texture-mirch);
+  background-color: var(--color-chilli);
   color: #fffaf0;
-}
-.btn.primary:hover {
-  background: var(--color-chilli-ink);
 }
 .btn.leaf {
-  background: var(--color-leaf);
+  --button-texture: var(--texture-leaf);
+  background-color: var(--color-leaf);
   color: #fffaf0;
 }
-.btn.leaf:hover {
-  background: var(--color-night-2);
+.btn:is(.primary, .leaf) {
+  --button-shade: rgb(0 0 0 / 0);
+  background-image: linear-gradient(var(--button-shade), var(--button-shade)), var(--button-texture);
+  background-size: cover;
+  background-position: center;
+}
+.btn:is(.primary, .leaf):hover {
+  --button-shade: rgb(0 0 0 / 0.19);
 }
 .btn.secondary {
   background: var(--color-page);
@@ -221,7 +227,7 @@ a {
   color: var(--color-ink);
 }
 .btn.secondary:hover {
-  border-color: rgb(36 38 31 / 0.3);
+  border-color: var(--color-ink-3);
 }
 .btn.quiet {
   background: transparent;
@@ -247,7 +253,7 @@ a {
 
 /* Surfaces */
 .card {
-  background: var(--color-page);
+  background: var(--color-page) var(--texture-page) center / cover;
   border: 0;
   border-radius: 16px;
 }
@@ -273,7 +279,9 @@ a {
   font-size: 0.95rem;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color var(--dur-1), border-color var(--dur-1), color var(--dur-1), transform var(--dur-1);
 }
+.chip:active { transform: scale(0.97); }
 .chip[aria-pressed="true"],
 .chip[aria-selected="true"] {
   background: var(--color-ink);
@@ -309,10 +317,10 @@ a {
   color: var(--color-steel);
 }
 .stamp.estimated {
-  color: #9a6b12;
+  color: var(--color-haldi-text);
 }
 .stamp.missing {
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
   border-style: dashed;
 }
 .on-dark .stamp.said {
@@ -342,8 +350,8 @@ a {
   min-height: 54px;
   padding: 0 16px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgb(36 38 31 / 0.22);
-  background: #fffdf7;
+  border: 1px solid var(--color-rule);
+  background: var(--color-input);
   font-size: 1.05rem;
 }
 .input:focus {
@@ -429,9 +437,10 @@ textarea.input {
   padding-left: 4px;
 }
 .topbar .btn.icon {
-  width: 44px;
-  min-height: 44px;
+  width: 48px;
+  min-height: 48px;
 }
+.topbar .brand { min-height: 48px; }
 .topbar-spacer { display: none; }
 @media (max-width: 599px) {
   .app.has-page-title { --topbar: 100px; }
@@ -440,7 +449,7 @@ textarea.input {
   .has-page-title .topbar-title { order: 1; flex: 0 0 100%; padding: 0 8px 4px; white-space: normal; overflow: visible; line-height: 1.2; }
 }
 .lang-toggle {
-  min-height: 40px;
+  min-height: 48px;
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--color-rule);
@@ -514,7 +523,7 @@ textarea.input {
   height: 56px;
   margin-top: -22px;
   border-radius: 50%;
-  background: var(--color-chilli);
+  background: var(--color-chilli) var(--texture-mirch) center / cover;
   color: #fffaf0;
   box-shadow: 0 0 0 5px var(--color-paper), var(--shadow-2);
   transition: transform var(--dur-1) var(--ease-out);
@@ -523,7 +532,7 @@ textarea.input {
   transform: scale(0.94);
 }
 .tab-record[aria-current="page"] {
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
 }
 
 @media (min-width: 900px) {
@@ -603,7 +612,7 @@ textarea.input {
 }
 .brand i {
   font-style: normal;
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
 }
 
 /* Public header */
@@ -626,9 +635,49 @@ textarea.input {
   align-items: center;
   gap: 8px;
 }
+.mast-preferences {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mast-theme {
+  min-height: 48px;
+}
+.mast .brand { min-height: 48px; }
+.mast-kitchen-icon { display: none; }
 @media (max-width: 520px) {
-  .mast { height: auto; min-height: 64px; flex-wrap: wrap; padding-block: 8px; }
-  .mast-tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .mast { height: auto; min-height: 64px; flex-wrap: wrap; padding-block: 8px; gap: 8px; }
+  .mast-tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+}
+@media (max-width: 360px) {
+  .mast .brand { font-size: 1.15rem; gap: 6px; }
+  .mast .brand-mark { width: 28px; height: 28px; }
+  .mast-tools .btn, .mast-tools .lang-toggle { padding-inline: 10px; }
+  .mast-tools .mast-kitchen { padding-inline: 0; }
+}
+
+.btn.account-link {
+  min-height: 48px;
+  min-width: 0;
+  max-width: 13rem;
+  padding-inline: 14px;
+  gap: 6px;
+}
+.account-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 700px) {
+  .btn.account-link { max-width: 26vw; padding-inline: 8px; }
+  .account-link svg { display: none; }
+  .mast-kitchen { width: 48px; padding: 0; }
+  .mast-kitchen-icon { display: block; width: 21px; height: 21px; }
+  .mast-kitchen-label { display: none; }
+}
+@media (max-width: 460px) {
+  .mobile-brand .brand span, .mast .brand span { display: none; }
+  .topbar .lang-toggle, .mast-tools .lang-toggle { padding-inline: 6px; }
+  .mast-tools, .mast-preferences { gap: 4px; }
 }
 
 /* Toasts */
@@ -643,6 +692,9 @@ textarea.input {
   width: min(92vw, 420px);
   pointer-events: none;
 }
+body:has(.guide .g-dock:not(.single)) .toasts {
+  bottom: calc(190px + env(safe-area-inset-bottom));
+}
 .toast {
   margin: 0;
   padding: 12px 16px;
@@ -653,7 +705,8 @@ textarea.input {
   animation: toast-in var(--dur-2) var(--ease-out);
 }
 .toast.error {
-  background: var(--color-chilli-ink);
+  background: var(--color-chilli);
+  color: var(--color-on-pigment);
 }
 @keyframes toast-in {
   from {
@@ -678,7 +731,7 @@ textarea.input {
 
 /* Skeleton */
 .skeleton {
-  background: linear-gradient(90deg, var(--color-paper-2), #f3ecdc, var(--color-paper-2));
+  background: linear-gradient(90deg, var(--color-paper-2), var(--color-page), var(--color-paper-2));
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: var(--radius-md);

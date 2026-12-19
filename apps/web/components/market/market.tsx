@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { client, type ListingFilter } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
@@ -24,6 +24,43 @@ export function Market() {
   const [free, setFree] = useState(false);
   const [sort, setSort] = useState<Sort>("popular");
   const [showFilters, setShowFilters] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const restoredScroll = useRef(false);
+
+  useEffect(() => {
+    const restore = () => {
+      let query = window.location.search;
+      try { if (!query) query = sessionStorage.getItem("svaad.market.search") || ""; } catch { /* storage unavailable */ }
+      const params = new URLSearchParams(query);
+      setQ(params.get("q") || "");
+      setRegion(params.get("region") || "");
+      setCategory(params.get("category") || "");
+      setDiet(params.get("diet") || "");
+      setHealth(HEALTH_TAGS.find((tag) => tag === params.get("health")) ?? "");
+      setFree(params.get("free") === "1");
+      const selected = params.get("sort");
+      setSort(selected === "new" || selected === "price_asc" || selected === "price_desc" ? selected : "popular");
+      setShowFilters(!!(params.get("region") || params.get("category") || params.get("diet") || params.get("free")));
+      setRestored(true);
+    };
+    restore();
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (region) params.set("region", region);
+    if (category) params.set("category", category);
+    if (diet) params.set("diet", diet);
+    if (health) params.set("health", health);
+    if (free) params.set("free", "1");
+    if (sort !== "popular") params.set("sort", sort);
+    const query = params.toString();
+    try { sessionStorage.setItem("svaad.market.search", query); } catch { /* storage unavailable */ }
+    window.history.replaceState(window.history.state, "", window.location.pathname + (query ? `?${query}` : ""));
+  }, [restored, q, region, category, diet, health, free, sort]);
 
   const everything = useLoad(() => client.listings({ sort: "popular" }), []);
   const cooks = useLoad(() => client.cooks(), []);
@@ -32,6 +69,22 @@ export function Market() {
     () => client.listings({ q, region, category, diet, health, free, sort }),
     [q, region, category, diet, health, free, sort],
   );
+  useEffect(() => {
+    if (!restored || everything.loading || restoredScroll.current) return;
+    restoredScroll.current = true;
+    try {
+      const y = Number(sessionStorage.getItem("svaad.market.scroll") || 0);
+      if (y > 0) requestAnimationFrame(() => window.scrollTo(0, y));
+    } catch { /* storage unavailable */ }
+  }, [restored, everything.loading]);
+  useEffect(() => {
+    const remember = () => {
+      if (!restoredScroll.current) return;
+      try { sessionStorage.setItem("svaad.market.scroll", String(window.scrollY)); } catch { /* storage unavailable */ }
+    };
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => window.removeEventListener("scroll", remember);
+  }, []);
 
   const all = useMemo(() => everything.data || [], [everything.data]);
   const regions = useMemo(
@@ -54,6 +107,7 @@ export function Market() {
     setRegion("");
     setCategory("");
     setDiet("");
+    setHealth("");
     setFree(false);
     setQ("");
   };
@@ -73,7 +127,9 @@ export function Market() {
             "हर किताब खुद बनाने वाली ने रिकॉर्ड की है। आपकी दी गई रकम का ज़्यादातर हिस्सा उन्हीं को जाता है।",
           )}
         </p>
+        {all.some((book) => book.sample) && <p className="muted">{t("Sample archive: fictional cooks and activity are included.", "नमूना संग्रह: काल्पनिक रसोइये और गतिविधि शामिल हैं।")}</p>}
       </header>
+      {(everything.error || cooks.error || (filtering && results.error)) && <p role="alert">{t("Some recipes could not be loaded.", "कुछ विधियाँ लोड नहीं हो सकीं।")} <button className="btn quiet" onClick={() => { everything.reload(); cooks.reload(); results.reload(); }}>{t("Try again", "फिर कोशिश करें")}</button></p>}
 
       <div className="market-search" role="search">
         <label className="search-box">
@@ -139,11 +195,12 @@ export function Market() {
       </div>
 
       {filtering ? (
-        <section aria-live="polite" className="market-results">
+        <section className="market-results">
           <div className="results-head">
-            <p className="muted">
+            <p className="muted" role="status" aria-live="polite" aria-atomic="true">
               {results.loading
                 ? t("Looking…", "खोज रहे हैं…")
+                : results.error && !results.data ? t("Search unavailable", "खोज उपलब्ध नहीं है")
                 : t(`${results.data?.length || 0} recipes`, `${results.data?.length || 0} विधियाँ`)}
             </p>
             <div className="results-tools">

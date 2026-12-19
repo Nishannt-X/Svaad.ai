@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Bi } from "../model";
+import { load, save } from "../api/store";
 
 export interface KitchenTimer {
   id: string;
@@ -53,11 +54,21 @@ export function chime() {
   }
 }
 
-export function useTimers(onDone: (t: KitchenTimer) => void) {
+export function useTimers(onDone: (t: KitchenTimer) => void, recipeId?: string) {
   const [timers, setTimers] = useState<KitchenTimer[]>([]);
+  const [restored, setRestored] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const done = useRef(onDone);
   const list = useRef(timers);
+  useEffect(() => {
+    // Browser storage is unavailable during server rendering.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (recipeId) setTimers(load<KitchenTimer[]>(`guide.timers.${recipeId}`, []));
+    setRestored(true);
+  }, [recipeId]);
+  useEffect(() => {
+    if (restored && recipeId) save(`guide.timers.${recipeId}`, timers.filter((timer) => !timer.remote));
+  }, [timers, recipeId, restored]);
   useEffect(() => {
     done.current = onDone;
     list.current = timers;

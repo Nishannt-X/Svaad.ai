@@ -127,7 +127,7 @@ export const PAYOUT_SHARE = 0.8;
 export const provenanceLabel: Record<Provenance, Bi> = {
   said: bi("Said", "बताया"),
   seen: bi("Seen", "देखा"),
-  estimated: bi("Andaaz", "अंदाज़"),
+  estimated: bi("Estimated", "अंदाज़"),
   missing: bi("Missing", "बाकी"),
 };
 

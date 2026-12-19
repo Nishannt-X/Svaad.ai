@@ -1,0 +1,95 @@
+:root {
+  --color-input: #fffdf7;
+  --color-chilli-text: var(--color-chilli);
+  --color-leaf-text: var(--color-leaf);
+  --color-haldi-text: #80550d;
+  --color-on-pigment: #fff7e8;
+  --texture-page: none;
+  --texture-mirch: url("/textures/byadgi-mirch.webp");
+  --texture-haldi: url("/textures/haldi.webp");
+  --texture-leaf: url("/textures/curry-leaf.webp");
+  --texture-steel: url("/textures/brushed-steel.webp");
+  --texture-leaf-shade: 0.25;
+  --texture-wash-strength: 76%;
+}
+
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-paper: #141414;
+    --color-paper-2: #2b2623;
+    --color-page: #211e1c;
+    --color-input: #272320;
+    --color-ink: #fff0dc;
+    --color-ink-2: #e0cbb6;
+    --color-ink-3: #c7b19e;
+    --color-rule: rgb(255 240 220 / 0.22);
+    --color-chilli-ink: #ffab91;
+    --color-chilli-text: #f28b6f;
+    --color-chilli-wash: #3e2522;
+    --color-leaf-text: #bcd5ae;
+    --color-leaf-2: #a9c9a4;
+    --color-leaf-wash: #273629;
+    --color-turmeric-wash: #42331e;
+    --color-haldi-text: #f1c777;
+    --color-steel: #b4d0e4;
+    --color-steel-wash: #263640;
+    --color-brass: #d5b275;
+    --texture-page: url("/textures/charcoal-grain.webp");
+    --texture-leaf-shade: 0.12;
+    --texture-wash-strength: 87%;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.25);
+    --shadow-2: 0 8px 30px rgb(0 0 0 / 0.32);
+  }
+
+  :root[data-theme="dark"] .brand-mark {
+    filter: invert(1);
+  }
+
+  :is(.lp-how-item, .lp-quote, .book-card, .draft, .kitchen-links, .kitchen-purchase, .au-sample, .au-preferences, .pay-method, .earn-totals > div:not(.earn-hero), .us-stat) {
+    background-image: var(--texture-page);
+    background-size: cover;
+  }
+
+  :is(.lp-phone, .lp-guide, .lp-frag-voice, .lp-bubble.svaad, .lp-final-inner, .earn-totals .earn-hero, .sheet-mast, .sheet-step-select, .eq-num) {
+    background-image: linear-gradient(rgb(0 0 0 / var(--texture-leaf-shade)), rgb(0 0 0 / var(--texture-leaf-shade))), var(--texture-leaf);
+    background-size: cover;
+    background-position: center;
+  }
+
+  :is(.rv-mic, .g-nav.next, .g-ask-orb.on, .lp-camreq p, .sheet-step.selected .sheet-step-select, .sheet-equipment-list li.is-active .eq-num) {
+    background-image: var(--texture-mirch);
+    background-size: cover;
+  }
+
+  :is(.lp-timer, .g-timer.done, .live-timer.done) {
+    background-image: var(--texture-haldi);
+    background-size: cover;
+  }
+
+  :is(.lp-bubble.cook, .lp-page-cue, .tip, .card-tip, .publish-warn, .demo-note, .rv-look, .why, .nut-conf.very_rough, .us-sample) {
+    --wash: var(--color-turmeric-wash);
+    --wash-grain: var(--texture-haldi);
+  }
+
+  :is(.cooked-it, .cues, .earn-preview, .nut-conf.good, .nut-notes li.good) {
+    --wash: var(--color-leaf-wash);
+    --wash-grain: var(--texture-leaf);
+  }
+
+  :is(.market-notice, .au-error, .rv-missing, .nut-notes li.watch, .sheet-step.selected) {
+    --wash: var(--color-chilli-wash);
+    --wash-grain: var(--texture-mirch);
+  }
+
+  :is(.nut-conf:not(.good, .very_rough), .us-m.seen .us-dot, .us-m.looked .us-dot, .us-m.photo .us-dot) {
+    --wash: var(--color-steel-wash);
+    --wash-grain: var(--texture-steel);
+  }
+
+  :is(.lp-bubble.cook, .lp-page-cue, .tip, .card-tip, .publish-warn, .demo-note, .rv-look, .why, .nut-conf, .us-sample, .cooked-it, .cues, .earn-preview, .nut-notes li.good, .market-notice, .au-error, .rv-missing, .nut-notes li.watch, .sheet-step.selected, .us-m.seen .us-dot, .us-m.looked .us-dot, .us-m.photo .us-dot) {
+    --wash-tint: color-mix(in srgb, var(--wash) var(--texture-wash-strength), transparent);
+    background-image: linear-gradient(var(--wash-tint), var(--wash-tint)), var(--wash-grain);
+    background-size: cover;
+  }
+}

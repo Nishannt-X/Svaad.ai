@@ -15,6 +15,7 @@ import { useApp, useLoad } from "@/lib/app";
 import { serviceSessions } from "@/lib/session/link";
 import { firstFrame, recordClip, type Clip } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
+import { useModal } from "@/lib/use-modal";
 import { Khata, Presence } from "./khata";
 import { shutter, useLive, type CameraAsk as Ask, type Line, type LiveNote, type LiveTimer } from "./use-live";
 
@@ -70,6 +71,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
   );
 
   const s = useLive({ id, lang, camera: cam, user, base, onEnded });
+  const historyModal = useModal(history && !s.ask, () => setHistory(false));
 
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1000);
@@ -267,8 +269,8 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
         <img src={fly} alt="" className="live-fly" aria-hidden />
       )}
 
-      {history && (
-        <div className="live-history" role="dialog" aria-modal="true" aria-label={t("Whole conversation", "पूरी बातचीत")}>
+      {history && !s.ask && (
+        <div ref={historyModal} tabIndex={-1} className="live-history" role="dialog" aria-modal="true" aria-label={t("Whole conversation", "पूरी बातचीत")}>
           <div className="live-history-head">
             <h2 className="display h3">{t("Whole conversation", "पूरी बातचीत")}</h2>
             <button className="live-icon" onClick={() => setHistory(false)} aria-label={t("Close", "बंद करें")}>
@@ -506,9 +508,10 @@ function ClipAsk({
     close();
     onAnswer(null);
   };
+  const modal = useModal(true, skip);
 
   return (
-    <div className="cam-ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
+    <div ref={modal} tabIndex={-1} className="cam-ask" role="dialog" aria-modal="true" aria-labelledby="ask-prompt">
       <div className="ask-view">
         {!demo && (
           <div className={"ask-finder" + (facing === "user" ? " mirror" : "")}>

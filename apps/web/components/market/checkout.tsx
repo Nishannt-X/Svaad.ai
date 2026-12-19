@@ -1,8 +1,8 @@
 "use client";
 import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import { useEffect, useState } from "react";
-import { CreditCard, Play, Smartphone } from "lucide-react";
-import { client } from "@/lib/api";
+import { Play } from "lucide-react";
+import { client, serviceMode } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { formatInr, PAYOUT_SHARE } from "@/lib/model";
 import { TopBar } from "@/components/shell/app-shell";
@@ -12,7 +12,6 @@ import { Cover } from "@/components/ui/plate";
 export function Checkout({ id }: { id: string }) {
   const { t, b, user, lang, toast } = useApp();
   const book = useLoad(() => client.book(id), [id, user?.id]);
-  const [method, setMethod] = useState<"upi" | "card">("upi");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const x = book.data;
@@ -35,7 +34,7 @@ export function Checkout({ id }: { id: string }) {
         <TopBar title={t("Checkout", "भुगतान")} back={back} />
         <h1 className="display h2">{t("Sign in to keep this book", "यह किताब रखने के लिए लॉग इन करें")}</h1>
         <p className="muted">
-          {t("Your shelf keeps every book you buy, on any device you sign in from.", "आपकी खरीदी हर किताब आपकी शेल्फ़ पर रहती है।")}
+          {serviceMode && !x.sample ? t("Your shelf keeps every book you buy, on any device you sign in from.", "आपकी खरीदी हर किताब आपकी शेल्फ़ पर रहती है।") : t("Your demo shelf stays in this browser.", "आपकी डेमो शेल्फ़ इसी ब्राउज़र में रहती है।")}
         </p>
         <ButtonLink href={`/auth?next=${encodeURIComponent(back + "/checkout")}`} size="big" block>
           {t("Sign in or create an account", "लॉग इन करें या खाता बनाएँ")}
@@ -118,23 +117,6 @@ export function Checkout({ id }: { id: string }) {
           </div>
         </dl>
       )}
-      {x.price > 0 && (
-        <fieldset className="pay-methods">
-          <legend className="label">{t("Pay with", "भुगतान का तरीका")}</legend>
-          {(
-            [
-              ["upi", Smartphone, "UPI", "UPI"],
-              ["card", CreditCard, "Card", "कार्ड"],
-            ] as const
-          ).map(([v, Icon, en, hi]) => (
-            <label key={v} className="pay-method" data-checked={method === v}>
-              <input type="radio" name="pay" value={v} checked={method === v} onChange={() => setMethod(v)} />
-              <Icon aria-hidden />
-              {t(en, hi)}
-            </label>
-          ))}
-        </fieldset>
-      )}
       <p className="demo-note">
         {t("Demo purchase: no money moves and no payment details are asked for.", "डेमो खरीद: कोई पैसा नहीं कटता और भुगतान की जानकारी नहीं माँगी जाती।")}
       </p>
@@ -142,7 +124,7 @@ export function Checkout({ id }: { id: string }) {
         {busy
           ? t("Adding…", "जोड़ रहे हैं…")
           : x.price
-            ? t(`Pay ${formatInr(x.price)} (demo)`, `${formatInr(x.price)} दें (डेमो)`)
+            ? t("Add to shelf — demo", "शेल्फ़ में जोड़ें — डेमो")
             : t("Add to my shelf", "मेरी किताबों में जोड़ें")}
       </Button>
     </div>

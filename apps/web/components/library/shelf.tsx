@@ -11,7 +11,7 @@ import { BookCard } from "@/components/ui/book-card";
 import { ButtonLink } from "@/components/ui/button";
 import { Plate } from "@/components/ui/plate";
 import { TopBar } from "@/components/shell/app-shell";
-import { DraftRow } from "./kitchen";
+import { DraftRow, FeedbackLink } from "./kitchen";
 
 type Tab = "mine" | "drafts" | "bought";
 
@@ -65,6 +65,7 @@ function ShelfInner() {
     bought: t("Bought", "खरीदी हुई"),
   };
   const loading = tab === "bought" ? bought.loading && !bought.data : mine.loading && !mine.data;
+  const selected = tab === "bought" ? bought : mine;
 
   async function remove(book: Book) {
     const name = b(book.ledger.dish.name) || t("this draft", "यह ड्राफ़्ट");
@@ -88,23 +89,29 @@ function ShelfInner() {
         {(["mine", "drafts", "bought"] as Tab[]).map((k) => (
           <Link key={k} href={`/shelf?tab=${k}`} role="tab" aria-selected={tab === k} replace scroll={false}>
             {labels[k]}
-            <span className="count num">{counts[k]}</span>
+            {(k === "bought" ? bought.data : mine.data) && <span className="count num">{counts[k]}</span>}
           </Link>
         ))}
       </nav>
 
       <section role="tabpanel" aria-label={labels[tab]}>
+        {selected.error && selected.data && <p role="alert">{t("Could not refresh. Showing your last loaded books.", "ताज़ा जानकारी नहीं मिल सकी। पिछली लोड की हुई किताबें दिख रही हैं।")} <button className="btn quiet" onClick={selected.reload}>{t("Try again", "फिर कोशिश करें")}</button></p>}
         {loading ? (
           <div className="book-grid">
             {[0, 1, 2].map((i) => (
               <div key={i} className="skeleton" style={{ aspectRatio: "4 / 3" }} />
             ))}
           </div>
+        ) : selected.error && !selected.data ? (
+          <div role="alert"><p>{t("Could not load your shelf. Your books may still be safe; please try again.", "आपकी शेल्फ़ लोड नहीं हो सकी। आपकी किताबें सुरक्षित हो सकती हैं; फिर कोशिश करें।")}</p><button className="btn secondary" onClick={selected.reload}>{t("Try again", "फिर कोशिश करें")}</button></div>
         ) : tab === "mine" ? (
           finished.length ? (
             <div className="book-grid four">
               {finished.map((x) => (
-                <BookCard key={x.id} book={x} href={`/book/${x.id}`} />
+                <div className="bought-row" key={x.id}>
+                  <BookCard book={x} href={`/book/${x.id}`} />
+                  <FeedbackLink book={x} />
+                </div>
               ))}
             </div>
           ) : (

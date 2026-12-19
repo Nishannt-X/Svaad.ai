@@ -15,7 +15,8 @@ export function CookProfile({ id }: { id: string }) {
     return (
       <div className="market-empty">
         <TopBar title={t("Cook", "रसोइया")} back="/market" />
-        <h1 className="display h2">{t("We could not find this cook", "यह रसोइया नहीं मिलीं")}</h1>
+        <h1 className="display h2">{page.error ? t("Could not load this cook", "रसोइये की जानकारी लोड नहीं हो सकी") : t("We could not find this cook", "यह रसोइया नहीं मिलीं")}</h1>
+        {page.error && <button className="btn secondary" onClick={page.reload}>{t("Try again", "फिर कोशिश करें")}</button>}
         <ButtonLink href="/market" variant="secondary">{t("Back to the market", "बाज़ार पर लौटें")}</ButtonLink>
       </div>
     );
@@ -32,6 +33,7 @@ export function CookProfile({ id }: { id: string }) {
         <CookAvatar cook={cook} fallbackArt={books[0]?.art} className="cook-portrait" />
         <div className="cook-intro">
           <h1 className="display h1">{b(cook.name)}</h1>
+          {cook.sample && <p className="muted">{t("Fictional sample cook", "काल्पनिक नमूना रसोइया")}</p>}
           <p className="muted">{[b(cook.place), b(cook.since)].filter(Boolean).join(" · ")}</p>
           {cook.quote.en && <blockquote className="display cook-quote">“{b(cook.quote)}”</blockquote>}
           <dl className="cook-stats">

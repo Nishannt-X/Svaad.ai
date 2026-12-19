@@ -73,6 +73,11 @@
   margin: 28px 0 8px;
 }
 .au-intro { margin: 0 0 16px; }
+.au-explore { margin: 0 0 16px; }
+.au-preferences { border: 1px solid var(--color-rule); border-radius: var(--radius-md); background: var(--color-page); }
+.au-preferences summary { padding: 14px 16px; cursor: pointer; font-weight: 500; }
+.au-preferences summary small { display: block; margin: 4px 0 0 20px; color: var(--color-ink-2); font-weight: 400; }
+.au-preferences-content { display: grid; gap: var(--space-6); padding: 0 16px 16px; }
 .au-form {
   display: grid;
   gap: var(--space-6);
@@ -163,7 +168,7 @@
 .au-role svg {
   width: 26px;
   height: 26px;
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
 }
 .au-role b {
   display: block;
@@ -630,3 +635,5 @@
   margin: 0;
   font-size: 0.95rem;
 }
+
+#mem-title { scroll-margin-top: 88px; }

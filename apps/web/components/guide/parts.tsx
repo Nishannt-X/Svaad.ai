@@ -6,6 +6,7 @@ import { useApp } from "@/lib/app";
 import { canListen, grabJpeg, openCamera } from "@/lib/session/media";
 import { clock, remaining, type KitchenTimer } from "@/lib/guide/timers";
 import type { Bi } from "@/lib/model";
+import { useModal } from "@/lib/use-modal";
 
 export function TimerChips({
   timers,
@@ -112,6 +113,7 @@ export function CameraSheet({
   onCapture: (jpeg: string) => void;
   onClose: (failed?: boolean) => void;
 }) {
+  const modal = useModal(true, () => onClose());
   const { t } = useApp();
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"opening" | "ready" | "failed">("opening");
@@ -138,7 +140,7 @@ export function CameraSheet({
     setTimeout(() => onCapture(jpeg), 220);
   };
   return (
-    <div className="g-camera" role="dialog" aria-modal="true" aria-label={t("Show the pan", "कड़ाही दिखाइए")}>
+    <div ref={modal} tabIndex={-1} className="g-camera" role="dialog" aria-modal="true" aria-label={t("Show the pan", "कड़ाही दिखाइए")}>
       <video ref={video} className="g-camera-video" playsInline muted />
       <div className="g-camera-frame" aria-hidden>
         <span />
@@ -191,6 +193,7 @@ export function AskSheet({
   onClose: () => void;
   onCamera: () => void;
 }) {
+  const modal = useModal(true, onClose);
   const { t } = useApp();
   const [typing, setTyping] = useState(!canListen() && !serverListening);
   const [text, setText] = useState("");
@@ -198,6 +201,8 @@ export function AskSheet({
     <div className="g-sheet-wrap" onClick={onClose}>
       <div
         className="g-sheet"
+        ref={modal}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t("Ask a doubt", "सवाल पूछें")}

@@ -317,6 +317,10 @@ export const regionalBooks: Book[] = [
       ["Oil", "तेल", "two tablespoons", "said", 2, "tbsp"],
       ["Salt", "नमक", "to taste", "estimated"],
     ],
+    utensils: [
+      ["Kadhai", "कड़ाही"],
+      ["Sieve", "छलनी"],
+    ],
     steps: [
       {
         en: "Fry the peanuts in the oil first and lift them out.",
@@ -378,6 +382,10 @@ export const regionalBooks: Book[] = [
       ["Salt", "नमक", "to taste", "estimated"],
       ["Lime", "नींबू", "half", "said", 0.5, "piece"],
       ["Hot water", "गरम पानी", "half a cup", "said", 0.5, "cup"],
+    ],
+    utensils: [
+      ["Steel tiffin bowl", "स्टील का टिफ़िन"],
+      ["Kettle", "केतली"],
     ],
     steps: [
       {
@@ -585,6 +593,10 @@ export const regionalBooks: Book[] = [
       ["Mustard seeds and curry leaves", "राई और कढ़ी पत्ता", "as usual", "estimated"],
       ["Salt", "नमक", "to taste", "estimated"],
     ],
+    utensils: [
+      ["Mixer grinder", "मिक्सर ग्राइंडर"],
+      ["Kadhai", "कड़ाही"],
+    ],
     steps: [
       {
         en: "Pulse coconut, chillies, shallots and turmeric. Do not grind to a paste.",
@@ -653,6 +665,11 @@ export const regionalBooks: Book[] = [
       ["Turmeric and coriander powder", "हल्दी और धनिया पाउडर", "andaaz se", "estimated"],
       ["Salt", "नमक", "andaaz se", "estimated"],
     ],
+    utensils: [
+      ["Rolling board & pin", "चकला और बेलन"],
+      ["Boiling pot", "उबालने का बर्तन"],
+      ["Kadhai", "कड़ाही"],
+    ],
     steps: [
       {
         en: "Knead besan with a spoon of ghee, carom, chilli, salt and a little curd into a stiff dough. Roll into finger-thick logs.",
@@ -720,6 +737,9 @@ export const regionalBooks: Book[] = [
       ["Salt", "नमक", "andaaz se", "estimated"],
       ["Water", "पानी", "do glass", "said", 2, "glass"],
     ],
+    utensils: [
+      ["Heavy pot with lid", "ढक्कन वाला भारी बर्तन"],
+    ],
     steps: [
       {
         en: "Heat the mustard oil until it smokes, then let it cool a little.",
@@ -778,6 +798,10 @@ export const regionalBooks: Book[] = [
       ["Fenugreek seeds", "मेथी दाना", "chutki bhar", "estimated", 1, "pinch"],
       ["Lemon", "नींबू", "aadha", "said", 0.5, "piece"],
       ["Salt", "नमक", "andaaz se", "estimated"],
+    ],
+    utensils: [
+      ["Frying pan", "फ्राई पैन"],
+      ["Kadhai", "कड़ाही"],
     ],
     steps: [
       {
@@ -844,6 +868,11 @@ export const regionalBooks: Book[] = [
       ["Lemon", "नींबू", "aadha", "said", 0.5, "piece"],
       ["Ghee for the tava", "तवे के लिए घी", "jitna lage", "estimated"],
     ],
+    utensils: [
+      ["Rolling board & pin", "चकला और बेलन"],
+      ["Iron tava", "लोहे का तवा"],
+      ["Mixing bowl", "गूँथने का कटोरा"],
+    ],
     steps: [
       {
         en: "Knead a soft dough and rest it covered.",
@@ -904,6 +933,10 @@ export const regionalBooks: Book[] = [
       ["Curry leaves", "कढ़ी पत्ता", "do daal", "said", 2, "sprig"],
       ["Oil", "तेल", "do chammach", "said", 2, "tbsp"],
       ["Salt and chilli", "नमक और मिर्च", "andaaz se", "estimated"],
+    ],
+    utensils: [
+      ["Pressure cooker", "कुकर"],
+      ["Small tadka pan", "छोटा तड़का पैन"],
     ],
     steps: [
       {
@@ -966,6 +999,11 @@ export const regionalBooks: Book[] = [
       ["Green chilli", "हरी मिर्च", "one, slit", "said", 1, "piece"],
       ["Salt", "नमक", "a little", "estimated"],
       ["Coriander", "धनिया", "for the top", "estimated"],
+    ],
+    utensils: [
+      ["Strainer", "छलनी"],
+      ["Serving bowl", "परोसने का कटोरा"],
+      ["Glass", "गिलास"],
     ],
     steps: [
       {
@@ -1097,6 +1135,10 @@ export const regionalBooks: Book[] = [
       ["Cumin", "जीरा", "ek chammach", "said", 1, "tsp"],
       ["Salt", "नमक", "andaaz se", "estimated"],
     ],
+    utensils: [
+      ["Heavy pot", "भारी बर्तन"],
+      ["Small tadka pan", "छोटा तड़का पैन"],
+    ],
     steps: [
       {
         en: "Cook the dal with water, turmeric and salt.",
@@ -1157,6 +1199,10 @@ export const regionalBooks: Book[] = [
       ["Cumin", "जीरा", "one teaspoon", "said", 1, "tsp"],
       ["Dried red chillies", "सूखी लाल मिर्च", "two", "said", 2, "piece"],
       ["Salt", "नमक", "to taste", "estimated"],
+    ],
+    utensils: [
+      ["Heavy pot with lid", "ढक्कन वाला भारी बर्तन"],
+      ["Small tadka pan", "छोटा तड़का पैन"],
     ],
     steps: [
       {

@@ -2,11 +2,14 @@
 import Link from "next/link";
 import { useApp } from "@/lib/app";
 import { Brand } from "./brand";
-import { LangToggle } from "./app-shell";
+import { AccountLink, LangToggle } from "./app-shell";
+import { ThemeToggle } from "./theme-toggle";
+import { CookingPot } from "lucide-react";
 
 /** Marketing and auth pages: a quiet header, no app navigation. */
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const { t } = useApp();
+
   return (
     <>
       <a href="#content" className="skip">
@@ -15,13 +18,15 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <header className="mast">
         <Brand />
         <div className="mast-tools">
-          <LangToggle />
-          <Link href="/kitchen" className="btn secondary" style={{ minHeight: 42 }}>
-            {t("My kitchen", "मेरी रसोई")}
+          <div className="mast-preferences">
+            <ThemeToggle />
+            <LangToggle />
+          </div>
+          <Link href="/kitchen" className="btn secondary mast-kitchen" style={{ minHeight: 48 }} aria-label={t("My kitchen", "मेरी रसोई")}>
+            <CookingPot className="mast-kitchen-icon" aria-hidden />
+            <span className="mast-kitchen-label">{t("My kitchen", "मेरी रसोई")}</span>
           </Link>
-          <Link href="/auth" className="btn primary" style={{ minHeight: 42 }}>
-            {t("Sign in", "लॉग इन")}
-          </Link>
+          <AccountLink primary />
         </div>
       </header>
       <main id="content">{children}</main>
