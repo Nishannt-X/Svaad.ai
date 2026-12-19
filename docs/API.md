@@ -131,10 +131,11 @@ session.end                     ─────▶
 | `camera.frame` | `jpeg` (base64, no `data:` prefix), `requestId?`, `reason` (`requested`/`photo`/`cook`), `stepId?` | Reply to `agent.request_camera` or `agent.capture_photo`, or the cook tapped capture. Keep it ≤ ~400 KB (1024 px long edge). |
 | `camera.unavailable` | `requestId?` | Camera off or declined; the agent moves on without it. |
 | `client.interrupt` | | Barge-in by tap. Server stops TTS and listens. |
+| `client.activity` | | The cook is typing or using the browser's speech engine. Send at most every 1.5 s while the answer is being written, so Svaad keeps waiting for it. |
 | `client.playback` | `utteranceId`, `state` (`started`/`ended`/`stopped`) | Report playback so the server can ignore its own voice (echo) and time turn-taking. |
 | `timer.done` | `timerId` | A timer the agent set has finished on the device. |
 | `guide.control` | `action` (`next`/`previous`/`repeat`/`goto`), `stepIndex?` | Cook-along buttons; voice does the same. |
-| `session.end` | | Finish. The server reconciles the ledger and saves it. |
+| `session.end` | `clarify?` | In capture mode, `clarify: true` gives Svaad time to ask essential recipe questions by voice before saving. Keep the mic and audio playback active while it asks. Omit `clarify` or set it to `false` to save immediately. |
 | `ping` | `t?` | Keep-alive; answered by `pong`. Send every 20 s. |
 
 ### Server → client
@@ -158,7 +159,8 @@ session.end                     ─────▶
 | `guide.step` | `stepIndex` (0-based), `totalSteps`, `step` | Cook-along: the current step. |
 | `turn.metrics` | `turnId`, `sttFinalMs`, `llmMs`, `ttsFirstAudioMs`, `totalMs`, `model` | Latency per turn (debug overlay). |
 | `agent.note` | `id`, `kind`, `text {en,hi}` | A chip for the live "thinking" strip. `kind: "memory"` = Svaad used or saved a fact from cook memory. |
-| `session.ended` | `recipeId`, `ledger` | Final ledger after reconciliation. |
+| `session.clarifying` | | The capture session is asking its final voice questions. Offer **Finish now** to save immediately. |
+| `session.ended` | `recipeId`, `ledger` | Saved ledger. Background reconciliation may update the draft. |
 | `error` | `code`, `message`, `retryable` | Codes: `bad_message`, `unauthorized`, `not_found`, `stt_unavailable`, `tts_unavailable`, `llm_timeout`, `llm_error`, `internal`. |
 | `pong` | `t?` | |
 

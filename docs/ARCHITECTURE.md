@@ -219,6 +219,15 @@ During recipe recording, the quiet interval and transcript finalization can over
 Model and TTS latency follow that interval. The 800 ms target measures the pause before
 processing the recording turn. The first audible reply can take longer.
 
+The capture session asks about a missing or unclear amount after about 8 seconds of
+quiet (`CLARIFY_ASK_MS`). When the cook finishes, the call stays open and Svaad asks what
+is still missing aloud, one question at a time: how meat or eggs are known to be done,
+amounts, when unused ingredients go in, and how a cooking step ends. A question the reply
+does not settle is asked once more, and a declined one is never repeated. The call ends
+when nothing is open, after two questions without a reply, or after 3 minutes. **Finish
+now** ends it immediately. Unanswered details stay open in the notebook, and Svaad asks
+them again if the cook continues the recording.
+
 ## Data
 
 | Entity | DynamoDB table (key) | GSIs |
