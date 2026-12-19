@@ -483,7 +483,7 @@ textarea.input {
   bottom: 0;
   z-index: 40;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
   height: calc(var(--tabbar) + env(safe-area-inset-bottom));
   padding: 0 4px env(safe-area-inset-bottom);

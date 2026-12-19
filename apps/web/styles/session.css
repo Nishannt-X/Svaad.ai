@@ -3,6 +3,7 @@
 /* ---------- Record start ---------- */
 .rs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   padding-top: 8px;
 }
@@ -45,7 +46,7 @@
 }
 .rs-langs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .rs-lang {
@@ -73,6 +74,15 @@
   font-size: 0.78rem;
   opacity: 0.75;
   line-height: 1.25;
+}
+@media (max-width: 599px) {
+  .rs { gap: 18px; }
+  .rs-hero { gap: 14px; }
+  .rs-hero-text h1 { font-size: clamp(2rem, 9vw, 2.8rem); }
+  .rs-hero-text .lede { font-size: 1rem; }
+  .rs-panel { padding: 16px; }
+  .rs-lang { min-width: 0; padding: 8px 4px; }
+  .rs-lang-name { font-size: 1rem; }
 }
 .rs-cam {
   display: flex;
