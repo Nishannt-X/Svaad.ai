@@ -33,6 +33,8 @@ Exit: a real cooking session gives a downloadable book on a public link.
 - [ ] AI walkthrough for first-time users
 - [x] Buyer feedback, grouped cook questions, owner review and quiet-moment follow-up
 - [x] Fridge photo recognition, ingredient confirmation and community recipe matching
+- [x] Fridge suggestions by craving (eight tastes) and meal time (from the clock, changeable), using hidden dish tags
+- [x] Meal times configurable per device in Profile
 - [ ] Someone new cooks from a book
 - [ ] Demo video started
 

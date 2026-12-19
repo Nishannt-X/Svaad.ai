@@ -637,3 +637,12 @@
 }
 
 #mem-title { scroll-margin-top: 88px; }
+/* Meal times (profile). */
+.pf-times p { margin: 0; }
+.pf-times-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.pf-times .input[type="time"] { width: 100%; min-height: 48px; }
+.pf-times .input:disabled { opacity: .5; }
+.pf-check { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; font-weight: 500; cursor: pointer; }
+.pf-check input { accent-color: var(--color-leaf); width: 18px; height: 18px; }
+.pf-times-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.pf-error { color: var(--color-chilli-text); }
