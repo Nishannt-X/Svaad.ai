@@ -22,6 +22,8 @@ export interface SttStream {
 
 export interface SttProvider {
   readonly name: string;
+  /** Quiet already elapsed when the provider reports speech end. */
+  readonly endpointSilenceMs?: number;
   open(opts: { lang: "hi" | "en" | "hinglish" | "auto" }, events: SttEvents): Promise<SttStream>;
 }
 
