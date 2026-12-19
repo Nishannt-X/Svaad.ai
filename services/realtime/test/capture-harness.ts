@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, jest, spyOn } from "bun:test";
 import { setImmediate } from "node:timers/promises";
 import type { ServerMessage } from "@svaad/contracts";
-import { getApp, setApp } from "../src/app/context";
+import { getApp, setApp, newRecipeRecord } from "../src/app/context";
 import { config } from "../src/config";
 import { setBedrockClient } from "../src/llm/bedrock";
 import { Session } from "../src/session/session";
@@ -55,7 +55,7 @@ export type Reply = {
   camera?: { reason: string; step_ref: string | null };
 };
 
-export async function capture(reply: (prompt: string) => Reply | Promise<Reply>, greetingTail?: Promise<void>, opening?: Reply) {
+export async function capture(reply: (prompt: string) => Reply | Promise<Reply>, greetingTail?: Promise<void>, opening?: Reply, fresh = false) {
   const messages: ServerMessage[] = [];
   const prompts: string[] = [];
   const synthesis: string[] = [];
@@ -117,7 +117,10 @@ export async function capture(reply: (prompt: string) => Reply | Promise<Reply>,
   // scribe/review workflow outside the voice path under test.
   spyOn(session as unknown as { finishInBackground(): Promise<void> }, "finishInBackground").mockResolvedValue(undefined);
   activeSession = session;
-  await session.onText(JSON.stringify({ type: "session.start", mode: "capture", lang: "en" }));
+  // Scripted openings use the contextual greeting of a resumed recording.
+  const draft = newRecipeRecord("cook");
+  if (!fresh) await store.putRecipe(draft);
+  await session.onText(JSON.stringify({ type: "session.start", mode: "capture", lang: fresh ? "hi" : "en", recipeId: fresh ? undefined : draft.recipeId }));
   await setImmediate();
   return {
     session, stt, synthesis, prompts, messages, saveSession,

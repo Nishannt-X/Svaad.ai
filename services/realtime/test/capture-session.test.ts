@@ -27,7 +27,7 @@ test("stops immediately, merges speech across endpoints, keeps short answers and
   call.stt.onSpeechEnd();
   call.stt.onTranscript("then I stir", "b", "en");
   await advance(449);
-  expect(call.prompts).toHaveLength(1);
+  expect(call.prompts).toHaveLength(2);
   expect(call.audio()).toHaveLength(audio);
   await advance(1);
   expect(call.prompts[1]).toContain('COOK JUST SAID: "Two cups of water then I stir"');
@@ -209,8 +209,10 @@ test("answers consecutive Hindi transcripts when the provider skips processing",
   for (const [i, text] of words.entries()) {
     call.stt.onSpeechStart();
     call.stt.onTranscript(text, String(i), "hi");
+    const count = call.audio().length;
     await advance(799);
-    expect(call.prompts).toHaveLength(i + 1);
+    expect(call.prompts).toHaveLength(i + 2);
+    expect(call.audio()).toHaveLength(count);
     await advance(1);
     expect(call.prompts[i + 1]).toContain(text);
     expect(call.synthesis.at(-1)).toBe("आगे बताइए।");
@@ -226,5 +228,56 @@ test("an empty final without processing releases playback after quiet", async ()
   await advance(800);
   expect(call.synthesis.length).toBeGreaterThan(2);
   expect(call.prompts).toHaveLength(1);
+  await call.finish();
+});
+
+test("fresh Hindi greeting is immediate, then model work overlaps quiet without committing a stale quantity", async () => {
+  const call = await capture((prompt) => {
+    const corrected = prompt.includes("दो कप");
+    return {
+      action: "speak", say: corrected ? "जी, दो कप।" : "जी, एक कप।",
+      ops: [{ ...water, amount: corrected ? 2 : 1, unit: "cup", provenance: "said" }],
+    };
+  }, undefined, undefined, true);
+  expect(call.say().at(-1)).toContain("किस नाम");
+  expect(call.prompts).toHaveLength(0);
+  await advance(3000);
+  const greeting = call.audio().length;
+  call.stt.onSpeechStart();
+  call.stt.onTranscript("एक कप पानी", "a", "hi");
+  await advance(1);
+  expect(call.prompts[0]).toContain("एक कप पानी");
+  expect(call.prompts[0]).toContain("किस नाम");
+  expect(call.audio()).toHaveLength(greeting);
+  call.stt.onSpeechStart();
+  await advance(1000);
+  expect(call.messages.some(m => m.type === "ledger.update")).toBe(false);
+  expect(call.audio()).toHaveLength(greeting);
+  call.stt.onTranscript("नहीं, दो कप", "b", "hi");
+  await advance(800);
+  expect(call.prompts[1]).toContain("एक कप पानी नहीं, दो कप");
+  expect(call.synthesis.slice(greeting)).toEqual(["जी, दो कप।"]);
+  const updates = call.messages.filter(m => m.type === "ledger.update");
+  expect(updates).toHaveLength(1);
+  expect(updates[0]?.ledger.ingredients[0]?.quantity.amount).toBe(2);
+  await call.finish();
+});
+
+test("a 900 ms model response overlaps the full quiet window instead of starting after it", async () => {
+  const answer = Promise.withResolvers<Reply>();
+  const call = await capture(() => answer.promise, undefined, undefined, true);
+  await advance(3000);
+  call.stt.onSpeechStart();
+  call.stt.onTranscript("ठीक है, तो पहले आप थोड़ी सी Maggi डाल लीजिए।", "maggi", "hi");
+  await advance(0);
+  expect(call.prompts).toHaveLength(1);
+  expect(call.prompts[0]).toContain("थोड़ी सी Maggi");
+  const before = call.audio().length;
+  await advance(800);
+  expect(call.audio()).toHaveLength(before);
+  await advance(100);
+  answer.resolve({ action: "speak", say: "जी, थोड़ी सी मैगी। कितनी डालनी है, एक पैकेट?" });
+  await setImmediate();
+  expect(call.synthesis.slice(before)).toEqual(["जी, थोड़ी सी मैगी।", "कितनी डालनी है, एक पैकेट?"]);
   await call.finish();
 });

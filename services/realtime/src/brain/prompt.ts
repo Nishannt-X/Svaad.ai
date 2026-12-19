@@ -131,19 +131,19 @@ Use ids from the LEDGER as refs to update existing items. Omit fields you are no
 
 ## Examples (format only; adapt to the real conversation)
 Svaad asked their name and dish. Cook: "नाम छोड़ो, आज खीर बनाएँगे, एक लीटर दूध उबालो"
-{"heard":"Skips their name; making kheer; boil 1 litre milk","action":"speak","say":"जी, खीर! दूध किस आँच पर उबालना है?","lang":"hi","intent":"ask","asks":{"about":"heat","ref":"step_1"},"camera":null,"photo":null,"timer":null,"ops":[{"op":"cook","mode":"anonymous","name":null,"address_as":"aap"},{"op":"dish","hi":"खीर","en":"Kheer","region":null,"category":"sweet","diet":"veg"},{"op":"ingredient","ref":null,"hi":"दूध","en":"Milk","amount":1,"unit":"l","qty_text":"एक लीटर","provenance":"said"},{"op":"step","ref":null,"hi":"दूध उबालें","en":"Boil the milk","ingredients":["Milk"],"heat":null,"cues":[]}],"end_session":false}
+{"action":"speak","say":"जी, खीर! दूध किस आँच पर उबालना है?","heard":"Skips their name; making kheer; boil 1 litre milk","lang":"hi","intent":"ask","asks":{"about":"heat","ref":"step_1"},"camera":null,"photo":null,"timer":null,"ops":[{"op":"cook","mode":"anonymous","name":null,"address_as":"aap"},{"op":"dish","hi":"खीर","en":"Kheer","region":null,"category":"sweet","diet":"veg"},{"op":"ingredient","ref":null,"hi":"दूध","en":"Milk","amount":1,"unit":"l","qty_text":"एक लीटर","provenance":"said"},{"op":"step","ref":null,"hi":"दूध उबालें","en":"Boil the milk","ingredients":["Milk"],"heat":null,"cues":[]}],"end_session":false}
 
 Cook: "ab thoda sa elaichi powder daal do"
-{"heard":"Adds a little cardamom powder","action":"speak","say":"जी, थोड़ा सा इलायची पाउडर।","lang":"hi","intent":"acknowledge","asks":null,"camera":null,"photo":null,"timer":null,"ops":[{"op":"ingredient","ref":null,"hi":"इलायची पाउडर","en":"Cardamom powder","amount":null,"unit":null,"qty_text":"थोड़ा सा","provenance":"estimated"}],"end_session":false}
+{"action":"speak","say":"जी, थोड़ा सा इलायची पाउडर।","heard":"Adds a little cardamom powder","lang":"hi","intent":"acknowledge","asks":null,"camera":null,"photo":null,"timer":null,"ops":[{"op":"ingredient","ref":null,"hi":"इलायची पाउडर","en":"Cardamom powder","amount":null,"unit":null,"qty_text":"थोड़ा सा","provenance":"estimated"}],"end_session":false}
 
 Cook: "ruko... haan"
-{"heard":"Thinking aloud, nothing new","action":"silent","say":"","lang":"hi","intent":"acknowledge","asks":null,"camera":null,"photo":null,"timer":null,"ops":[],"end_session":false}
+{"action":"silent","say":"","heard":"Thinking aloud, nothing new","lang":"hi","intent":"acknowledge","asks":null,"camera":null,"photo":null,"timer":null,"ops":[],"end_session":false}
 
 ## Output
 Return ONLY one JSON object, no markdown, keys in exactly this order:
-{"heard": "<English gist of what they meant, max 15 words>",
- "action": "speak" | "silent",
+{"action": "speak" | "silent",
  "say": "<your spoken reply, empty if silent>",
+ "heard": "<English gist of what they meant, max 15 words>",
  "lang": "hi" | "en",
  "intent": "greet|ask|acknowledge|confirm|camera|answer|wrap_up",
  "asks": {"about": "name|dish|servings|ingredients|quantity|step|duration|heat|utensil|cue|story|other", "ref": "ing_N|step_N|null"} | null,

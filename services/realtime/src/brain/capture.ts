@@ -242,6 +242,8 @@ export class CaptureBrain {
       onSayDelta?: (sayPrefix: string, closed: boolean, action: string | null) => void;
       signal?: AbortSignal;
       deferReply?: boolean;
+      /** Speculative inference must not mutate the recipe before quiet. */
+      beforeCommit?: (discardPending: boolean) => Promise<void>;
     } = {},
   ): Promise<TurnOutcome> {
     const hasImage = !!input.images?.length;
@@ -303,6 +305,10 @@ export class CaptureBrain {
       }
     }
 
+    if (hooks.beforeCommit) await hooks.beforeCommit(!!failed || decision.heard === "(guardrail)" || decision.action === "silent");
+    if (hooks.signal?.aborted) {
+      return { decision: Decision.parse({ action: "silent" }), ops: [], opErrors: [], ledger: this.ledger, changes: [], timings, model, failed: "aborted", notes: [] };
+    }
     if (decision.action === "silent") decision.say = "";
     const { ops: parsed, errors } = parseOps(decision.ops);
     const ops = parsed.filter((op) => {

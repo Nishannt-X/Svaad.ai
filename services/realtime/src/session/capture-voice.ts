@@ -19,6 +19,11 @@ export class CaptureVoice {
     return this.active || this.timer != null;
   }
 
+  // A complete transcript is safe to reason over while we still hold audio.
+  get resolved() {
+    return !this.active && !this.finalsDue.length;
+  }
+
   waitQuiet(): Promise<void> {
     return this.busy ? new Promise((resolve) => this.waiters.push(resolve)) : Promise.resolve();
   }

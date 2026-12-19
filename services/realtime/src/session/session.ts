@@ -79,6 +79,8 @@ interface Speaking {
   abort: AbortController;
   startedAt: number;
   firstAudioAt: number | null;
+  transcriptAt?: number;
+  lastAudioAt?: number;
   audioMs: number;
   endTimer: ReturnType<typeof setTimeout> | null;
   /** No more text will be added. */
@@ -197,6 +199,7 @@ export class Session {
   private interruptedByWords: InterruptedReply | null = null;
   private lastSaid: { text: string; endedAt: number } | null = null;
   private speechEndAt: number | null = null;
+  private captureFinalAt: number | null = null;
   private photoRequests = new Map<string, { stepId: string | null; caption: Photo["caption"] }>();
   private cameraRequests = new Map<string, string>();
   private timers = new Map<string, { label: string; stepId: string | null }>();
@@ -414,9 +417,20 @@ export class Session {
         this.note("memory", { en: `Known from your profile: ${cook.name}, called ${as}`, hi: `आपकी प्रोफ़ाइल से: ${cook.name}, संबोधन ${as}` });
       }
       if (cook.gender !== "unknown") this.note("memory", { en: `Known: cook is ${cook.gender}`, hi: `पता है: रसोइया ${cook.gender === "male" ? "पुरुष" : "महिला"}` });
-      // The brain writes its own greeting from the ledger. Afterwards, whatever it
-      // asked about (name, dish) counts as asked, so it is not asked twice.
       const brain = this.capture;
+      // Only the context-free introduction is fixed. Returning cooks still
+      // get a personalized greeting based on profile, memory and recipe.
+      if (!msg.recipeId && cook.mode === "unknown" && !brain.cookMemory) {
+        const en = msg.lang === "en";
+        const text = en
+          ? "Hi, I’m Svaad AI. What should I call you?"
+          : "नमस्ते, मैं स्वाद एआई हूँ। आपको किस नाम से बुलाऊँ?";
+        const asks = { about: "name" as const, ref: null };
+        brain.recordSvaad(text, asks);
+        this.recordTurn("svaad", text);
+        this.speak(text, en ? "en" : "hi", "greet").asks = asks;
+        return;
+      }
       this.enqueue(async () => {
         const before = brain.history.length;
         await this.runTurn({ event: sessionStartEvent(msg.lang) });
@@ -663,7 +677,13 @@ export class Session {
       // released a replay. Treat it as speech even without another onset.
       this.interruptCapturePlayback();
       this.acceptCaptureWords(clean);
+      this.captureFinalAt = performance.now();
       this.captureVoice.final(true);
+      // Overlap inference with the quiet window. The existing speech gate
+      // buffers deltas and a continuation aborts the uncommitted turn.
+      if (this.captureVoice.busy && this.captureVoice.resolved && !this.finishing) {
+        this.enqueue(async () => {});
+      }
       return;
     }
     this.onUtterance(clean);
@@ -736,7 +756,9 @@ export class Session {
     const run = async () => {
       if (this.capture) {
         for (;;) {
-          while (this.captureVoice.busy) await this.captureVoice.waitQuiet();
+          while (this.captureVoice.busy && !(this.captureWords.length && this.captureVoice.resolved && !this.finishing)) {
+            await this.captureVoice.waitQuiet();
+          }
           if (this.ended) return;
           if (!this.captureWords.length) break;
           const utterance = this.captureWords.splice(0).join(" ");
@@ -775,13 +797,25 @@ export class Session {
     };
     this.inflight = inflight;
     const captureRevision = this.captureRevision;
-    const t0 = this.speechEndAt && input.utterance ? this.speechEndAt : performance.now();
     const tTurn = performance.now();
-    this.speechEndAt = null;
+    const finalAt = input.utterance ? this.captureFinalAt : null;
+    const t0 = input.utterance ? this.speechEndAt ?? finalAt ?? tTurn : tTurn;
+    if (input.utterance) {
+      this.speechEndAt = null;
+      this.captureFinalAt = null;
+    }
     // Her words may answer the question the session asked last.
     const clarification = input.utterance ? this.clarification : null;
     this.setState("thinking");
     let ttsFirstAudioMs: number | null = null;
+    const firstAudio = (ms: number) => {
+      if (ttsFirstAudioMs != null) return;
+      ttsFirstAudioMs = ms;
+      if (finalAt != null) metric("CaptureResponse", {
+        FinalToFirstAudioMs: performance.now() - finalAt,
+        FinalToTurnMs: tTurn - finalAt,
+      }, { Mode: "capture" });
+    };
     let sayAt: number | null = null;
     let firstTokenMs: number | null = null;
 
@@ -800,7 +834,8 @@ export class Session {
       if (!sp) {
         inflight.spoke = true;
         sayAt = performance.now();
-        sp = this.beginSpeech(isDevanagari(prefix) ? "hi" : "en", "acknowledge", (ms) => (ttsFirstAudioMs ??= ms));
+        sp = this.beginSpeech(isDevanagari(prefix) ? "hi" : "en", "acknowledge", firstAudio);
+        if (finalAt != null) sp.transcriptAt = finalAt;
         inflight.speech = sp;
       }
       if (this.capture) this.pushCaptureSpeech(sp, piece, prefix);
@@ -836,6 +871,10 @@ export class Session {
           onSayDelta: input.interruptedReply || this.finishing ? undefined : onSayDelta,
           signal: abort.signal,
           deferReply: true,
+          beforeCommit: input.utterance ? async (discardPending) => {
+            if (discardPending) pending.length = 0;
+            while (this.captureVoice.busy && !abort.signal.aborted) await this.captureVoice.waitQuiet();
+          } : undefined,
         });
         if (out.failed === "aborted") return;
         for (const n of out.notes) this.note(n.kind, n.text);
@@ -882,7 +921,8 @@ export class Session {
             } else if (!sp) {
               inflight.spoke = true;
               sayAt = performance.now();
-              sp = this.speak(d.say, d.lang === "en" ? "en" : "hi", d.intent, (ms) => (ttsFirstAudioMs ??= ms));
+              sp = this.speak(d.say, d.lang === "en" ? "en" : "hi", d.intent, firstAudio);
+              if (finalAt != null) sp.transcriptAt = finalAt;
             } else {
               (sp as Speaking).intent = d.intent;
               inflight.flush();
@@ -1055,6 +1095,7 @@ export class Session {
             const ms = (c.data.length / 2 / c.sampleRate) * 1000;
             sp.audioMs += ms;
             const now = performance.now();
+            sp.lastAudioAt = now;
             const start = sp.audioEndsAt > now + 5 ? sp.audioEndsAt : now + PLAYBACK_LEAD_MS;
             sp.audioEndsAt = start + ms;
             this.send({ type: "tts.audio", utteranceId: sp.utteranceId, seq: sp.seq++, data: Buffer.from(c.data).toString("base64"), encoding: c.encoding, sampleRate: c.sampleRate });
@@ -1095,6 +1136,9 @@ export class Session {
     void sp.queue.then(() => {
       if (sp.abort.signal.aborted) return;
       sp.synthDone = true;
+      if (sp.transcriptAt != null && !sp.failed && sp.lastAudioAt != null) {
+        metric("CaptureReply", { FinalToFullAudioMs: sp.lastAudioAt - sp.transcriptAt }, { Mode: "capture" });
+      }
       this.send({ type: "tts.end", utteranceId: sp.utteranceId });
       if (sp.failed && sp.firstAudioAt == null) return this.finishSpeaking(sp.utteranceId);
       // If the client never reports playback end, assume it after the audio length.

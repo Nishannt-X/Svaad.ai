@@ -53,7 +53,7 @@ calls Amazon Bedrock once with:
 - what she just said, plus a reply-language hint for that utterance.
 
 The model returns **one JSON decision**, with its keys in a fixed order:
-`heard` (gist), `action` (speak/silent), `say`, `lang`, `intent`, `asks`, `camera`,
+`action` (speak/silent), `say`, `heard` (gist), `lang`, `intent`, `asks`, `camera`,
 `photo`, `timer`, `ops[]`, `end_session`. Because `say` comes early, the session starts
 TTS as soon as that string is complete. The ledger operations stream in after it
 without delaying speech. Each op is validated on its own (zod), so one bad op does not
@@ -220,9 +220,16 @@ Providers sit behind `SttProvider` / `TtsProvider`. Sarvam (`saaras:v4` realtime
 before producing audio. Without speech keys the session runs text-only, using
 `text.input` and captions.
 
-During recipe recording, the quiet interval and transcript finalization can overlap.
-Model and TTS latency follow that interval. The 800 ms target measures the pause before
-processing the recording turn. The first audible reply can take longer.
+For a new cook with no profile or saved context, Svaad asks how to address them
+without waiting for a model response. Returning cooks get a contextual greeting.
+
+Once all pending transcripts arrive, Bedrock can start during the remaining quiet
+interval. Audio and recipe changes wait for quiet. A continuation cancels uncommitted
+work and the next request includes both parts, so a correction can cost another call.
+The same model, recipe context and guardrails apply throughout. CloudWatch records
+`FinalToTurnMs`, `FinalToFirstAudioMs` and `FinalToFullAudioMs` from transcript receipt
+to model dispatch, first audio and completed synthesis. These server timings exclude
+speech recognition, network delivery to the browser and device playback.
 
 The capture session asks about a missing or unclear amount after about 8 seconds of
 quiet (`CLARIFY_ASK_MS`). When the cook finishes, the call stays open and Svaad asks what
