@@ -15,6 +15,12 @@
  * nutrition from raw ingredients (tags earned, salt and saturated fat
  * warnings); it is general information, never medical advice.
  *
+ * Craving and meal: when the request names a craving (sweet, spicy, ...) or a
+ * meal (from the clock or the user's pick), each match gets a fit score from
+ * the recipe's hidden tags (cravings.ts). Fit ranks before everything else,
+ * and splitPicks separates the best-fitting dishes from the rest. The tags
+ * themselves never leave this module.
+ *
  * Import as "@svaad/contracts/fridge": it carries the food table.
  */
 import { z } from "zod";
@@ -22,6 +28,9 @@ import { Bilingual, type RecipeLedger } from "./ledger";
 import { NutritionSummary, type NutritionNote } from "./rest";
 import { compoundLine, nutritionOfLedger, summarize } from "./health/nutrition";
 import { matchByName, words } from "./health/foods";
+import { Meal, Taste, dishTags, fitOf } from "./cravings";
+
+export * from "./cravings";
 
 // ---------------------------------------------------------------- staples
 
@@ -104,6 +113,10 @@ export const FridgeRecipesRequest = z.object({
   staples: z.boolean().default(true),
   /** Within each group, healthier recipes first. */
   healthierFirst: z.boolean().default(true),
+  /** What the user is in the mood for; dishes with this taste come first. */
+  craving: Taste.nullable().default(null),
+  /** The meal being cooked, usually from the clock; dishes eaten then come next. */
+  meal: Meal.nullable().default(null),
 });
 export type FridgeRecipesRequest = z.input<typeof FridgeRecipesRequest>;
 
@@ -136,6 +149,8 @@ export const FridgeMatch = z.object({
   /** Tags earned minus salt and saturated-fat warnings. Higher is healthier. */
   healthScore: z.number(),
   quick: z.boolean(),
+  /** How well it suits the craving (2) and meal (1) asked for; 0 when neither was given or neither fits. */
+  fit: z.number().int().min(0).max(3).default(0),
 });
 export type FridgeMatch = z.infer<typeof FridgeMatch>;
 
@@ -224,13 +239,18 @@ export function groupOf(c: Coverage): FridgeGroup {
 
 const GROUP_ORDER: Record<FridgeGroup, number> = { now: 0, few: 1, more: 2 };
 
-type Rankable = { group: FridgeGroup; healthScore: number; quick: boolean; need: number; have: number; title: Bilingual; recipeId: string };
+type Rankable = { group: FridgeGroup; healthScore: number; quick: boolean; need: number; have: number; title: Bilingual; recipeId: string; fit?: number };
 
-/** Sorts in place and returns the array (see the order at the top of this file). Ties break on title, then id. */
-export function rankMatches<T extends Rankable>(items: T[], opts: { healthierFirst: boolean }): T[] {
+/**
+ * Sorts in place and returns the array (see the order at the top of this
+ * file). Fit comes first unless byFit is false. Ties break on title, then id.
+ */
+export function rankMatches<T extends Rankable>(items: T[], opts: { healthierFirst: boolean; byFit?: boolean }): T[] {
   const share = (x: Rankable) => (x.need ? x.have / x.need : 1);
+  const byFit = opts.byFit ?? true;
   return items.sort(
     (a, b) =>
+      (byFit ? (b.fit ?? 0) - (a.fit ?? 0) : 0) ||
       GROUP_ORDER[a.group] - GROUP_ORDER[b.group] ||
       (opts.healthierFirst ? b.healthScore - a.healthScore : 0) ||
       Number(b.quick) - Number(a.quick) ||
@@ -241,9 +261,38 @@ export function rankMatches<T extends Rankable>(items: T[], opts: { healthierFir
   );
 }
 
-/** A recipe to consider, with what the ranking needs. */
-export interface FridgeCandidate extends Omit<FridgeMatch, "need" | "have" | "missing" | "group" | "quick"> {
+/**
+ * The dishes that suit the moment best (picks) and everything else (rest, in
+ * the usual order without fit). Picks are the matches with the highest fit,
+ * so when nothing has the craving the meal decides, and when nothing fits at
+ * all there are no picks. `fit` is that highest score: 3 craving and meal,
+ * 2 craving only, 1 meal only, 0 none.
+ */
+export function splitPicks<T extends Rankable>(items: T[], opts: { healthierFirst: boolean }): { picks: T[]; rest: T[]; fit: number } {
+  const fit = Math.max(0, ...items.map((m) => m.fit ?? 0));
+  if (!fit) return { picks: [], rest: rankMatches([...items], { ...opts, byFit: false }), fit };
+  const picks = rankMatches(items.filter((m) => m.fit === fit), opts);
+  const rest = rankMatches(items.filter((m) => m.fit !== fit), { ...opts, byFit: false });
+  return { picks, rest, fit };
+}
+
+/**
+ * Ranks and keeps at most `max`, saving a third of the places for dishes
+ * outside the picks, so a long list of picks never pushes out the "more
+ * dishes" fallback (or a dish she can make right now that misses the craving).
+ */
+export function capMatches<T extends Rankable>(items: T[], opts: { healthierFirst: boolean }, max = MAX_MATCHES): T[] {
+  if (items.length <= max) return rankMatches(items, opts);
+  const { picks, rest } = splitPicks(items, opts);
+  const restKeep = Math.min(rest.length, Math.max(max - picks.length, Math.ceil(max / 3)));
+  return rankMatches([...picks.slice(0, max - restKeep), ...rest.slice(0, restKeep)], opts);
+}
+
+/** A recipe to consider, with what the ranking needs. The tags stay on the server side of the match. */
+export interface FridgeCandidate extends Omit<FridgeMatch, "need" | "have" | "missing" | "group" | "quick" | "fit"> {
   ingredients: Line[];
+  meals: Meal[];
+  tastes: Taste[];
 }
 
 export function fridgeCandidate(
@@ -258,6 +307,7 @@ export function fridgeCandidate(
     healthScore: healthScore(nutrition, computed.highlights),
     totalTimeMin: ledger.totalTimeMin,
     ingredients: ledger.ingredients,
+    ...dishTags(ledger),
   };
 }
 
@@ -268,14 +318,20 @@ export const MAX_MATCHES = 30;
  * she has (including staple-only recipes), ranks the rest and keeps the
  * top ones. The returned objects carry no ingredient list.
  */
-export function matchRecipes(have: FridgeHave[], candidates: FridgeCandidate[], opts: { staples: boolean; healthierFirst: boolean }, max = MAX_MATCHES): FridgeMatch[] {
+export function matchRecipes(
+  have: FridgeHave[],
+  candidates: FridgeCandidate[],
+  opts: { staples: boolean; healthierFirst: boolean; craving?: Taste | null; meal?: Meal | null },
+  max = MAX_MATCHES,
+): FridgeMatch[] {
   const p = pantry(have);
   const out: FridgeMatch[] = [];
   for (const c of candidates) {
     const cov = coverageOf(p, c.ingredients, opts);
     if (!c.ingredients.length || cov.need === 0) continue;
     if (cov.have === 0 && cov.need > 0) continue;
-    out.push(FridgeMatch.parse({ ...c, ...cov, group: groupOf(cov), quick: c.totalTimeMin != null && c.totalTimeMin <= QUICK_MIN }));
+    // FridgeMatch.parse drops the ingredient list and the tags.
+    out.push(FridgeMatch.parse({ ...c, ...cov, group: groupOf(cov), quick: c.totalTimeMin != null && c.totalTimeMin <= QUICK_MIN, fit: fitOf(c, opts) }));
   }
-  return rankMatches(out, opts).slice(0, max);
+  return capMatches(out, opts, max);
 }

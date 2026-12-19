@@ -1,6 +1,6 @@
 import {
   FridgeRecipesRequest, FridgeRecipesResponse, FridgeScanResponse, fridgeCandidate,
-  matchRecipes, inventoryKey, rankMatches, MAX_MATCHES, type FridgeItem,
+  matchRecipes, inventoryKey, capMatches, type FridgeItem,
 } from "@svaad/contracts/fridge";
 import { words } from "@svaad/contracts/health";
 import { request, serviceMode } from "./api";
@@ -50,5 +50,5 @@ export async function recipeMatches(input: FridgeRecipesRequest, lang: Lang, sig
     localMatches(input, lang),
   ]);
   const merged = [...FridgeRecipesResponse.parse(remote).items, ...local];
-  return rankMatches(merged, { healthierFirst: input.healthierFirst ?? true }).slice(0, MAX_MATCHES);
+  return capMatches(merged, { healthierFirst: input.healthierFirst ?? true });
 }

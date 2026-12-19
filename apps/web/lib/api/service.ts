@@ -142,6 +142,9 @@ function fromListing(l: Listing): Book {
     category: l.category,
     diet: l.diet,
     description: l.description,
+    // Listings never carry the hidden suggestion tags.
+    meals: [],
+    tastes: [],
   };
   ledger.totalTimeMin = l.totalTimeMin;
   return {

@@ -186,6 +186,16 @@ export type Cook = z.infer<typeof Cook>;
 
 export const Diet = z.enum(["veg", "egg", "nonveg", "vegan", "jain"]);
 
+/** When a dish is usually eaten. Late night counts as snack time. */
+export const MEALS = ["breakfast", "lunch", "snack", "dinner"] as const;
+export const Meal = z.enum(MEALS);
+export type Meal = z.infer<typeof Meal>;
+
+/** Cravings the fridge finder offers. */
+export const TASTES = ["spicy", "sweet", "savory", "tangy", "crunchy", "light", "rich", "cooling"] as const;
+export const Taste = z.enum(TASTES);
+export type Taste = z.infer<typeof Taste>;
+
 export const Dish = z.object({
   name: Bilingual,
   /** Region or community, if mentioned ("Punjabi", "Awadhi"). */
@@ -194,6 +204,12 @@ export const Dish = z.object({
   category: z.string().nullable().default(null),
   diet: Diet.nullable().default(null),
   description: Bilingual.nullable().default(null),
+  /**
+   * Internal tags for suggestions; never shown. Empty means "work it out from
+   * the category and ingredients" (see dishTags in cravings.ts).
+   */
+  meals: z.array(Meal).default([]),
+  tastes: z.array(Taste).default([]),
 });
 export type Dish = z.infer<typeof Dish>;
 

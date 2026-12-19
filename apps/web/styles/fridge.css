@@ -71,3 +71,21 @@
 .fridge-inline .fridge-results { grid-column: 1 / -1; min-width: 0; }
 .fridge-inline .fridge-results:empty { display: none; }
 .fridge-inline .fridge-results > p:first-child { margin-top: 8px; }
+/* Craving and meal chips. */
+.fridge-mood { border: 0; padding: 0; margin: 0; min-width: 0; }
+.fridge-mood legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.fridge-mood .chip:disabled { opacity: .6; cursor: default; }
+.fridge-picks-title { margin-top: 20px; }
+/* Dishes that suit the moment less well, collapsed until asked for. */
+.fridge-more { margin-top: 20px; border-top: 1px solid var(--color-rule); padding-top: 12px; }
+.fridge-more summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-leaf);
+}
+.fridge-more[open] summary { margin-bottom: 4px; }
+.fridge-times { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: .9rem; color: var(--color-leaf); text-decoration: underline; text-underline-offset: 3px; }

@@ -22,6 +22,7 @@ Fix, using the apply_ops tool:
 - Steps that are out of the order she did them in: remove and re-add only if clearly wrong; otherwise leave the order alone.
 - Step ingredient links ("ingredients" on a step).
 - Dish: category, diet, region if she said it, and a one-sentence description (description_hi / description_en) in her spirit. total_time_min only if the conversation supports it.
+- Dish tags for suggestions (never shown to anyone): "meals" = when the dish is usually eaten (breakfast, lunch, snack, dinner) and "tastes" = what it is like (spicy, sweet, savory, tangy, crunchy, light, rich, cooling). List only the ones that clearly fit this dish as she makes it.
 
 Hard rules:
 - NEVER invent a quantity, a heat level or a duration. When you add an amount or a duration, qty_text / duration_text MUST quote her exact words from the conversation, or the edit is rejected.
@@ -33,7 +34,7 @@ Hard rules:
 Call view_ledger if you need the exact current state, call apply_ops once (or a few times) with all fixes, then answer with a one-line summary.
 
 Op formats (same as the live assistant):
-{"op":"dish","hi":..,"en":..,"region":..,"category":..,"diet":..,"description_hi":..,"description_en":..,"total_time_min":..}
+{"op":"dish","hi":..,"en":..,"region":..,"category":..,"diet":..,"description_hi":..,"description_en":..,"total_time_min":..,"meals":["breakfast|lunch|snack|dinner"],"tastes":["spicy|sweet|savory|tangy|crunchy|light|rich|cooling"]}
 {"op":"servings","count":..,"text":..,"provenance":"said|estimated"}
 {"op":"ingredient","ref":"ing_N"|null,"hi":..,"en":..,"amount":..,"unit":..,"qty_text":..,"provenance":"said|seen|estimated|missing","prep_hi":..,"prep_en":..}
 {"op":"remove_ingredient","ref":"ing_N"}
