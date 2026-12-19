@@ -18,8 +18,9 @@ const PRICES = [29, 49, 79, 99];
 
 export function Publish({ id }: { id: string }) {
   const { t } = useApp();
-  const { data: book, loading } = useLoad(() => client.book(id), [id]);
+  const { data: book, loading, error, reload } = useLoad(() => client.book(id), [id]);
   if (loading && !book) return <div className="skeleton" style={{ height: 320, marginTop: 16 }} />;
+  if (error && !book) return <div className="reader-missing" role="alert"><TopBar title={t("Publish", "प्रकाशित करें")} back="/shelf" /><h1 className="display h2">{t("Could not load this book", "यह किताब लोड नहीं हो सकी")}</h1><button className="btn secondary" onClick={reload}>{t("Try again", "फिर कोशिश करें")}</button></div>;
   if (!book || book.access !== "owner")
     return (
       <div className="reader-missing">
@@ -35,8 +36,8 @@ export function Publish({ id }: { id: string }) {
 
 function PublishForm({ book }: { book: Book }) {
   const { t, b, lang, toast } = useApp();
-  const [visibility, setVisibility] = useState<Visibility>(book.visibility === "private" ? "public" : book.visibility);
-  const [price, setPrice] = useState(book.price || 49);
+  const [visibility, setVisibility] = useState<Visibility>(book.visibility);
+  const [price, setPrice] = useState(book.price ?? 49);
   const [custom, setCustom] = useState(PRICES.includes(book.price) || !book.price ? "" : String(book.price));
   const desc = book.ledger.dish.description;
   const [en, setEn] = useState(desc?.en || "");
@@ -59,7 +60,7 @@ function PublishForm({ book }: { book: Book }) {
     try {
       const next = await client.publish(book.id, {
         visibility,
-        price: charge ? price : 0,
+        price,
         description: en || hi ? { en, hi } : undefined,
       });
       setDone(next);
@@ -124,7 +125,7 @@ function PublishForm({ book }: { book: Book }) {
 
   const options: { v: Visibility; icon: typeof Lock; title: string; body: string }[] = [
     { v: "private", icon: Lock, title: t("Only me", "सिर्फ़ मैं"), body: t("Stays on your shelf. Nobody else sees it.", "आपकी शेल्फ़ पर रहेगी। कोई और नहीं देखेगा।") },
-    { v: "unlisted", icon: Users, title: t("Family link", "परिवार का लिंक"), body: t("Anyone you send the link to can open it. Not listed in the market.", "जिसे लिंक भेजें वही खोल सके। बाज़ार में नहीं दिखेगी।") },
+    { v: "unlisted", icon: Users, title: t("Family link", "परिवार का लिंक"), body: t("Anyone with the link can access it. Paid books require a purchase. Not listed in the market.", "लिंक वाला इसे खोल सकता है। कीमत वाली किताब के लिए खरीदना होगा। बाज़ार में नहीं दिखेगी।") },
     { v: "public", icon: Store, title: t("Svaad market", "Svaad बाज़ार"), body: t("Listed for everyone. The cook is credited by name and earns from each copy.", "सबके लिए। रसोइए के नाम से, हर प्रति पर कमाई।") },
   ];
 

@@ -1,7 +1,7 @@
 "use client";
 /**
  * A looping, self-contained picture of a live session for the landing page:
- * Svaad's presence, Hinglish captions with an English gloss, the ledger
+ * Svaad's presence, localized captions, the ledger
  * filling in with provenance stamps, and the moment Svaad asks to see the
  * pan. Scripted and fictional; it never touches the microphone.
  */
@@ -10,79 +10,54 @@ import { useEffect, useState } from "react";
 import { Camera } from "lucide-react";
 import type { Provenance } from "@svaad/contracts";
 import { useApp, useReducedMotion } from "@/lib/app";
+import { bi, type Bi } from "@/lib/model";
 import { Stamp } from "@/components/ui/stamp";
 
 type Who = "cook" | "svaad";
+type PreviewRow = { name: Bi; words: Bi; p: Provenance };
 type Beat = {
   who: Who;
-  text: string;
-  gloss: string;
+  text: Bi;
   state: "listening" | "thinking" | "speaking";
-  row?: { en: string; hi: string; words: string; p: Provenance };
+  row?: PreviewRow;
   camera?: boolean;
   dish?: boolean;
 };
 
 const beats: Beat[] = [
   {
-    who: "svaad",
-    text: "Namaste ji. Aaj kya bana rahi hain?",
-    gloss: "Hello. What are you cooking today?",
-    state: "speaking",
+    who: "cook", state: "listening", dish: true,
+    text: bi("For halwa, grate two kilos of red carrots.", "हलवे के लिए दो किलो लाल गाजर कस लो।"),
   },
   {
-    who: "cook",
-    text: "नाम की ज़रूरत नहीं है, मैं बस आज मैगी बनाना सिखाऊँगी।",
-    gloss: "No need for my name, today I'll just teach Maggi.",
-    state: "listening",
-    dish: true,
+    who: "cook", state: "listening",
+    text: bi("Now pour in this much milk.", "अब इतना दूध डाल दो।"),
+    row: { name: bi("Milk", "दूध"), words: bi("This much", "इतना"), p: "missing" },
   },
   {
-    who: "svaad",
-    text: "Theek hai ji, masala Maggi. Pehle kya daalti hain?",
-    gloss: "All right, masala Maggi. What goes in first?",
-    state: "speaking",
+    who: "svaad", state: "speaking",
+    text: bi("How much milk for two kilos of carrots?", "दो किलो गाजर में कितना दूध डालें?"),
   },
   {
-    who: "cook",
-    text: "Itna paani daalo, ubaal aane do.",
-    gloss: "Put in this much water, let it boil.",
-    state: "listening",
-    row: { en: "Water", hi: "पानी", words: "itna", p: "missing" },
+    who: "cook", state: "listening",
+    text: bi("A litre and a half. Full cream.", "डेढ़ लीटर। फुल क्रीम वाला।"),
+    row: { name: bi("Milk", "दूध"), words: bi("1½ litres", "डेढ़ लीटर"), p: "said" },
   },
   {
-    who: "svaad",
-    text: "Itna matlab kitna ji? Ek cup, ya do?",
-    gloss: "How much is 'this much'? One cup or two?",
-    state: "speaking",
+    who: "svaad", state: "speaking", camera: true,
+    text: bi("Could you show me the ghee?", "ज़रा घी दिखाएँगी?"),
   },
   {
-    who: "cook",
-    text: "Do cup se thoda kam.",
-    gloss: "A little less than two cups.",
-    state: "listening",
-    row: { en: "Water", hi: "पानी", words: "do cup se thoda kam", p: "estimated" },
-  },
-  {
-    who: "svaad",
-    text: "Tadke ka rang ek baari camera mein dikha dijiye.",
-    gloss: "Please show me the colour of the tadka on camera.",
-    state: "speaking",
-    camera: true,
-  },
-  {
-    who: "svaad",
-    text: "Sunehra pyaaz, ek chammach ghee. Photo le li.",
-    gloss: "Golden onions, one spoon of ghee. Photo taken.",
-    state: "thinking",
-    row: { en: "Ghee", hi: "घी", words: "ek chammach", p: "seen" },
+    who: "cook", state: "listening",
+    text: bi("Roast it until it comes away from the sides.", "किनारे छोड़ने तक भूनो।"),
+    row: { name: bi("Ghee", "घी"), words: bi("4 tbsp", "चार बड़े चम्मच"), p: "seen" },
   },
 ];
 
-const fixed = [{ en: "Maggi noodles", hi: "मैगी नूडल्स", words: "do packet", p: "said" as Provenance }];
+const carrots: PreviewRow = { name: bi("Red carrots", "लाल गाजर"), words: bi("2 kg", "दो किलो"), p: "said" };
 
 export function HeroPreview() {
-  const { t, lang } = useApp();
+  const { t, b } = useApp();
   const reduce = useReducedMotion();
   const [i, setI] = useState(reduce ? beats.length - 1 : 0);
   const [flash, setFlash] = useState(false);
@@ -103,15 +78,16 @@ export function HeroPreview() {
 
   const beat = beats[i];
   const seen = beats.slice(0, i + 1);
-  const rows = new Map<string, NonNullable<Beat["row"]>>();
-  for (const b of seen) if (b.row) rows.set(b.row.en, b.row);
+  const rows = new Map<string, PreviewRow>();
+  for (const item of seen) if (item.row) rows.set(item.row.name.en, item.row);
   const dish = seen.some((b) => b.dish);
   const last = seen.filter((b) => b.who !== beat.who).at(-1);
+  const speaker = (who: Who) => who === "svaad" ? t("Svaad", "स्वाद") : t("Cook", "रसोइया");
 
   return (
-    <div className="lp-phone" aria-label={t("A sample live session", "एक नमूना लाइव सत्र")} role="img">
+    <div className="lp-phone" aria-label={t("Sample session. Svaad asks how much milk and records Savitri’s answer of one and a half litres.", "नमूना सत्र। स्वाद दूध की मात्रा पूछकर सावित्री का जवाब डेढ़ लीटर लिखता है।")} role="img">
       <div className="lp-cam">
-        <Image src="/art/kitchen.webp" alt="" fill sizes="(max-width: 900px) 90vw, 420px" priority style={{ objectFit: "cover" }} />
+        <Image src="/art/gajar-halwa.webp" alt="" fill sizes="(max-width: 900px) 90vw, 420px" priority style={{ objectFit: "cover" }} />
         <div className="lp-cam-shade" />
         <span className="lp-live">
           <i aria-hidden /> {t("Sample session", "नमूना सत्र")}
@@ -125,7 +101,7 @@ export function HeroPreview() {
           <div className="lp-camreq">
             <div className="lp-frame" aria-hidden />
             <p>
-              <Camera size={18} aria-hidden /> {t("Svaad wants to see the pan", "Svaad कड़ाही देखना चाहता है")}
+              <Camera size={18} aria-hidden /> {t("Svaad wants to see the pan", "स्वाद कड़ाही देखना चाहता है")}
             </p>
           </div>
         )}
@@ -134,25 +110,24 @@ export function HeroPreview() {
       <div className="lp-captions" aria-hidden>
         {last && (
           <p className={"lp-cap old " + last.who}>
-            <b>{last.who === "svaad" ? "Svaad" : t("Cook", "रसोइया")}</b> {last.text}
+            <b>{speaker(last.who)}</b> {b(last.text)}
           </p>
         )}
         <p key={i} className={"lp-cap " + beat.who}>
-          <b>{beat.who === "svaad" ? "Svaad" : t("Cook", "रसोइया")}</b> {beat.text}
-          {lang === "en" && <small>{beat.gloss}</small>}
+          <b>{speaker(beat.who)}</b> {b(beat.text)}
         </p>
       </div>
       <div className="lp-ledger">
         <div className="lp-ledger-head">
           <span>{t("Recipe so far", "अब तक की रेसिपी")}</span>
-          <b className="display">{dish ? t("Masala Maggi", "मसाला मैगी") : "…"}</b>
+          <b className="display">{dish ? t("Gajar halwa", "गाजर का हलवा") : "…"}</b>
         </div>
         <ul>
-          {(dish ? fixed : []).concat([...rows.values()]).map((r) => (
-            <li key={r.en + r.p} className="lp-row">
-              <span>{lang === "hi" ? r.hi : r.en}</span>
-              <em>{r.words}</em>
-              <Stamp p={r.p} />
+          {[...(dish ? [carrots] : []), ...rows.values()].map((row) => (
+            <li key={row.name.en} className="lp-row">
+              <span>{b(row.name)}</span>
+              <em>{b(row.words)}</em>
+              <Stamp p={row.p} />
             </li>
           ))}
         </ul>

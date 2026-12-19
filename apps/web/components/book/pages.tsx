@@ -28,6 +28,7 @@ import { Cover } from "@/components/ui/plate";
 import { Stamp } from "@/components/ui/stamp";
 import { BrandMark } from "@/components/shell/brand";
 import { ButtonLink } from "@/components/ui/button";
+import { EquipmentPanel } from "./equipment";
 
 type Step = RecipeLedger["steps"][number];
 type Ingredient = RecipeLedger["ingredients"][number];
@@ -401,13 +402,8 @@ export function RecipeSheet({ book }: { book: Book }) {
         <div><dt>{lang === "hi" ? "चरण" : "Steps"}</dt><dd>{steps.length}</dd></div>
         <div><dt>{lang === "hi" ? "सामग्री" : "Ingredients"}</dt><dd>{l.ingredients.length}</dd></div>
       </dl>
-      {l.utensils.length > 0 && <p className="sheet-utensils"><strong>{lang === "hi" ? "बर्तन" : "Equipment"}</strong> {l.utensils.map(u => pick(u.name, lang)).join(" · ")}</p>}
     </header>
-    {steps.length > 0 && <nav className="sheet-step-nav no-print" aria-label={lang === "hi" ? "चरण चुनें" : "Select a recipe step"}>
-      {steps.map((step, index) => <button key={step.id} type="button" aria-pressed={activeStepId === step.id} onClick={() => selectStep(step.id)}>
-        <span>{String(index + 1).padStart(2, "0")}</span><small>{pick(step.action, lang)}</small>
-      </button>)}
-    </nav>}
+    <EquipmentPanel utensils={l.utensils} lang={lang} />
     <ol className="sheet-rows">{rows.map(({ step, ingredients }, index) => {
           const photo = step.photos.find(p => p.url);
           const duration = step.durationText || minutes(step.durationSec, lang);

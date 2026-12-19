@@ -379,13 +379,8 @@ export const serviceClient: KitchenClient = {
     if (filter.health) q.set("health", filter.health);
     if (filter.free) q.set("free", "true");
     if (filter.sort) q.set("sort", filter.sort);
-    let remote: Book[] = [];
-    try {
-      remote = (await all<Listing>("/v1/marketplace/listings?" + q)).map(fromListing);
-      if (filter.region) remote = remote.filter((b) => b.region.en === filter.region);
-    } catch {
-      /* service down: samples still show */
-    }
+    let remote = (await all<Listing>("/v1/marketplace/listings?" + q)).map(fromListing);
+    if (filter.region) remote = remote.filter((b) => b.region.en === filter.region);
     const local = await demoClient.listings(filter);
     return [...remote, ...local];
   },
@@ -397,13 +392,13 @@ export const serviceClient: KitchenClient = {
       if (r.listingId)
         listing = await request<ListingDetail>(
           "/v1/marketplace/listings/" + encodeURIComponent(r.listingId),
-        ).catch(() => undefined);
+        );
       return fromRecipe(r, listing);
     } catch (e) {
       if (!(e instanceof ApiError) || (e.status !== 403 && e.status !== 404)) throw e;
     }
     // Not the owner or a buyer: show the listing preview.
-    const listings = await all<Listing>("/v1/marketplace/listings").catch(() => []);
+    const listings = await all<Listing>("/v1/marketplace/listings");
     const l = listings.find((x) => x.recipeId === id);
     if (!l) return null;
     return fromDetail(
@@ -414,7 +409,7 @@ export const serviceClient: KitchenClient = {
     if (!this.current()?.token || this.current()?.demoCookId) return demoClient.myBooks();
     const list = await all<RecipeSummary>("/v1/recipes");
     const full = await Promise.all(
-      list.map((s) => request<Recipe>("/v1/recipes/" + encodeURIComponent(s.recipeId)).catch(() => null)),
+      list.map((s) => request<Recipe>("/v1/recipes/" + encodeURIComponent(s.recipeId))),
     );
     return full.filter((r): r is Recipe => !!r).map((r) => fromRecipe(r));
   },
@@ -464,7 +459,7 @@ export const serviceClient: KitchenClient = {
   async purchases() {
     const local = await demoClient.purchases();
     if (!this.current()?.token) return local;
-    const remote = await all<Purchase>("/v1/purchases").catch(() => []);
+    const remote = await all<Purchase>("/v1/purchases");
     return [...remote.map(toPurchase), ...local];
   },
   async earnings() {
@@ -501,8 +496,9 @@ export const serviceClient: KitchenClient = {
         joinedAt: r.cook.joinedAt,
       };
       return { cook, books: r.listings.map(fromListing) };
-    } catch {
-      return local;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return local;
+      throw error;
     }
   },
   cooks: demoClient.cooks,

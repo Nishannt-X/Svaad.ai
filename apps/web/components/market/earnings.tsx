@@ -20,7 +20,8 @@ export function Earnings() {
       </div>
     );
   if (e.loading && !e.data) return <div className="skeleton" style={{ height: 360 }} />;
-  const d = e.data!;
+  if (!e.data) return <div className="narrow market-empty" role="alert"><TopBar title={t("Earnings", "कमाई")} /><h1 className="display h2">{t("Could not load your earnings", "आपकी कमाई लोड नहीं हो सकी")}</h1><button className="btn secondary" onClick={e.reload}>{t("Try again", "फिर कोशिश करें")}</button></div>;
+  const d = e.data;
   const date = (iso: string) =>
     new Date(iso).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { day: "numeric", month: "short" });
 

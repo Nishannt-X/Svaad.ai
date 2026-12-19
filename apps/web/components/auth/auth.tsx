@@ -249,6 +249,7 @@ function Auth() {
             <p className="au-intro muted">
               {recovering ? t("We'll email you a code to reset your password.", "पासवर्ड बदलने के लिए हम आपको ईमेल पर कोड भेजेंगे।") : confirming ? t("Enter the code to finish creating your account.", "खाता बनाने के लिए कोड लिखें।") : mode === "signup" ? t("Save your recipes and return to them whenever you like.", "अपनी विधियाँ सहेजें और जब चाहें वापस आएँ।") : t("Sign in to return to your kitchen.", "अपनी रसोई में वापस जाने के लिए लॉग इन करें।")}
             </p>
+            {!confirming && !recovering && <p className="au-fine au-explore"><Link href="/record" className="lp-link">{serviceSessions ? t("Explore recording", "रिकॉर्डिंग के बारे में जानें") : t("Try a sample session without an account", "बिना खाते के नमूना सत्र देखें")}</Link></p>}
             {modeHint && (
               <p className="au-hint" role="status">
                 <Info aria-hidden size={16} /> {modeHint}
@@ -279,12 +280,10 @@ function Auth() {
               ) : (
                 <>
                   {mode === "signup" && (
-                    <>
                       <label className="field">
                         <span>{t("Your name", "आपका नाम")}</span>
                         <input className="input" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} required />
                       </label>
-                    </>
                   )}
                   <label className="field">
                     <span>{t("Email", "ईमेल")}</span>
@@ -310,14 +309,18 @@ function Auth() {
                   </label>
                   {mode === "signin" && authMode === "cognito" && <button type="button" className="lp-link" onClick={() => { setRecovering(true); setResetSent(false); setError(""); setNotice(""); setPassword(""); }}>{t("Forgot password?", "पासवर्ड भूल गए?")}</button>}
                   {mode === "signup" && (
-                    <>
+                    <details className="au-preferences">
+                      <summary>{t("Language and how you'll use Svaad", "भाषा और आप Svaad कैसे इस्तेमाल करेंगे")}
+                        <small>{role === "family" ? t("Recording for someone", "किसी और के लिए रिकॉर्डिंग") : role === "learner" ? t("Learning to cook", "खाना बनाना सीखना") : t("Cooking for myself", "अपने लिए पकाना")}</small>
+                      </summary>
+                      <div className="au-preferences-content">
                       <fieldset className="au-group">
                         <legend>{t("Language", "भाषा")}</legend>
                         <LanguagePicker value={lang} onChange={(l: Lang) => setLang(l)} />
                       </fieldset>
                       <fieldset className="au-group">
                         <legend>{t("What brings you here", "आप किसलिए आए हैं")}</legend>
-                        <RolePicker value={role} onChange={setRole} />
+                        <RolePicker value={role} onChange={(nextRole) => { setRole(nextRole); setConsent(false); }} />
                       </fieldset>
                       {role === "family" && (
                         <label className="field">
@@ -330,7 +333,8 @@ function Auth() {
                           />
                         </label>
                       )}
-                    </>
+                      </div>
+                    </details>
                   )}
                   {needsConsent && (
                     <label className="au-consent">
@@ -390,11 +394,6 @@ function Auth() {
                 {t("Sample cooks are fictional. Their books and sales are demo data.", "नमूना रसोइये काल्पनिक हैं। उनकी किताबें और बिक्री डेमो डेटा है।")}
               </p>
             </div>}
-            <p className="au-fine">
-              <Link href="/record" className="lp-link">
-                {serviceSessions ? t("Explore recording", "या बिना खाते के रिकॉर्ड करके देखें") : t("Try a sample session without an account", "या बिना खाते के रिकॉर्ड करके देखें")}
-              </Link>
-            </p>
           </>
         )}
       </div>

@@ -11,6 +11,7 @@ import { ArrowLeft, ArrowRight, Mic, MicOff, Repeat2, Volume2, VolumeX, X } from
 import { useApp, useReducedMotion } from "@/lib/app";
 import { load, save } from "@/lib/api/store";
 import { canListen, command, hush, listen, say } from "@/lib/session/media";
+import { serviceSessions } from "@/lib/session/link";
 import { Button } from "@/components/ui/button";
 
 export function startTour() {
@@ -36,18 +37,22 @@ const steps: Step[] = [
   {
     route: "/kitchen",
     targets: ["kitchen-record"],
-    title: ["Record a recipe here", "यहाँ से विधि रिकॉर्ड करें"],
-    body: [
-      "Tap this, put the phone near the stove and cook as you always do. Svaad listens and writes the recipe for you.",
-      "इसे दबाइए, फ़ोन चूल्हे के पास रखिए और हमेशा की तरह पकाइए। Svaad सुनता है और आपके लिए विधि लिखता है।",
+    title: serviceSessions ? ["Record a recipe here", "यहाँ से विधि रिकॉर्ड करें"] : ["Try a sample recording", "नमूना रिकॉर्डिंग आज़माएँ"],
+    body: serviceSessions ? [
+      "Talk as you cook. Svaad asks about missing details and checks before using the camera.",
+      "पकाते हुए बोलिए। स्वाद छूटी बातें पूछता है और कैमरे के लिए पहले इजाज़त लेता है।",
+    ] : [
+      "Play a sample conversation to see how Svaad writes a recipe. Your camera and microphone stay off during the sample.",
+      "नमूना बातचीत में देखें स्वाद कैसे रेसिपी लिखता है। नमूने में कैमरा और माइक बंद रहते हैं।",
     ],
   },
   {
-    targets: ["tab-record", "rail-record"],
-    title: ["The red button records from anywhere", "लाल बटन कहीं से भी रिकॉर्ड करता है"],
+    route: "/kitchen",
+    targets: ["fridge-ingredients"],
+    title: ["What can I make?", "क्या बना सकते हैं?"],
     body: [
-      "Svaad asks only what is missing. If it wants to see the pan, it will ask first.",
-      "Svaad सिर्फ़ छूटी हुई बात पूछता है। कड़ाही देखनी हो, तो पहले पूछेगा।",
+      "Say or type what you have. See what you can cook now and which dishes need just one or two more ingredients.",
+      "घर में जो है, बोलें या लिखें। देखें अभी क्या बना सकते हैं और किन रेसिपी के लिए बस एक-दो चीज़ें चाहिए।",
     ],
   },
   {
@@ -55,8 +60,8 @@ const steps: Step[] = [
     targets: ["tab-market", "rail-market"],
     title: ["The market", "बाज़ार"],
     body: [
-      "Recipes from other family kitchens. Buy one and a voice guide teaches you the cook's exact method.",
-      "दूसरे घरों की रसोई की विधियाँ। एक खरीदिए, और आवाज़ वाला गाइड उनकी असली विधि सिखाएगा।",
+      "Filter recipes by nutrition. Cook with a voice guide and tell the cook if a step needs explaining.",
+      "पोषण के हिसाब से रेसिपी चुनें। आवाज़ के साथ पकाएँ और कोई कदम समझ न आए तो रसोइये को बताएँ।",
     ],
   },
   {

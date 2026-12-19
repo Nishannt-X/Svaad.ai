@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import type { ServerMessage } from "@svaad/contracts";
 import { client } from "@/lib/api";
+import { load, save } from "@/lib/api/store";
 import { useApp, useLoad } from "@/lib/app";
 import { NutritionLine } from "@/components/health/line";
 import { healthOf } from "@/lib/health";
@@ -90,7 +91,7 @@ export function CookAlong({ id }: { id: string }) {
         </Link>
       </div>
     );
-  return <Guide book={book} />;
+  return <Guide key={book.id} book={book} />;
 }
 
 type Phase = "intro" | "cook" | "done";
@@ -123,6 +124,19 @@ function Guide({ book }: { book: Book }) {
   const [connected, setConnected] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [cooked, setCooked] = useState<number | null>(null);
+  const [savedProgress, setSavedProgress] = useState<{ index: number; checked: string[] } | null>(null);
+  const [progressReady, setProgressReady] = useState(false);
+
+  useEffect(() => {
+    // Restore browser-only progress after hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSavedProgress(load<{ index: number; checked: string[] } | null>(`guide.progress.${book.id}`, null));
+    setProgressReady(true);
+  }, [book.id]);
+  useEffect(() => {
+    if (progressReady && phase === "cook") save(`guide.progress.${book.id}`, { index, checked: [...checked] });
+    if (progressReady && phase === "done") save(`guide.progress.${book.id}`, null);
+  }, [progressReady, phase, index, checked, book.id]);
   const [unclear, setUnclear] = useState<Record<string, "saving" | "sent">>({});
 
   const step = steps[Math.min(index, steps.length - 1)];
@@ -164,7 +178,13 @@ function Guide({ book }: { book: Book }) {
     },
     [lang, speak],
   );
-  const { timers, now, add, remove, toggle, extend, running } = useTimers(onTimerDone);
+  const { timers, now, add, remove, toggle, extend, running } = useTimers(onTimerDone, book.id);
+  useEffect(() => {
+    if (!running) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [running]);
 
   const stepTimerLabel = (i: number): Bi => {
     const s = steps[i];
@@ -490,6 +510,14 @@ function Guide({ book }: { book: Book }) {
     setPhase("cook");
   };
 
+  const resume = () => {
+    if (savedProgress) {
+      setIndex(Math.max(0, Math.min(savedProgress.index, steps.length - 1)));
+      setChecked(new Set(savedProgress.checked));
+    }
+    begin();
+  };
+
   const stepIngredients = useMemo(
     () => (step ? ledger.ingredients.filter((i) => step.ingredientIds.includes(i.id)) : []),
     [step, ledger.ingredients],
@@ -593,7 +621,7 @@ function Guide({ book }: { book: Book }) {
                       </span>
                       <span className="g-need-name">
                         {b(ing.name)}
-                        <small>{pick(ing.name, other)}</small>
+                        {pick(ing.name, other) && pick(ing.name, other) !== b(ing.name) && <small lang={other}>{pick(ing.name, other)}</small>}
                       </span>
                       <span className="g-need-qty">
                         <span>{q.words || t("not said", "नहीं बताया")}</span>
@@ -629,7 +657,8 @@ function Guide({ book }: { book: Book }) {
           </section>
         </main>
         <div className="g-dock single">
-          <button className="btn primary big block g-start" onClick={begin}>
+          {savedProgress && <button className="btn secondary big block" onClick={resume}>{t(`Resume at step ${savedProgress.index + 1}`, `${savedProgress.index + 1} कदम से जारी रखें`)}</button>}
+          <button className="btn primary big block g-start" onClick={() => { setIndex(0); setSavedProgress(null); begin(); }}>
             <ChefHat aria-hidden />
             {t("Start cooking", "पकाना शुरू करें")}
           </button>
@@ -763,37 +792,6 @@ function Guide({ book }: { book: Book }) {
             </p>
           )}
 
-          <div className="g-chips">
-            {step.heat && (
-              <span className="g-chip heat">
-                <Flame aria-hidden />
-                {t("Flame", "आँच")}: {b({ low: bi("low", "धीमी"), medium: bi("medium", "मध्यम"), high: bi("high", "तेज़"), off: bi("off", "बंद") }[step.heat])}
-              </span>
-            )}
-            {(step.durationText || step.durationSec) && (
-              <span className="g-chip">
-                <Clock aria-hidden />“{step.durationText || `${Math.round((step.durationSec || 0) / 60)} min`}”
-                <Stamp p={step.durationProvenance} />
-              </span>
-            )}
-            {step.timedSec && (
-              <span className="g-chip" title={t("Measured by Svaad's clock when the cook made it", "बनाते समय स्वाद की घड़ी से नापा")}>
-                <Clock aria-hidden />
-                {t("Took", "लगा")} {clockText(step.timedSec, lang)}
-              </span>
-            )}
-          </div>
-
-          {stepSeconds && !stepTimer && (
-            <button className="g-offer" onClick={startStepTimer}>
-              <Timer aria-hidden />
-              <span>
-                {t(`Start ${Math.max(1, Math.round(stepSeconds / 60))} min timer`, `${Math.max(1, Math.round(stepSeconds / 60))} मिनट का टाइमर लगाएँ`)}
-                {step.durationText ? <small> · {step.durationText}</small> : !step.durationSec && <small> · {t("as long as it took the cook", "जितना बनाते समय लगा")}</small>}
-              </span>
-            </button>
-          )}
-
           {step.sensoryCues.length > 0 && (
             <section className="g-cues">
               <h2>{t("You'll know when", "पहचान")}</h2>
@@ -806,6 +804,37 @@ function Guide({ book }: { book: Book }) {
                 ))}
               </ul>
             </section>
+          )}
+
+          <div className="g-chips">
+            {step.heat && (
+              <span className="g-chip heat">
+                <Flame aria-hidden />
+                {t("Flame", "आँच")}: {b({ low: bi("low", "धीमी"), medium: bi("medium", "मध्यम"), high: bi("high", "तेज़"), off: bi("off", "बंद") }[step.heat])}
+              </span>
+            )}
+            {(step.durationText || step.durationSec) && (
+              <span className="g-chip">
+                <Clock aria-hidden />{t("Cook's cue:", "रसोइये का संकेत:")} “{step.durationText || `${Math.round((step.durationSec || 0) / 60)} min`}”
+                <Stamp p={step.durationProvenance} />
+              </span>
+            )}
+            {step.timedSec && (
+              <span className="g-chip" title={t("Measured by Svaad's clock when the cook made it", "बनाते समय स्वाद की घड़ी से नापा")}>
+                <Clock aria-hidden />
+                {t("Recorded time:", "दर्ज समय:")} {clockText(step.timedSec, lang)}
+              </span>
+            )}
+          </div>
+
+          {stepSeconds && !stepTimer && (
+            <button className="g-offer" onClick={startStepTimer}>
+              <Timer aria-hidden />
+              <span>
+                {t(`Start ${Math.max(1, Math.round(stepSeconds / 60))} min reminder`, `${Math.max(1, Math.round(stepSeconds / 60))} मिनट का रिमाइंडर लगाएँ`)}
+                <small>{t("Approximate; follow the cook's cues.", "अनुमानित समय; रसोइये के संकेत पर ध्यान दें।")}</small>
+              </span>
+            </button>
           )}
 
           {stepIngredients.length > 0 && (
@@ -864,7 +893,7 @@ function Guide({ book }: { book: Book }) {
       </main>
 
       <div className="g-dock">
-        <div className="g-dock-row ask">
+        <div className="g-dock-row g-dock-ask">
           <button className="g-ask" onClick={() => setAsking(true)}>
             <MessageCircleQuestion aria-hidden />
             {t("Ask a doubt", "सवाल पूछें")}
@@ -890,7 +919,7 @@ function Guide({ book }: { book: Book }) {
         </div>
       </div>
 
-      {asking && (
+      {asking && !camera && (
         <AskSheet
           heard={heard}
           listening={askListening}

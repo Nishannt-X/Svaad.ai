@@ -18,7 +18,7 @@
   width: 22px;
   height: 22px;
   margin-top: 3px;
-  color: var(--color-chilli);
+  color: var(--color-chilli-text);
 }
 .nut-head h2 {
   margin: 0;
@@ -39,11 +39,11 @@
 }
 .nut-conf.very_rough {
   background: var(--color-turmeric-wash);
-  color: #7a4a10;
+  color: var(--color-haldi-text);
 }
 .nut-conf.good {
   background: var(--color-leaf-wash);
-  color: var(--color-leaf);
+  color: var(--color-leaf-text);
 }
 .nut-kcal {
   margin: 0;
@@ -140,7 +140,7 @@
   background: var(--color-leaf-wash);
 }
 .nut-notes li.good svg {
-  color: var(--color-leaf);
+  color: var(--color-leaf-text);
 }
 .nut-notes li.info svg {
   color: var(--color-steel);
@@ -155,7 +155,7 @@
 .nut-swaps h3 svg {
   width: 16px;
   height: 16px;
-  color: var(--color-leaf);
+  color: var(--color-leaf-text);
 }
 .nut-swaps ul {
   margin: 0;
@@ -374,15 +374,14 @@
   gap: 4px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: var(--color-paper);
-  box-shadow: inset 3px 0 0 var(--color-steel);
+  background: var(--color-steel-wash);
 }
 .nut-ref.in_line {
-  box-shadow: inset 3px 0 0 var(--color-leaf-2);
+  background: var(--color-leaf-wash);
 }
 .nut-ref.higher,
 .nut-ref.lower {
-  box-shadow: inset 3px 0 0 var(--color-turmeric);
+  background: var(--color-turmeric-wash);
 }
 .nut-ref h3 {
   display: flex;
@@ -406,3 +405,7 @@
 .detail-nutrition {
   margin-top: 8px;
 }
+
+:root[data-theme="dark"] .health-tag { color: var(--color-leaf-text); }
+:root[data-theme="dark"] .health-tag.low_salt { color: var(--color-haldi-text); }
+:root[data-theme="dark"] .health-tag:is(.light, .high_fibre) { color: var(--color-ink); }

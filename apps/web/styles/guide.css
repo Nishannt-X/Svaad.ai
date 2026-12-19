@@ -354,7 +354,7 @@
   align-items: center;
   gap: 12px;
   min-height: 60px;
-  padding: 0 18px;
+  padding: 12px 18px;
   border-radius: 14px;
   border: 1.5px dashed rgb(211 154 44 / 0.7);
   background: rgb(211 154 44 / 0.08);
@@ -371,6 +371,8 @@
   flex: none;
 }
 .g-offer small {
+  display: block;
+  margin-top: 2px;
   color: var(--g-dim);
   font-weight: 400;
 }
@@ -424,7 +426,8 @@
   color: var(--g-dim);
 }
 .g-ing-qty small {
-  margin-left: 8px;
+  display: block;
+  margin-top: 2px;
   opacity: 0.8;
 }
 .g-ings .stamp {
@@ -490,7 +493,7 @@
   display: grid;
   gap: 8px;
 }
-.g-dock-row.ask {
+.g-dock-row.g-dock-ask {
   grid-template-columns: 1fr auto;
 }
 .g-dock-row.nav {
@@ -637,9 +640,17 @@
   font-size: 1.1rem;
 }
 .g-need-name small {
-  margin-left: 8px;
+  display: block;
+  margin-top: 2px;
   font-weight: 400;
   color: var(--g-dim);
+}
+@media (max-width: 600px) {
+  .g-intro { gap: 20px; }
+  .g-intro-hero { gap: 12px; }
+  .g-intro-art { aspect-ratio: 2.6 / 1; }
+  .g-facts { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 12px; }
+  .g-facts li:first-child { grid-column: 1 / -1; }
 }
 .g-need-qty {
   grid-area: qty;

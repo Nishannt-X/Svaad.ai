@@ -18,11 +18,14 @@ import { load, save } from "./api/store";
 import { pick, type Bi, type Lang, type User } from "./model";
 
 type Toast = { id: number; text: string; tone?: "ok" | "error" };
+type Theme = "light" | "dark";
 
 export interface AppState {
   lang: Lang;
   setLang: (l: Lang) => void;
   toggleLang: () => void;
+  theme: Theme;
+  toggleTheme: () => void;
   /** Inline translation: t("Record", "रिकॉर्ड"). */
   t: (en: string, hi: string) => string;
   /** Pick a bilingual value in the current language. */
@@ -37,6 +40,7 @@ const Ctx = createContext<AppState | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("en");
+  const [theme, setThemeState] = useState<Theme>("light");
   const [user, setUserState] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -49,6 +53,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUserState(u);
     setLangState(l);
+    const initialTheme = load<string>("theme", load<string>("landing-theme", "light")) === "dark" ? "dark" : "light";
+    setThemeState(initialTheme);
+    document.documentElement.dataset.theme = initialTheme;
     document.documentElement.lang = l === "hi" ? "hi" : "en";
     setReady(true);
   }, []);
@@ -58,6 +65,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     save("lang", l);
     document.documentElement.lang = l === "hi" ? "hi" : "en";
   }, []);
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    save("theme", next);
+    setThemeState(next);
+  }, [theme]);
 
   const toast = useCallback((text: string, tone?: Toast["tone"]) => {
     const id = ++seq.current;
@@ -70,6 +84,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       lang,
       setLang,
       toggleLang: () => setLang(lang === "hi" ? "en" : "hi"),
+      theme,
+      toggleTheme,
       t: (en, hi) => (lang === "hi" ? hi : en),
       b: (v) => pick(v, lang),
       user,
@@ -77,7 +93,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       toast,
     }),
-    [lang, setLang, user, ready, toast],
+    [lang, setLang, theme, toggleTheme, user, ready, toast],
   );
 
   return (
@@ -106,13 +122,15 @@ export function useLoad<T>(fn: () => Promise<T>, deps: DependencyList) {
     loading: true,
   });
   const [tick, setTick] = useState(0);
+  const previousDeps = useRef<DependencyList | null>(null);
   useEffect(() => {
     let live = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setState((s) => ({ ...s, loading: true }));
+    const same = previousDeps.current !== null && deps.length === previousDeps.current.length && deps.every((value, i) => Object.is(value, previousDeps.current?.[i]));
+    previousDeps.current = [...deps];
+    setState((s) => same ? { ...s, error: undefined, loading: true } : { loading: true });
     fn().then(
       (data) => live && setState({ data, loading: false }),
-      (e) => live && setState({ error: e instanceof Error ? e.message : String(e), loading: false }),
+      (e) => live && setState((s) => ({ ...(same ? { data: s.data } : {}), error: e instanceof Error ? e.message : String(e), loading: false })),
     );
     return () => {
       live = false;

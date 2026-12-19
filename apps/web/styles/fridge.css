@@ -57,3 +57,17 @@
   .fridge-match { grid-template-columns: 84px minmax(0, 1fr) auto; }
   .fridge-match .btn { grid-column: auto; align-self: center; }
 }
+/* The finder shares a row with recording. Results use the full kitchen width. */
+.fridge-inline { display: contents; }
+.fridge-inline .fridge-panel {
+  gap: 10px;
+  padding: clamp(16px, 2vw, 26px);
+  border-radius: var(--radius-lg);
+}
+.fridge-inline .fridge-panel h2 { margin: 0 0 4px; }
+.fridge-inline .fridge-panel > .muted { font-size: .9rem; line-height: 1.4; }
+.fridge-inline .fridge-panel > label { min-height: 36px; line-height: 1.35; }
+.fridge-inline .fridge-panel > .btn { min-height: 48px; padding-block: 10px; }
+.fridge-inline .fridge-results { grid-column: 1 / -1; min-width: 0; }
+.fridge-inline .fridge-results:empty { display: none; }
+.fridge-inline .fridge-results > p:first-child { margin-top: 8px; }
