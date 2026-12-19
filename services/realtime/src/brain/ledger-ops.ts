@@ -2,12 +2,15 @@
  * Applies the brain's ledger operations to a RecipeLedger.
  *
  * This is deterministic bookkeeping only (ids, ordering, provenance rules,
- * open-question tracking). Understanding what the cook meant is the model's
- * job; nothing here interprets her words.
+ * open-question tracking). Only unambiguous counts are recovered from words.
  */
 import type { Bilingual, Ingredient, OpenQuestion, RecipeLedger, Step } from "@svaad/contracts";
-import { RecipeLedger as LedgerSchema, honestProvenance } from "@svaad/contracts";
+import { RecipeLedger as LedgerSchema, countFromIngredientWords, honestProvenance, isUnheardQuantityText } from "@svaad/contracts";
+import { cookingWithoutEnd } from "@svaad/contracts/kitchen-sense";
 import type { LedgerOp } from "./schema";
+
+/** Id prefix of the session's question about how a cooking step ends. */
+export const STEP_DONE_QUESTION = "q_done_";
 
 export interface ApplyResult {
   ledger: RecipeLedger;
@@ -49,6 +52,35 @@ export function findIngredient(ledger: RecipeLedger, ref: string | null | undefi
     const names = [norm(i.name.en), norm(i.name.hi)].filter(Boolean);
     return keys.some((k) => names.includes(k));
   });
+}
+
+function ingredientQuantity(op: Extract<LedgerOp, { op: "ingredient" }>, name: Bilingual, previous?: Ingredient["quantity"]): Ingredient["quantity"] | undefined {
+  // An approximation or a camera reading is an amount in its own right, so only a spoken one can be unclear.
+  const unclear = !!op.qty_unclear && op.provenance !== "estimated" && op.provenance !== "seen";
+  if (op.provenance === "missing" || unclear) {
+    if (previous && previous.provenance !== "missing" && !unclear) return previous;
+    return { amount: null, unit: null, text: "", provenance: "missing", note: op.qty_note };
+  }
+
+  const unheard = isUnheardQuantityText(op.qty_text);
+  if (op.amount == null && unheard) return previous;
+  const text = unheard ? "" : (op.qty_text?.trim() ?? "");
+  // No new amount: the same words again, or only a better unit ("a big spoon, I mean") or provenance.
+  if (op.amount == null && (!text || (text === previous?.text && previous.amount != null))) {
+    const unit = previous?.amount != null && op.unit ? op.unit : previous?.unit;
+    if (!previous || previous.provenance === "missing" || (!op.provenance && unit === previous.unit)) return previous;
+    return { ...previous, unit: unit ?? null, provenance: honestProvenance(op.provenance ?? previous.provenance, previous.text, previous.amount), note: op.qty_note ?? previous.note };
+  }
+
+  const count = op.amount == null && (!op.unit || op.unit === "piece") ? countFromIngredientWords(text, name) : null;
+  const amount = op.amount ?? count;
+  return {
+    amount,
+    unit: op.unit ?? (count != null ? "piece" : null),
+    text,
+    provenance: honestProvenance(op.provenance ?? "said", text, amount),
+    note: op.qty_note,
+  };
 }
 
 function findStep(ledger: RecipeLedger, ref: string | null | undefined): Step | undefined {
@@ -158,45 +190,31 @@ export function applyOps(input: RecipeLedger, ops: LedgerOp[], now = new Date().
       }
       case "ingredient": {
         const existing = findIngredient(ledger, op.ref, op.hi, op.en);
-        const hasQty = op.amount != null || op.qty_text != null || op.unit != null;
+        const name = bi(op.hi, op.en, existing?.name);
+        const quantity = ingredientQuantity(op, name, existing?.quantity);
         if (existing) {
-          existing.name = bi(op.hi, op.en, existing.name);
-          if (hasQty || op.provenance) {
-            existing.quantity = {
-              amount: op.amount ?? (hasQty ? null : existing.quantity.amount),
-              unit: op.unit ?? (hasQty ? null : existing.quantity.unit),
-              text: op.qty_text ?? (hasQty ? "" : existing.quantity.text),
-              provenance: op.provenance ?? (hasQty ? "said" : existing.quantity.provenance),
-              // A new amount replaces the old note ("quantity still unknown") unless a new note comes with it.
-              note: op.qty_note ?? (hasQty ? null : existing.quantity.note),
-            };
-            // Never claim a measured provenance without an amount or her words.
-            if (existing.quantity.provenance !== "missing" && existing.quantity.amount == null && !existing.quantity.text) {
-              existing.quantity.provenance = "missing";
+          existing.name = name;
+          const changedQuantity = quantity && quantity !== existing.quantity;
+          if (changedQuantity) {
+            if (quantity.provenance === "missing" && (existing.quantity.provenance !== "missing" || op.qty_unclear)) {
+              const q = ledger.openQuestions.find((x) => x.about === "ingredient" && x.refId === existing.id && !x.check && !x.fromBuyers);
+              if (q?.status === "answered" || (op.qty_unclear && q?.status === "dismissed")) q.status = "open";
             }
-            existing.quantity.provenance = honestProvenance(existing.quantity.provenance, existing.quantity.text, existing.quantity.amount);
+            existing.quantity = quantity;
           }
           if (op.prep_hi || op.prep_en) existing.prep = bi(op.prep_hi, op.prep_en, existing.prep);
           if (op.optional != null) existing.optional = op.optional;
-          changes.push(`Updated ${label(existing.name)}${hasQty ? `: ${fmtQty(existing)}` : ""}`);
+          changes.push(`Updated ${label(existing.name)}${changedQuantity ? `: ${fmtQty(existing)}` : ""}`);
           created[idx] = existing.id;
         } else {
           if (!op.hi && !op.en) break;
-          const provenance = op.provenance ?? (hasQty ? "said" : "missing");
           const ing: Ingredient = {
             id: nextId("ing", ledger.ingredients),
-            name: bi(op.hi, op.en),
-            quantity: {
-              amount: op.amount,
-              unit: op.unit,
-              text: op.qty_text ?? "",
-              provenance: provenance !== "missing" && op.amount == null && !op.qty_text ? "missing" : provenance,
-              note: op.qty_note,
-            },
+            name,
+            quantity: quantity ?? { amount: null, unit: null, text: "", provenance: "missing", note: op.qty_note },
             prep: op.prep_hi || op.prep_en ? bi(op.prep_hi, op.prep_en) : null,
             optional: op.optional ?? false,
           };
-          ing.quantity.provenance = honestProvenance(ing.quantity.provenance, ing.quantity.text, ing.quantity.amount);
           ledger.ingredients.push(ing);
           created[idx] = ing.id;
           changes.push(`Added ${label(ing.name)}${ing.quantity.provenance !== "missing" ? `: ${fmtQty(ing)}` : ""}`);
@@ -360,6 +378,12 @@ export function syncOpenQuestions(ledger: RecipeLedger) {
   for (const ing of ledger.ingredients) {
     // Kitchen-sense doubts (q.check) are about something else and are settled by the checker.
     const q = ledger.openQuestions.find((x) => x.about === "ingredient" && x.refId === ing.id && !x.check && !x.fromBuyers);
+    if (isUnheardQuantityText(ing.quantity.text)) {
+      // A number stored beside the placeholder is still hers; only the placeholder goes.
+      const gone = ing.quantity.amount == null;
+      ing.quantity = { ...ing.quantity, text: "", ...(gone ? { unit: null, provenance: "missing" as const } : {}) };
+      if (gone && q?.status === "answered") q.status = "open";
+    }
     if (ing.quantity.provenance === "missing") {
       if (!q) {
         const name = ing.name.hi || ing.name.en;
@@ -375,6 +399,13 @@ export function syncOpenQuestions(ledger: RecipeLedger) {
     } else if (q && (q.status === "open" || q.status === "asked")) {
       q.status = "answered";
     }
+  }
+  // "How do you know it is done?" is settled once the step says so.
+  for (const q of ledger.openQuestions) {
+    if (!q.id.startsWith(STEP_DONE_QUESTION) || (q.status !== "open" && q.status !== "asked")) continue;
+    const step = ledger.steps.find((s) => s.id === q.refId);
+    if (!step) q.status = "dismissed";
+    else if (!cookingWithoutEnd(step)) q.status = "answered";
   }
   // Questions about removed ingredients are moot.
   for (const q of ledger.openQuestions) {

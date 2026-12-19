@@ -16,7 +16,7 @@
  * LOW end of an amount's gram range with an upper limit (and the high end with
  * a lower limit), so a vague or estimated amount gets the benefit of the doubt.
  */
-import type { Bilingual, Ingredient, RecipeLedger, Step } from "./ledger";
+import { countWord, honestProvenance, isUnheardQuantityText, type Bilingual, type Ingredient, type RecipeLedger, type Step } from "./ledger";
 import { byKey, matchByName, type Food } from "./health/foods";
 import { compoundLine, gramsFor } from "./health/nutrition";
 
@@ -101,12 +101,28 @@ const BOIL = /(boil|simmer|cook|ubal|ubaal|उबाल|उबालें|प�
 const LONG_BY_NATURE = /(soak|bhigo|भिगो|ferment|khameer|ख़मीर|खमीर|marinat|rest|set\b|overnight|raat bhar|रात भर|freez|fridge|refrigerat|chill|dry|sukha|सुखा|sun|धूप|dhoop|pickle|achaar|अचार|culture|jamne|जमने|jama)/i;
 const WARM = /(warm|garam|गरम|गर्म|room temp|bahar|बाहर|out on the|counter)/i;
 const LONG_WAIT = /(overnight|raat bhar|रात भर|hours|hrs|ghante|घंटे|next day|agle din|अगले दिन|leftover|bacha|बचा|बासी|baasi)/i;
+// "तल" only at the start of a word: it is also inside "पतला" (thin) and "बोतल" (bottle).
+const COOKING = /(?<!\p{L})(?:(?:boil|simmer|deep[- ]?fry|fry|roast|cook|saut[ée]|steam|grill)(?:ing)?|bak(?:e|ing))(?!\p{L}|\s+(?:pan|oil|pot|water)(?!\p{L}))|उबाल|सिमर|पका(?:ए|इए|इये|ओ|एँ|ना|\s*ले|\s*लो|\s*ली|\s*दे|\s*दो)|पकने|(?:^|[^\p{L}\p{M}])तल|भून|सेंक|बेक|भाप/iu;
+/** Time spent here is waiting, not cooking: "marinate for 30 minutes, then cook". */
+const SOAKING = /soak|bhigo|भिगो|marinat|मैरिनेट|मेरिनेट|ferment|khameer|ख़मीर|खमीर/i;
+/** Adds to what is already in the pot, so the time is for everything in it. */
+const ADDS = /(?<!\p{L})(?:add|mix|stir in)(?!\p{L})|डाल|मिला/iu;
+const INLINE_DONE = /\buntil\b|\btill\b|\b(?:seconds?|minutes?|hours?|whistles?)\b|जब तक|सेकंड|मिनट|घंटे|सीटी/i;
 
 const name = (i: Ingredient): Bilingual => ({ hi: i.name.hi || i.name.en, en: i.name.en || i.name.hi });
 const stepText = (s: Step) => [s.action.en, s.action.hi, s.durationText ?? "", ...s.tips.flatMap((t) => [t.en, t.hi])].join(" \n ");
 const amountText = (i: Ingredient) => i.quantity.text || `${i.quantity.amount ?? ""} ${i.quantity.unit ?? ""}`.trim();
 const minutes = (sec: number) => (sec >= 3600 ? `${Math.round((sec / 3600) * 10) / 10} h` : `${Math.round(sec / 60)} min`);
 const minutesHi = (sec: number) => (sec >= 3600 ? `${Math.round((sec / 3600) * 10) / 10} घंटे` : `${Math.round(sec / 60)} मिनट`);
+const hasFinishDetail = (s: Step) => !!((s.durationSec ?? 0) > 0 || s.durationText || (s.timedSec ?? 0) > 0 || s.sensoryCues.length || INLINE_DONE.test(stepText(s)));
+
+/** A cooking step that never says how long it takes or how to tell it is done. */
+export const cookingWithoutEnd = (s: Step) => s.heat !== "off" && COOKING.test(stepText(s)) && !hasFinishDetail(s) && !PRESSURE.test(stepText(s));
+
+/** The step itself says how meat, fish or eggs get cooked through. Beating or marinating for a time does not. */
+const cooksThrough = (s: Step) =>
+  PRESSURE.test(stepText(s)) ||
+  ((COOKING.test(stepText(s)) || (!!s.heat && s.heat !== "off")) && (SOAKING.test(stepText(s)) ? s.sensoryCues.length > 0 : hasFinishDetail(s)));
 
 function foodOf(i: Ingredient): Food | null {
   if (compoundLine(i.name)) return null; // "salt and sugar": two foods, no single amount to judge
@@ -129,6 +145,25 @@ function statedGrams(i: Ingredient, f: Food | null): { lo: number; hi: number } 
   const g = gramsFor(i, f);
   if (g.range == null || !("basis" in g) || g.basis === "typical") return null;
   return g.range;
+}
+
+/**
+ * True when the cook stated an amount, but what was stored does not tell how
+ * much: a count that the food table cannot turn into a weight ("one Amul",
+ * "one ladle"). It is worth one question. The model judges the wording itself
+ * (see qty_unclear), so a recorded unit counts as clear, and so does an amount
+ * she left vague on purpose. A missing amount has its own question.
+ */
+export function unclearAmount(i: Ingredient): boolean {
+  const q = i.quantity;
+  if (i.optional || honestProvenance(q.provenance, q.text, q.amount) !== "said") return false;
+  if (q.amount == null && isUnheardQuantityText(q.text)) return true;
+  const count = q.amount ?? countWord(q.text.trim().split(/\s+/)[0] ?? "");
+  const f = foodOf(i);
+  if (!count || count <= 0 || q.unit?.trim() || !f) return false; // an amount of zero is a check of its own
+  if (q.amount == null && f.grams.piece) return false; // "दो अंडे": counted one by one
+  const g = gramsFor(i, f);
+  return g.range == null || ("basis" in g && g.basis === "typical");
 }
 
 /** Whistles named in a step ("5 whistles", "पाँच सीटी", "5 seeti"). */
@@ -303,12 +338,17 @@ export function kitchenSense(l: RecipeLedger, o: CheckOptions = {}): Check[] {
   if (o.final) {
     for (const i of l.ingredients) {
       if (!MEAT.test(`${i.name.en} ${i.name.hi}`) && !["chicken", "mutton", "fish", "prawns", "egg"].includes(foods.get(i.id)?.key ?? "")) continue;
-      const first = l.steps.findIndex((s) => s.ingredientIds.includes(i.id) || (i.name.en && stepText(s).toLowerCase().includes(i.name.en.toLowerCase())) || (i.name.hi && stepText(s).includes(i.name.hi)));
+      const usesOf = (x: Ingredient) => (s: Step) => s.ingredientIds.includes(x.id) || [x.name.en, x.name.hi].some((n) => n && stepText(s).toLowerCase().includes(n.toLowerCase()));
+      const uses = usesOf(i);
+      const first = l.steps.findIndex(uses);
       if (first < 0) continue;
-      const told = l.steps.slice(first).some((s) => s.durationSec || s.durationText || s.timedSec || s.sensoryCues.length || PRESSURE.test(stepText(s)));
+      // Later cooking steps count too ("add the tomato, simmer 20 minutes"), unless they cook something else ("boil the rice").
+      const others = l.ingredients.filter((x) => x.id !== i.id && foods.get(x.id)?.key !== "water");
+      const related = l.steps.slice(first).filter((s) => uses(s) || (COOKING.test(stepText(s)) && (ADDS.test(stepText(s)) || !others.some((x) => usesOf(x)(s)))));
+      const told = related.some(cooksThrough);
       if (told) continue;
       const n = name(i);
-      add({ id: `meat-done:${i.id}`, severity: "ask", refId: i.id, about: "ingredient", why: `No step says how long ${n.en} cooks or how to tell it is done; meat, fish and eggs must be cooked through (WHO Five Keys to Safer Food).`, text: { en: `How long does the ${n.en} cook, and how do you know it is done?`, hi: `${n.hi} कितनी देर पकता है, और कैसे पता चलता है कि पक गया?` } });
+      add({ id: `meat-done:${i.id}`, severity: "ask", refId: i.id, about: "ingredient", why: `No step says how long ${n.en} cooks or how to tell it is done; meat, fish and eggs must be cooked through (WHO Five Keys to Safer Food).`, text: { en: `For the ${n.en}, how do you know when it’s done?`, hi: `${n.hi} पकने का कैसे पता चलता है?` } });
     }
   }
 

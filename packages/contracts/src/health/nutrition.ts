@@ -5,7 +5,7 @@
  * anusaar") get a usual home range that is labelled as such, and amounts that
  * were never given are left out and listed.
  */
-import type { Bilingual, Ingredient, RecipeLedger } from "../ledger";
+import { countFromIngredientWords, countWord, latinDigits, type Bilingual, type Ingredient, type RecipeLedger } from "../ledger";
 import { NUTRIENTS, type HealthTag, type MeasureUnit, type Nutrients, type Nutrition, type NutritionItem, type NutritionNote, type NutritionSummary, type Range, type Swap } from "../rest";
 import { byKey, FOOD_SOURCE, matchByName, type Food, type NutrientKey } from "./foods";
 
@@ -170,13 +170,52 @@ const UNIT_WORDS: [RegExp, string][] = [
   [/(bunch|gaddi|गड्डी)/i, "bunch"],
 ];
 
+const METRIC = /(?:([\p{L}\p{M}]+)\s+|(\d+(?:\.\d+)?)\s*)(kg|kilo(?:gram)?s?|किलो(?:ग्राम)?|g|gms?|grams?|ग्राम|ml|millilit(?:er|re)s?|मिली(?:लीटर)?|l|lit(?:er|re)s?|ltr|लीटर)(?![\p{L}\p{M}])/iu;
+
 /**
- * A home measure read from the cook's words when no number was recorded:
- * "a fistful", "mutthi bhar", "do chammach", "a lemon-sized ball".
+ * A weight or volume stated in the words ("one small piece 10 g", "250 ग्राम",
+ * "आधा किलो"), or null when the words leave a doubt about which number it is:
+ * a range ("200-250 g"), a part ("1/2 kg", "half a 500 g packet") or a multiple ("2 packets of 100 g").
+ * With `several`, a multiple is read too, for comparing with a recorded amount.
+ */
+function metricFromWords(words: string, several = false): { amount: number; unit: "g" | "kg" | "ml" | "l" } | null {
+  const t = latinDigits(words.trim());
+  const m = METRIC.exec(t);
+  if (!m) return null;
+  const before = t.slice(0, m.index);
+  // A number word is only trusted at the start: "hundred and ten grams" is not ten.
+  if (m[1] ? before.trim() : /[\d.,/–-]\s*$|(?:^|\s)(?:to|se|से|or|ya|या)\s+$/i.test(before)) return null;
+  const amount = countWord(m[1] ?? m[2]!);
+  const others = `${before} ${t.slice(m.index + m[0].length)}`.split(/[^\p{L}\p{M}\p{N}.]+/u);
+  if (!amount || (!several && others.some((w) => (countWord(w) ?? 1) !== 1))) return null;
+  const u = m[3]!.toLowerCase();
+  return { amount, unit: /^(?:k|कि)/.test(u) ? "kg" : /^(?:g|ग्)/.test(u) ? "g" : /^(?:m|मि)/.test(u) ? "ml" : "l" };
+}
+
+/**
+ * The pieces and the weight she gave for them, in her words, when that weight
+ * is the one counted: "one small piece 10 g" reads "1 small piece ≈ about 10 g".
+ */
+function pieceWeight(words: string, f: Food, counted: Range): string | null {
+  const metric = metricFromWords(words, true);
+  if (!metric || measured(f, metric.amount, metric.unit)?.range.lo !== counted.lo) return null;
+  const t = latinDigits(words.trim());
+  const before = t.slice(0, METRIC.exec(t)!.index).trim().replace(/[\s,(=≈~-]*(?:of|about|around|roughly|approx(?:imately)?|करीब|क़रीब|लगभग)?[\s,(=≈~-]*$/iu, "");
+  const [first, ...piece] = before.split(/\s+/);
+  const count = countWord(first ?? "");
+  return count && count >= 1 && piece.length ? `${count} ${piece.join(" ")} ≈ about ${metric.amount} ${metric.unit}` : null;
+}
+
+/**
+ * A measure read from the cook's words when no usable number and unit were
+ * recorded: "a fistful", "mutthi bhar", "do chammach", "a lemon-sized ball",
+ * "one small piece 10 g".
  */
 export function measureFromWords(text: string): { amount: number; unit: string } | { grams: Range; say: string } | null {
-  const t = text.trim();
+  const t = latinDigits(text.trim());
   if (!t) return null;
+  const metric = metricFromWords(t);
+  if (metric) return metric;
   if (/(lemon|nimbu|नींबू)[-\s]*(sized|size|jitn[aie]|जितना|जितनी|bhar)/i.test(t) || /size of a (small )?lemon/i.test(t)) return { grams: r(15, 25), say: "a lemon-sized ball" };
   const unit = UNIT_WORDS.find(([re]) => re.test(t))?.[1];
   if (!unit) return null;
@@ -197,18 +236,28 @@ export function gramsFor(ing: Ingredient, f: Food, mine?: HomeMeasures | null): 
   const q = ing.quantity;
   if (f.key === "water") return { range: r(0), basis: "exact", why: "water adds nothing" } as Grams;
   if (q.provenance === "missing") return { range: null, why: "the amount was never given" };
+  const known = (grams: Grams): Grams => {
+    const about = pieceWeight(q.text, f, grams.range);
+    const m: Grams = about ? { ...grams, basis: "household", why: about } : grams;
+    if (q.provenance === "seen") return { ...m, range: scale(m.range, 0.85, 1.15), why: `${m.why}, seen on camera (±15%)` };
+    if (q.provenance === "estimated") return { ...m, range: scale(m.range, 0.7, 1.3), why: `${m.why}, an estimate (±30%)` };
+    return m;
+  };
+  // A weight or volume she named beats any usual amount.
+  const metric = metricFromWords(q.text);
+  // A recorded count of two packets, or half of one, says the weight is not the whole amount.
+  const whole = q.amount == null || q.amount === 1 || q.amount === metric?.amount;
+  const stated = metric && whole ? measured(f, metric.amount, metric.unit) : null;
   if (q.amount != null && q.amount > 0) {
-    const m = measured(f, q.amount, q.unit, mine);
-    if (m) {
-      if (q.provenance === "seen") return { ...m, range: scale(m.range, 0.85, 1.15), why: `${m.why}, seen on camera (±15%)` };
-      if (q.provenance === "estimated") return { ...m, range: scale(m.range, 0.7, 1.3), why: `${m.why}, an estimate (±30%)` };
-      return m;
-    }
+    const m = (q.unit ? null : stated) ?? measured(f, q.amount, q.unit, mine) ?? stated;
+    if (m) return known(m);
     const t = typical(f);
     if (t) return { ...t, why: `"${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}" has no known weight; counted as a usual amount (${fmt(t.range)})` };
     return { range: null, why: `no known weight for "${q.text || `${q.amount} ${q.unit ?? ""}`.trim()}"` };
   }
-  const w = q.text ? measureFromWords(q.text) : null;
+  if (stated) return known(stated);
+  const count = q.text && !q.unit ? countFromIngredientWords(q.text, ing.name) : null;
+  const w = count != null ? { amount: count, unit: "piece" } : q.text ? measureFromWords(q.text) : null;
   if (w) {
     const m = "grams" in w ? { range: w.grams, basis: "household" as const, why: `${w.say} ≈ ${fmt(w.grams)}` } : measured(f, w.amount, w.unit, mine);
     // A measure in words is never exact: widened like an estimate.
@@ -249,7 +298,8 @@ export function compoundLine(name: { hi: string; en: string }): { foods: { part:
  */
 function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof compoundLine>>, whole: Nutrients, items: NutritionItem[], contrib: Contrib[], mine?: HomeMeasures | null) {
   const parts = several.either ? several.foods.slice(0, 1) : several.foods;
-  const q = ing.quantity;
+  // A weight in her words is for the whole line, so it is shared like a recorded amount.
+  const q = { ...ing.quantity, ...(ing.quantity.unit ? null : metricFromWords(ing.quantity.text)) };
   const share = !several.either && q.amount != null && q.amount > 0 ? parts.length : 1;
   const total: Record<NutrientKey, Range> = Object.fromEntries(NUTRIENTS.map((k) => [k, r(0)])) as Record<NutrientKey, Range>;
   const grams = r(0);
@@ -257,7 +307,8 @@ function countCompound(ing: Ingredient, several: NonNullable<ReturnType<typeof c
   const done: Contrib[] = [];
   let typical = false;
   for (const { part, food } of parts) {
-    const piece: Ingredient = { ...ing, quantity: { ...q, amount: q.amount != null ? q.amount / share : null } };
+    // A shared amount no longer matches her words for the whole line, so only the number is passed on.
+    const piece: Ingredient = share > 1 ? { ...ing, quantity: { ...q, amount: q.amount! / share, text: "" } } : ing;
     const g = gramsFor(piece, food, mine);
     whys.push(`${part}: ${g.why}`);
     if (!g.range) continue;
