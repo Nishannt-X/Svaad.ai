@@ -254,3 +254,56 @@ export function honestProvenance<P extends string>(p: P, words: string | null | 
   if (p === "said" && amount == null && (!words || (VAGUE.test(words) && !/\d/.test(words)))) return "estimated";
   return p;
 }
+
+const UNHEARD_QUANTITY = /^(?:[[(<]\s*)?(?:foreign(?: language)?|inaudible|unintelligible|unclear|unknown|not (?:heard|given|specified))(?:\s*[\])>])?[.!?।]*$/iu;
+
+/** Transcript placeholders carry no quantity, even when labeled as spoken. */
+export function isUnheardQuantityText(text: string | null | undefined): boolean {
+  return UNHEARD_QUANTITY.test(text?.trim() ?? "");
+}
+
+const COUNT_WORDS: Readonly<Record<string, number>> = {
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10, dozen: 12,
+  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5,
+  chhe: 6, chhah: 6, saat: 7, aath: 8, nau: 9, das: 10, darjan: 12,
+  aadha: 0.5, aadhi: 0.5, dedh: 1.5, dhai: 2.5, half: 0.5,
+  एक: 1, दो: 2, तीन: 3, चार: 4, पाँच: 5, पांच: 5,
+  छह: 6, छः: 6, सात: 7, आठ: 8, नौ: 9, दस: 10, दर्जन: 12,
+  आधा: 0.5, आधी: 0.5, डेढ़: 1.5, ढाई: 2.5,
+};
+
+/** One spelling for a word however it was typed: Hindi is often written without the nukta ("प्याज" for "प्याज़"). */
+const foldWord = (text: string) => text.normalize("NFD").replace(/\u093C/g, "").normalize("NFC").toLowerCase();
+const COUNTS = new Map(Object.entries(COUNT_WORDS).map(([word, count]) => [foldWord(word), count]));
+
+/** Devanagari digits written as Latin ones ("२५०" as "250"). */
+export const latinDigits = (text: string) => text.replace(/[०-९]/gu, (digit) => String(digit.charCodeAt(0) - 0x0966));
+
+/** The number one word states ("चार", "two", "२", "1.5"), or null when it is not a number. */
+export function countWord(word: string): number | null {
+  const token = foldWord(word);
+  const count = COUNTS.get(token) ?? (token ? Number(latinDigits(token)) : NaN);
+  return Number.isFinite(count) && count > 0 ? count : null;
+}
+
+function normalizeCountWords(text: string): string {
+  return foldWord(text).trim().replace(/\s+/g, " ");
+}
+
+/** Fold a simple English plural: onions → onion, tomatoes → tomato, berries → berry. */
+const singular = (w: string) => w.replace(/ies$/, "y").replace(/(o|s|x|ch|sh)es$/, "$1").replace(/([^s])s$/, "$1");
+
+/** Read a count only when the entire phrase names this ingredient and a number. */
+export function countFromIngredientWords(text: string, name: Bilingual): number | null {
+  const phrase = normalizeCountWords(text).replace(/[.!।]+$/u, "");
+  const countAndName = /^([\p{L}\p{M}]+|[0-9०-९]+(?:\.[0-9०-९]+)?) (.+)$/u.exec(phrase);
+  if (!countAndName) return null;
+
+  const token = countAndName[1]!;
+  const named = countAndName[2]!;
+  const english = normalizeCountWords(name.en);
+  const hindi = normalizeCountWords(name.hi);
+  if (named !== hindi && (!english || singular(named) !== singular(english))) return null;
+  return countWord(token);
+}

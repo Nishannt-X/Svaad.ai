@@ -103,6 +103,11 @@ export const ClientInterrupt = z.object({
   type: z.literal("client.interrupt"),
 });
 
+/** The cook is answering by typing or through the browser's own speech engine, which the server cannot hear. */
+export const ClientActivity = z.object({
+  type: z.literal("client.activity"),
+});
+
 export const ClientPlayback = z.object({
   type: z.literal("client.playback"),
   utteranceId: z.string(),
@@ -135,6 +140,8 @@ export const GuideControl = z.object({
 
 export const SessionEnd = z.object({
   type: z.literal("session.end"),
+  /** Capture only. Keep the call open briefly for any essential voice questions. */
+  clarify: z.boolean().optional(),
 });
 
 export const Ping = z.object({ type: z.literal("ping"), t: z.number().optional() });
@@ -148,6 +155,7 @@ export const ClientMessage = z.discriminatedUnion("type", [
   CameraUnavailable,
   CameraState,
   ClientInterrupt,
+  ClientActivity,
   ClientPlayback,
   TimerDone,
   GuideControl,
@@ -302,6 +310,8 @@ export const TurnMetrics = z.object({
   firstTokenMs: z.number().nullable().optional(),
 });
 
+export const SessionClarifying = z.object({ type: z.literal("session.clarifying") });
+
 export const SessionEnded = z.object({
   type: z.literal("session.ended"),
   recipeId: z.string(),
@@ -336,6 +346,7 @@ export const ServerMessage = z.discriminatedUnion("type", [
   TimerCancel,
   GuideStep,
   TurnMetrics,
+  SessionClarifying,
   SessionEnded,
   ServerError,
   Pong,

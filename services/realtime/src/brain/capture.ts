@@ -9,6 +9,7 @@
  */
 import { stampEvidence, turnNotes, type Note } from "./notes";
 import type { RecipeLedger } from "@svaad/contracts";
+import { unclearAmount } from "@svaad/contracts/kitchen-sense";
 import { config } from "../config";
 import { GUARDRAIL_LINE, GuardrailBlocked, streamJson } from "../llm/bedrock";
 import { applyOps } from "./ledger-ops";
@@ -20,10 +21,28 @@ export interface HistoryItem {
   text: string;
 }
 
+export interface InterruptedReply {
+  text: string;
+  asks?: Decision["asks"];
+}
+
+interface WaitingQuestion {
+  question: string;
+  about: string;
+  ref: string | null;
+  askedTurn: number;
+  reminded: boolean;
+  seen: { steps: number; ingredients: number };
+}
+
 export interface TurnInput {
   utterance?: string | null;
   event?: string | null;
+  /** A question the session asked by itself, which these words may answer. */
+  clarification?: string;
   images?: Uint8Array[];
+  /** Part of Svaad's response that the cook spoke over before these words. */
+  interruptedReply?: InterruptedReply | null;
   /** Where in the session this turn happens, so new values can say where they came from. */
   at?: { sessionId: string; t: number | null; frameKey?: string | null };
 }
@@ -66,7 +85,7 @@ export class CaptureBrain {
   /** Whether the cook's camera is on; null until the phone says. */
   cameraOn: boolean | null = null;
   /** Questions asked and not answered yet; the cook may answer after finishing a thought. */
-  waiting: { question: string; about: string; ref: string | null; askedTurn: number; reminded: boolean; seen: { steps: number; ingredients: number } }[] = [];
+  waiting: WaitingQuestion[] = [];
   cookTurns = 0;
   /** Cook memory as a prompt section ("" when nothing is known); set by the session. */
   cookMemory = "";
@@ -118,12 +137,18 @@ export class CaptureBrain {
     const ref = this.refFor(about, question, given);
     // Without a known item, only the exact topic of a general question can match.
     const same = this.waiting.find((w) => w.about === about && w.ref === ref && (ref != null || ["dish", "name", "servings"].includes(about)));
-    if (same) same.reminded = true;
-    else
+    if (same) {
+      same.reminded = true;
+      same.askedTurn = this.cookTurns;
+    } else
       this.waiting = [
         ...this.waiting,
-        { question, about, ref, askedTurn: this.cookTurns, reminded: false, seen: { steps: this.ledger.steps.length, ingredients: this.ledger.ingredients.length } },
+        this.waitingQuestion(question, about, ref),
       ].slice(-3);
+  }
+
+  private waitingQuestion(question: string, about: string, ref: string | null): WaitingQuestion {
+    return { question, about, ref, askedTurn: this.cookTurns, reminded: false, seen: { steps: this.ledger.steps.length, ingredients: this.ledger.ingredients.length } };
   }
 
   /**
@@ -135,8 +160,9 @@ export class CaptureBrain {
     const w = this.waiting.find((x) => !x.reminded && this.cookTurns - x.askedTurn >= 3);
     if (!w) return null;
     // Reuse the question as first asked, so its grammar stays right ("कितना दूध", "कितनी चीनी").
-    const asked = w.question.split(/(?<=[।.!])\s+/).filter((x) => x.includes("?")).at(-1)?.trim();
     const ing = w.ref ? this.ledger.ingredients.find((i) => i.id === w.ref) : undefined;
+    // "I noted “X” for the cheese. How much is that?" makes no sense cut down to its question.
+    const asked = ing && unclearAmount(ing) ? undefined : w.question.split(/(?<=[।.!])\s+/).filter((x) => x.includes("?")).at(-1)?.trim();
     const hindi = lang !== "en";
     const text = asked
       ? (hindi ? `और, ${asked}` : `And, ${asked.charAt(0).toLowerCase()}${asked.slice(1)}`)
@@ -148,29 +174,31 @@ export class CaptureBrain {
     return text ? { text, about: w.about, ref: w.ref } : null;
   }
 
-  /** Drop waiting questions the ledger now answers. */
-  private settleWaiting() {
+  private questionAnswered(w: WaitingQuestion) {
     const l = this.ledger;
-    const answered = (w: (typeof this.waiting)[number]) => {
-      const q = w.ref ? l.openQuestions.find((x) => x.refId === w.ref) : undefined;
-      if (q && (q.status === "answered" || q.status === "dismissed")) return true;
-      const ing = w.ref ? l.ingredients.find((i) => i.id === w.ref) : undefined;
-      if (ing && (w.about === "quantity" || w.about === "ingredients") && ing.quantity.provenance !== "missing") return true;
-      const step = w.ref ? l.steps.find((s) => s.id === w.ref) : undefined;
-      if (step && w.about === "heat" && step.heat) return true;
-      if (step && w.about === "duration" && (step.durationSec || step.durationText)) return true;
-      if (step && w.about === "cue" && step.sensoryCues.length) return true;
-      if (w.about === "servings" && l.servings.provenance !== "missing") return true;
-      if (w.about === "dish" && (l.dish.name.en || l.dish.name.hi)) return true;
-      if (w.about === "name" && l.cook.mode !== "unknown") return true;
-      // "What goes in first?" is answered once the recipe moves on.
-      if (!w.ref && w.about === "step" && l.steps.length > w.seen.steps) return true;
-      if (!w.ref && w.about === "ingredients" && l.ingredients.length > w.seen.ingredients) return true;
-      // A question about nothing we can track is dropped after a while rather than nagged about.
-      if (!w.ref && this.cookTurns - w.askedTurn > 6) return true;
-      return false;
-    };
-    this.waiting = this.waiting.filter((w) => !answered(w));
+    const q = w.ref ? l.openQuestions.find((x) => !x.fromBuyers && !x.check && x.refId === w.ref &&
+      (x.about === w.about || (x.about === "ingredient" && ["quantity", "ingredients"].includes(w.about)))) : undefined;
+    const ing = w.ref ? l.ingredients.find((i) => i.id === w.ref) : undefined;
+    // Words that do not tell how much fill the gap but do not answer the question.
+    if (ing && (w.about === "quantity" || w.about === "ingredients") && q?.status !== "dismissed" && unclearAmount(ing)) return false;
+    if (q && (q.status === "answered" || q.status === "dismissed")) return true;
+    if (ing && (w.about === "quantity" || w.about === "ingredients") && ing.quantity.provenance !== "missing") return true;
+    const step = w.ref ? l.steps.find((s) => s.id === w.ref) : undefined;
+    if (step && w.about === "heat" && step.heat) return true;
+    if (step && w.about === "duration" && (step.durationSec || step.durationText)) return true;
+    if (step && w.about === "cue" && step.sensoryCues.length) return true;
+    if (w.about === "servings" && l.servings.provenance !== "missing") return true;
+    if (w.about === "dish" && (l.dish.name.en || l.dish.name.hi)) return true;
+    if (w.about === "name" && l.cook.mode !== "unknown") return true;
+    // "What goes in first?" is answered once the recipe moves on.
+    if (!w.ref && w.about === "step" && l.steps.length > w.seen.steps) return true;
+    if (!w.ref && w.about === "ingredients" && l.ingredients.length > w.seen.ingredients) return true;
+    // A question about nothing we can track is dropped after a while rather than nagged about.
+    return !w.ref && this.cookTurns - w.askedTurn > 6;
+  }
+
+  private settleWaiting() {
+    this.waiting = this.waiting.filter((question) => !this.questionAnswered(question));
   }
 
   markAsked(about: string, ref: string | null) {
@@ -189,10 +217,22 @@ export class CaptureBrain {
     }
   }
 
-  /** Removes Svaad's last line when a reply was superseded before she heard it. */
-  forgetUnsaid(say: string) {
-    const last = this.history[this.history.length - 1];
-    if (last?.who === "svaad" && last.text === say) this.history.pop();
+  /** Apply reply effects only when the session has selected this reply to play. */
+  deliverReply(decision: Decision) {
+    if (decision.photo) {
+      const caption = `${decision.photo.caption_en ?? ""} ${decision.photo.caption_hi ?? ""}`;
+      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(caption);
+      const step = finished ? "finished-dish" : (decision.photo.step_ref ?? this.ledger.steps.at(-1)?.id ?? "");
+      if (decision.camera || this.photoKeys.has(step)) decision.photo = null;
+      else this.photoKeys.add(step);
+    }
+    if (decision.camera) {
+      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(decision.camera.reason);
+      this.photoKeys.add(finished ? "finished-dish" : (decision.camera.step_ref ?? this.ledger.steps.at(-1)?.id ?? ""));
+      this.cameraPending = decision.camera.reason;
+    }
+    if (decision.say) this.recordSvaad(decision.say, decision.asks);
+    else if (decision.asks) this.markAsked(decision.asks.about, decision.asks.ref);
   }
 
   async turn(
@@ -201,6 +241,7 @@ export class CaptureBrain {
       onSay?: (say: string, action: string | null) => void;
       onSayDelta?: (sayPrefix: string, closed: boolean, action: string | null) => void;
       signal?: AbortSignal;
+      deferReply?: boolean;
     } = {},
   ): Promise<TurnOutcome> {
     const hasImage = !!input.images?.length;
@@ -216,6 +257,8 @@ export class CaptureBrain {
       cameraOn: this.cameraOn ?? undefined,
       waiting: this.waiting.map((w) => ({ ...w, turnsAgo: this.cookTurns - w.askedTurn })),
       cookMemory: this.cookMemory || undefined,
+      interruptedReply: input.interruptedReply?.text,
+      clarification: input.clarification,
     });
 
     let decision: Decision;
@@ -236,7 +279,11 @@ export class CaptureBrain {
         });
       // An event with nobody speaking (the session opening) has no later utterance to recover
       // on, and the first call of a session can be slow while the model route warms: try twice.
-      const res = input.utterance == null && !hooks.signal?.aborted ? await call().catch(() => call()) : await call();
+      const res = input.utterance == null ? await call().catch((e) => {
+        if (hooks.signal?.aborted) throw e;
+        return call();
+      }) : await call();
+      hooks.signal?.throwIfAborted();
       timings = { firstTokenMs: res.firstTokenMs, sayMs: res.sayMs, totalMs: res.totalMs };
       decision = Decision.parse(res.json);
     } catch (e) {
@@ -261,6 +308,7 @@ export class CaptureBrain {
     const ops = parsed.filter((op) => {
       if (op.op !== "resolve_question") return true;
       const q = this.ledger.openQuestions.find((item) => item.id === op.id);
+      if (q?.check && !input.utterance?.trim()) return false;
       return !q?.fromBuyers || (q.status === "asked" && !!input.utterance?.trim());
     });
 
@@ -282,6 +330,16 @@ export class CaptureBrain {
 
     const before = this.ledger;
     const waitingBefore = this.waiting.map((w) => ({ ...w }));
+    const interruptedReply = input.interruptedReply;
+    const interrupted = interruptedReply
+      ? this.waiting.find((w) => {
+          const question = w.question.split(/(?<=[।॥.?!])\s+/u).find((part) => part.endsWith("?"));
+          return question && interruptedReply.text.includes(question);
+        }) ?? (interruptedReply.asks
+          ? this.waitingQuestion(interruptedReply.text, interruptedReply.asks.about,
+              this.refFor(interruptedReply.asks.about, interruptedReply.text, interruptedReply.asks.ref))
+          : undefined)
+      : undefined;
     // Backstop for the prompt's gender rule: the cook's own first-person verb form
     // ("सिखाऊंगा", "बना रही हूँ") reveals it even when the model misses it. Only while
     // unknown, and never from the dish, the voice or the name.
@@ -316,29 +374,24 @@ export class CaptureBrain {
       });
     }
     this.settleWaiting();
+    if (interrupted && this.questionAnswered(interrupted) && decision.say) {
+      const sameTopic = decision.asks?.about === interrupted.about &&
+        this.refFor(decision.asks.about, decision.say, decision.asks.ref) === interrupted.ref;
+      const pieces = decision.say.split(/(?<=[।॥.?!])\s+/u);
+      const keep = pieces.filter((part) => !part.endsWith("?") || (!sameTopic && !interrupted.question.includes(part)));
+      if (keep.length !== pieces.length) {
+        decision.say = keep.join(" ");
+        decision.asks = null;
+        if (!decision.say) decision.action = "silent";
+      }
+    }
     let reminded: { about: string; ref: string | null } | null = null;
 
-    // One clip per step, and only when asking to see is not already doing it: the model
-    // sometimes asks again under a new caption, which would film whatever is in the pan now.
-    // The finished dish (last step, at the end) can still get its own clip.
-    if (decision.photo) {
-      const caption = `${decision.photo.caption_en ?? ""} ${decision.photo.caption_hi ?? ""}`;
-      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(caption);
-      const step = finished ? "finished-dish" : (decision.photo.step_ref ?? this.ledger.steps.at(-1)?.id ?? "");
-      if (decision.camera || this.photoKeys.has(step)) decision.photo = null;
-      else this.photoKeys.add(step);
-    }
-    // A look also saves its picture for the step, so it counts as that step's clip.
-    if (decision.camera) {
-      const finished = /finish|final|ready|serv|plated|तैयार|परोस/i.test(decision.camera.reason);
-      this.photoKeys.add(finished ? "finished-dish" : (decision.camera.step_ref ?? this.ledger.steps.at(-1)?.id ?? ""));
-    }
-    if (decision.camera) this.cameraPending = decision.camera.reason;
-    else if (hasImage) this.cameraPending = null;
+    if (hasImage) this.cameraPending = null;
 
     // Keep the promise of one reminder: when the cook has moved on and this reply
     // asks nothing new, add the old question at its end. Never during a story.
-    if (input.utterance && decision.action === "speak" && decision.say && !decision.asks && !ops.some((o) => o.op === "story")) {
+    if (input.utterance && !input.clarification && !decision.end_session && !input.interruptedReply && decision.action === "speak" && decision.say && !decision.asks && !ops.some((o) => o.op === "story")) {
       const r = this.reminderFor(decision.lang);
       if (r) {
         decision.say = `${decision.say.trim()} ${r.text}`;
@@ -346,9 +399,10 @@ export class CaptureBrain {
         reminded = { about: r.about, ref: r.ref };
       }
     }
-    if (decision.say) this.recordSvaad(decision.say, decision.asks);
-    else if (decision.asks) this.markAsked(decision.asks.about, decision.asks.ref);
-    if (decision.end_session) this.ledger = { ...this.ledger, status: "complete" };
+    if (!hooks.deferReply) {
+      this.deliverReply(decision);
+      if (decision.end_session) this.ledger = { ...this.ledger, status: "complete" };
+    }
 
     const notes = turnNotes(before, this.ledger, waitingBefore, this.waiting, { reminded, cookTurns: this.cookTurns });
     return { decision, ops, opErrors: errors, ledger: this.ledger, changes: applied.changes, timings, model, failed, notes };

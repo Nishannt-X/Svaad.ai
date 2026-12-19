@@ -10,7 +10,7 @@ import { Agent, BedrockModel, tool } from "@strands-agents/sdk";
 import type { RecipeLedger } from "@svaad/contracts";
 import { z } from "zod";
 import { config } from "../config";
-import { applyOps } from "./ledger-ops";
+import { applyOps, findIngredient } from "./ledger-ops";
 import { parseOps, type LedgerOp } from "./schema";
 
 export const SCRIBE_SYSTEM_PROMPT = `You are the scribe for Svaad, an app that records Indian home cooks' family recipes from a spoken conversation. A fast assistant talked with the cook and filled a recipe ledger turn by turn. Your job is to review the full conversation and fix the ledger so it is a faithful, clean, bilingual recipe.
@@ -51,11 +51,16 @@ const norm = (s: string) => s.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{
  * Drops scribe edits that would invent facts: a new amount or duration whose
  * words she never said, or a heat level on a step that did not have one.
  */
-export function sanitize(o: LedgerOp, ledger: RecipeLedger, traceable: (t: string | null | undefined) => boolean): LedgerOp {
+export function sanitize(op: LedgerOp, ledger: RecipeLedger, traceable: (t: string | null | undefined) => boolean): LedgerOp {
+  // The scribe cannot ask the cook again, so it never resets an amount as unclear.
+  const o = op.op === "ingredient" ? { ...op, qty_unclear: null } : op;
   if (o.op === "ingredient") {
-    const existing = o.ref ? ledger.ingredients.find((i) => i.id === o.ref) : undefined;
+    const existing = findIngredient(ledger, o.ref, o.hi, o.en);
     const changesAmount = o.amount != null && o.amount !== existing?.quantity.amount;
-    if (changesAmount && o.provenance !== "seen" && !traceable(o.qty_text)) {
+    // Text alone can become a numeric count when the operation is applied.
+    const changesWords = o.qty_text != null && o.qty_text !== existing?.quantity.text;
+    const changesUnit = o.unit != null && o.unit !== existing?.quantity.unit;
+    if ((changesAmount || changesWords || changesUnit) && o.provenance !== "seen" && !traceable(o.qty_text)) {
       return { ...o, amount: null, unit: null, qty_text: null, provenance: existing ? null : "missing" };
     }
   }

@@ -1,8 +1,8 @@
 "use client";
 import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
- * What Svaad understood. The cook checks the notebook and answers anything
- * still missing by voice. Answers are stored in her words, marked "said".
+ * What Svaad understood. Live recordings clarify recipe details in the session.
+ * The review shows the notebook and lets the cook continue recording.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -118,7 +118,11 @@ export function Review({ id }: { id: string }) {
       </div>
     );
 
+  const recordedLive = !!book.data?.remote;
   const missing = ledger.ingredients.filter((i) => i.quantity.provenance === "missing");
+  const stillOpen = missing.length + ledger.openQuestions.filter(
+    (q) => (q.status === "open" || q.status === "asked") && !q.fromBuyers && !missing.some((m) => m.id === q.refId),
+  ).length;
   const openQs = ledger.openQuestions.filter(
     (q) => (q.status === "open" || q.status === "asked") && !q.check && !q.fromBuyers && !missing.some((m) => m.id === q.refId),
   );
@@ -201,7 +205,7 @@ export function Review({ id }: { id: string }) {
 
   const makeBook = async () => {
     if (
-      (missing.length > 0 || openQs.length > 0) &&
+      !recordedLive && (missing.length > 0 || openQs.length > 0) &&
       !window.confirm(
         t(
           "Some amounts or questions are still unanswered. Make the book anyway? Missing amounts will stay marked as missing.",
@@ -235,7 +239,12 @@ export function Review({ id }: { id: string }) {
           <p className="rv-alt">{t(ledger.dish.name.hi, ledger.dish.name.en)}</p>
         )}
         <p className="lede">
-          {missing.length || openQs.length
+          {recordedLive && stillOpen
+            ? t(
+                `${stillOpen} detail${stillOpen > 1 ? "s are" : " is"} still open. Continue recording and Svaad will ask you aloud, or make the book as it is.`,
+                `${stillOpen} बात${stillOpen > 1 ? "ें" : ""} अभी बाकी ${stillOpen > 1 ? "हैं" : "है"}। रिकॉर्डिंग जारी रखें तो Svaad बोलकर पूछ लेगा, या किताब ऐसे ही बना लें।`,
+              )
+            : missing.length || openQs.length
             ? t(
                 "Everything below is in your words. Answer what is missing by voice, then make the book.",
                 "नीचे सब आपके शब्दों में है। जो बाकी है, बोलकर बताइए, फिर किताब बनाइए।",
@@ -263,7 +272,7 @@ export function Review({ id }: { id: string }) {
             <Sparkles aria-hidden />
             {t("How Svaad understood it: every moment, every check", "Svaad ने कैसे समझा: हर पल, हर जाँच")}
           </Link>
-          {(missing.length > 0 || openQs.length > 0) && (
+          {!recordedLive && (missing.length > 0 || openQs.length > 0) && (
             <section className="rv-missing" aria-label={t("Still missing", "अभी बाकी")}>
               <h2 className="display">{t("Still missing", "अभी बाकी")}</h2>
               <p>{t("Tap the microphone and say the amount the way you would.", "माइक दबाइए और जैसे आप बताती हैं, वैसे मात्रा बोलिए।")}</p>
@@ -280,15 +289,15 @@ export function Review({ id }: { id: string }) {
               ))}
             </section>
           )}
-          <KitchenSense ledger={ledger} onSettle={async (doubt, status) => {
+          {!recordedLive && <KitchenSense ledger={ledger} onSettle={async (doubt, status) => {
             try {
               await settle(doubt, status);
             } catch {
               setSaveError(t("Could not save this check. Please try again.", "यह जाँच सहेजी नहीं जा सकी। फिर कोशिश करें।"));
             }
-          }} />
+          }} />}
           <section className="card rv-card">
-            <Khata ledger={ledger} compact />
+            <Khata ledger={ledger} compact saved={recordedLive} />
           </section>
         </div>
         <div style={{ display: "grid", gap: 16, alignContent: "start" }}>

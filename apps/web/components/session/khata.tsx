@@ -10,7 +10,8 @@ import { useApp } from "@/lib/app";
 import { clockText, minutes, quantityText } from "@/lib/model";
 import { Stamp } from "@/components/ui/stamp";
 
-export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null; compact?: boolean }) {
+/** `saved`: a recording that is over. Svaad asks by voice, so its open questions are not listed here. */
+export function Khata({ ledger, compact = false, saved = false }: { ledger: RecipeLedger | null; compact?: boolean; saved?: boolean }) {
   const { t, b, lang } = useApp();
   if (!ledger || (!ledger.dish.name.en && !ledger.dish.name.hi && !ledger.ingredients.length))
     return (
@@ -21,7 +22,7 @@ export function Khata({ ledger, compact = false }: { ledger: RecipeLedger | null
         </p>
       </div>
     );
-  return <Notebook ledger={ledger} compact={compact} />;
+  return <Notebook ledger={ledger} compact={compact} saved={saved} />;
 }
 
 /** "4:12" into the session. */
@@ -89,13 +90,13 @@ function StepPicture({ p }: { p: Photo }) {
   );
 }
 
-function Notebook({ ledger, compact }: { ledger: RecipeLedger; compact: boolean }) {
+function Notebook({ ledger, compact, saved }: { ledger: RecipeLedger; compact: boolean; saved: boolean }) {
   const { t, b, lang } = useApp();
   // One value's story open at a time.
   const [why, setWhy] = useState<string | null>(null);
   const toggle = (id: string) => setWhy((w) => (w === id ? null : id));
   const other = lang === "hi" ? ledger.dish.name.en : ledger.dish.name.hi;
-  const open = ledger.openQuestions.filter((q) => (!compact || !q.fromBuyers) && (q.status === "open" || q.status === "asked"));
+  const open = ledger.openQuestions.filter((q) => !saved && (!compact || !q.fromBuyers) && (q.status === "open" || q.status === "asked"));
   return (
     <div className={"khata" + (compact ? " compact" : "")}>
       <header className="khata-head">
@@ -145,7 +146,7 @@ function Notebook({ ledger, compact }: { ledger: RecipeLedger; compact: boolean 
                   aria-expanded={why === i.id}
                   title={t("Where did this come from?", "यह कहाँ से आया?")}
                 >
-                  {q.words ? <q>{q.words}</q> : <em>{t("Svaad will ask", "Svaad पूछेगा")}</em>}
+                  {q.words ? <q>{q.words}</q> : <em>{saved ? t("Not given", "नहीं बताया") : t("Svaad will ask", "Svaad पूछेगा")}</em>}
                   {q.norm && !missing && <small className="num">{q.norm}</small>}
                   <Stamp p={i.quantity.provenance} className="stamp-in" />
                 </button>

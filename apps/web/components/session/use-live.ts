@@ -27,7 +27,7 @@ export type CameraAsk = { kind: "look" | "photo"; requestId: string; prompt: str
 export type LiveNote = ServerMessageOf<"agent.note"> & { at: number };
 export type LiveTimer = { id: string; label: { en: string; hi: string }; seconds: number; endsAt: number; done?: boolean };
 export type Change = { id: number; text: string };
-export type Phase = "gate" | "connecting" | "live" | "ending" | "error";
+export type Phase = "gate" | "connecting" | "live" | "clarifying" | "ending" | "error";
 
 export interface LiveOptions {
   id: string;
@@ -74,6 +74,24 @@ export function useLive(o: LiveOptions) {
 
   const send: Link["send"] = useCallback((m) => link.current?.send(m), []);
 
+  /** The server cannot hear typing or the browser's speech engine; this keeps it waiting for the answer. */
+  const lastActivity = useRef(0);
+  const activity = useCallback(() => {
+    if (link.current?.kind !== "service" || Date.now() - lastActivity.current < 1500) return;
+    lastActivity.current = Date.now();
+    send({ type: "client.activity" });
+  }, [send]);
+
+  const stopCaptureMedia = useCallback(() => {
+    stopMic.current?.();
+    stopMic.current = null;
+    stopListen.current?.();
+    stopListen.current = null;
+    speaker.current?.close();
+    speaker.current = null;
+    hush();
+  }, []);
+
   const pushChanges = useCallback((list: string[]) => {
     const add = list.slice(0, 3).map((text) => ({ id: ++changeSeq.current, text }));
     if (!add.length) return;
@@ -98,9 +116,12 @@ export function useLive(o: LiveOptions) {
         partialId = "local-" + Date.now();
         setLines((x) => x.filter((y) => y.id !== id));
         if (text.trim()) send({ type: "text.input", text: text.trim() });
-      } else setLines((x) => upsert(x, { id, who: "cook", text, partial: true }));
+      } else {
+        activity();
+        setLines((x) => upsert(x, { id, who: "cook", text, partial: true }));
+      }
     }, () => setError("Speech recognition stopped. Use the keyboard to continue."));
-  }, [send]);
+  }, [send, activity]);
 
   const handle = useCallback(
     (m: ServerMessage) => {
@@ -172,7 +193,12 @@ export function useLive(o: LiveOptions) {
         case "turn.metrics":
           if (m.totalMs) setLastMs(m.totalMs);
           break;
+        case "session.clarifying":
+          setPhase((current) => current === "ending" ? current : "clarifying");
+          break;
         case "session.ended":
+          setPhase("ending");
+          stopCaptureMedia();
           ledgerRef.current = m.ledger;
           setLedger(m.ledger);
           opts.current.onEnded(m.recipeId, m.ledger);
@@ -191,7 +217,7 @@ export function useLive(o: LiveOptions) {
           break;
       }
     },
-    [pushChanges, send, startTextFallback],
+    [pushChanges, send, startTextFallback, stopCaptureMedia],
   );
 
   const openMic = useCallback(
@@ -330,6 +356,19 @@ export function useLive(o: LiveOptions) {
     };
   }, []);
 
+  /** The server drops camera requests when the cook taps Finish, so drop the open card too. */
+  const closeAsk = () => {
+    askRef.current = null;
+    setAsk(null);
+  };
+
+  const finishNow = () => {
+    closeAsk();
+    setPhase("ending");
+    send({ type: "session.end" });
+    stopCaptureMedia();
+  };
+
   return {
     phase,
     agent,
@@ -373,19 +412,19 @@ export function useLive(o: LiveOptions) {
     },
     /** Reopen the mic if the phone cut it off (iOS does when its camera app opens). */
     reviveMic,
+    activity,
     sendText: (text: string) => send({ type: "text.input", text }),
     /** A frame the phone sent by itself because the scene changed. */
     watchFrame: (jpeg: string) => send({ type: "camera.frame", reason: "watch", jpeg }),
     /** Tell Svaad whether the camera is on, so it knows what it can ask for. */
     cameraState: (on: boolean) => send({ type: "camera.state", on }),
     finish: () => {
-      setPhase("ending");
-      stopMic.current?.();
-      stopListen.current?.();
-      speaker.current?.stop();
-      hush();
-      send({ type: "session.end" });
+      if (link.current?.kind !== "service") return finishNow();
+      closeAsk();
+      setPhase("clarifying");
+      send({ type: "session.end", clarify: true });
     },
+    finishNow,
     dismissTimer: (id: string) => setTimers((x) => x.filter((t) => t.id !== id)),
   };
 }

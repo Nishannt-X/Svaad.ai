@@ -62,6 +62,11 @@ export const IngredientOp = z.object({
   unit: str,
   qty_text: str,
   provenance,
+  /**
+   * The cook tried to give or correct this amount, but it was not understood.
+   * A stored amount goes back to missing and its question opens again.
+   */
+  qty_unclear: z.boolean().nullish().catch(null),
   qty_note: str,
   prep_hi: str,
   prep_en: str,
@@ -169,6 +174,7 @@ export const Decision = z.object({
   /** Raw ops; each is validated separately so one bad op does not drop the rest. */
   ops: z.array(z.unknown()).nullish().transform((v) => v ?? []),
   end_session: z.boolean().nullish().transform((v) => v ?? false),
+  skip_clarification: z.boolean().nullish().transform((v) => v ?? false),
   /** Cook-memory facts this reply used (ids from WHAT YOU KNOW ABOUT THIS COOK). */
   memory_used: z
     .array(z.string())

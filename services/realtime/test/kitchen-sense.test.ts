@@ -4,6 +4,8 @@ import { applyChecks, checkQuestionId, finalKitchenSense, kitchenSense, modelChe
 import { syncOpenQuestions } from "../src/brain/ledger-ops";
 import { ledgerForPrompt } from "../src/brain/prompt";
 
+import { cookingWithoutEnd } from "@svaad/contracts/kitchen-sense";
+
 const now = "2026-12-18T00:00:00.000Z";
 
 function ingredient(id: string, en: string, hi: string, amount: number | null, unit: string | null, text = "", provenance: Ingredient["quantity"]["provenance"] = "said"): Ingredient {
@@ -278,3 +280,24 @@ describe("kitchen sense: the model pass", () => {
   });
 });
 
+test("only cooking tells when eggs or meat are done, not beating or marinating them", () => {
+  const eggs = ingredient("ing_1", "Eggs", "अंडे", 3, "piece");
+  const chicken = ingredient("ing_1", "Chicken", "चिकन", 500, "g");
+  const tomato = ingredient("ing_2", "Tomato", "टमाटर", 2, "piece");
+  const rice = ingredient("ing_2", "Rice", "चावल", 1, "cup");
+  const uses = (...ingredientIds: string[]) => ({ ingredientIds });
+  const asks = (l: RecipeLedger) => ids(kitchenSense(l, { final: true })).includes("meat-done:ing_1");
+
+  expect(asks(recipe([eggs], [step("step_1", 1, "Beat the eggs until fluffy", uses("ing_1")), step("step_2", 2, "Pour the eggs into the pan and flip", uses("ing_1"))]))).toBe(true);
+  expect(asks(recipe([eggs], [step("step_1", 1, "Marinate the egg for 30 minutes, then cook it", uses("ing_1"))]))).toBe(true);
+  expect(asks(recipe([chicken, rice], [step("step_1", 1, "Fry the chicken", uses("ing_1")), step("step_2", 2, "Boil the rice for 10 minutes", uses("ing_2"))]))).toBe(true);
+
+  expect(asks(recipe([eggs], [step("step_1", 1, "Cook the eggs until the edges turn golden", uses("ing_1"))]))).toBe(false);
+  expect(asks(recipe([chicken, tomato], [step("step_1", 1, "Add the chicken", uses("ing_1")), step("step_2", 2, "Add the tomato and simmer", { ...uses("ing_2"), durationSec: 1200 })]))).toBe(false);
+});
+
+test("a cooking step is recognised in either language, and a frying pan is not one", () => {
+  for (const en of ["Sauté the onions", "Keep frying the onions", "Bake it"]) expect({ en, open: cookingWithoutEnd(step("step_1", 1, en)) }).toEqual({ en, open: true });
+  for (const hi of ["प्याज़ पकाइए", "प्याज़ पकाओ", "प्याज़ पका दो"]) expect({ hi, open: cookingWithoutEnd(step("step_1", 1, "", { action: { en: "", hi } })) }).toEqual({ hi, open: true });
+  for (const en of ["Add it to the fry pan", "Slice the boiled eggs", "Heat the cooking oil"]) expect({ en, open: cookingWithoutEnd(step("step_1", 1, en)) }).toEqual({ en, open: false });
+});

@@ -187,14 +187,16 @@ piped input for scripted runs.
 
 1. The browser streams 16 kHz PCM. The service re-frames it into 1024-byte frames for
    Gnani Prisma v3.0 (`wss://api.vachana.ai/stt/v3/stream`, Hindi + English code-mix,
-   cooking key-terms, VAD with 450 ms minimum silence).
-2. Gnani VAD events drive turn-taking. `speech_start` while Svaad is speaking (after a
-   350 ms grace period) is a **barge-in**: TTS is aborted and `tts.stop` is sent.
-   `processing` marks the end of speech, which starts the latency clock.
-3. A final transcript goes through the echo filter, then to `stt.final`, then to a
-   brain turn. If she keeps talking before Svaad has said anything, the in-flight turn
-   is cancelled and re-run with both utterances merged, so it never answers half a
-   thought.
+   cooking key-terms, 350 ms of minimum VAD silence by default).
+2. During recipe recording, `speech_start` aborts TTS and sends `tts.stop` as soon as
+   the provider detects speech. `processing` marks the end of speech. The session
+   waits for the final transcript and targets 800 ms of quiet, counting the silence
+   the provider already waited through. Cook Along keeps its 350 ms barge-in grace period.
+3. The echo filter runs before `stt.final`. Recipe recording combines nearby transcripts
+   before processing the cook's words. If the interruption has words, the next turn
+   considers any unfinished question alongside them and saves the new recipe details.
+   If the interruption has no usable words, the session estimates which sentence was
+   playing and resumes from there using the original reply.
 4. The `say` string is sent as `agent.say` right away and streams through Gnani Timbre
    v3.0 TTS (SSE, raw PCM 24 kHz) as `tts.audio` chunks. Speaking ends on
    `client.playback ended`, or after the audio duration as a fallback.
@@ -213,11 +215,18 @@ Providers sit behind `SttProvider` / `TtsProvider`. Sarvam (`saaras:v4` realtime
 before producing audio. Without speech keys the session runs text-only, using
 `text.input` and captions.
 
-Latency budget, cook stops talking → first audio, deployed in us-east-1:
-VAD silence (450 ms) + STT final (about 150-300 ms) + reply ready (about 900 ms in
-region) + TTS first audio (about 200-300 ms) ≈ 1.7-2.0 s. The 1.2 s target needs either
-a lower VAD silence threshold or Bedrock in ap-south-1, which is currently blocked by
-account verification (see Blockers).
+During recipe recording, the quiet interval and transcript finalization can overlap.
+Model and TTS latency follow that interval. The 800 ms target measures the pause before
+processing the recording turn. The first audible reply can take longer.
+
+The capture session asks about a missing or unclear amount after about 8 seconds of
+quiet (`CLARIFY_ASK_MS`). When the cook finishes, the call stays open and Svaad asks what
+is still missing aloud, one question at a time: how meat or eggs are known to be done,
+amounts, when unused ingredients go in, and how a cooking step ends. A question the reply
+does not settle is asked once more, and a declined one is never repeated. The call ends
+when nothing is open, after two questions without a reply, or after 3 minutes. **Finish
+now** ends it immediately. Unanswered details stay open in the notebook, and Svaad asks
+them again if the cook continues the recording.
 
 ## Data
 

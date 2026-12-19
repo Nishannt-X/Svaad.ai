@@ -46,6 +46,8 @@ export const config = {
   speechHoldMs: Number(env("SPEECH_HOLD_MS", "1800")),
   /** Silence after which Svaad uses the pause to ask an open doubt. */
   quietAskMs: Number(env("QUIET_ASK_MS", "20000")),
+  /** Shorter silence after which Svaad asks about an amount it did not get or did not understand. */
+  clarifyAskMs: Number(env("CLARIFY_ASK_MS", "8000")),
   sarvamApiKey: env("SARVAM_API_KEY", ""),
 
   /**
