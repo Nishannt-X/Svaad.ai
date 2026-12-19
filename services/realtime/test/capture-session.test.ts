@@ -56,6 +56,17 @@ test("replays only the interrupted sentence when the onset resolves to noise", a
   await call.finish();
 });
 
+test("drops echo when recognition returns two assistant sentences together", async () => {
+  const call = await capture(() => ({ action: "silent" }));
+  call.stt.onSpeechStart();
+  call.stt.onSpeechEnd();
+  call.stt.onTranscript(`I have a quick question. ${question}`, "echo", "en");
+  await advance(450);
+  expect(call.messages.some((m) => m.type === "stt.final")).toBe(false);
+  expect(call.prompts).toHaveLength(1);
+  await call.finish();
+});
+
 test("keeps an interrupted question when it is still unanswered and the new reply selects it", async () => {
   const call = await capture(() => ({ action: "speak", say: question, asks }));
   call.stt.onSpeechStart();

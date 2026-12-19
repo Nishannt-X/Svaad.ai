@@ -638,8 +638,9 @@ export class Session {
     // Echo: our own voice picked up by the mic, during or just after playback.
     const ref = this.interruptedCapture?.speech.text ?? this.speaking?.text ?? (this.lastSaid && performance.now() - this.lastSaid.endedAt < 2500 ? this.lastSaid.text : null);
     const heardWords = this.capture ? normWords(clean) : [];
+    const heard = heardWords.join(" ");
     const echo = ref && (this.capture
-      ? heardWords.length >= 3 && ref.split(SENTENCE_GAP).some((sentence) => normWords(sentence).join(" ") === heardWords.join(" "))
+      ? heardWords.length >= 3 && [ref, ...ref.split(SENTENCE_GAP)].some((part) => normWords(part).join(" ") === heard)
       : similarity(clean, ref) >= 0.6);
     if (echo) {
       log("echo_dropped", { session: this.id, text: clean });
