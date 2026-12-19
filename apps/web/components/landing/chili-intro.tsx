@@ -369,7 +369,6 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
     const forced = replayToken > 0 || new URLSearchParams(window.location.search).get("intro") === "1";
     try {
       if (!forced && window.sessionStorage.getItem(sessionKey)) return;
-      window.sessionStorage.setItem(sessionKey, "1");
     } catch {}
     const frame = window.requestAnimationFrame(() => setPlaying(true));
     return () => window.cancelAnimationFrame(frame);
@@ -405,6 +404,8 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
         if (cancelled || started) return;
         started = true;
         window.clearTimeout(fontTimeout);
+        // Record the visit only when playback starts. React can cancel setup on mount.
+        try { window.sessionStorage.setItem(sessionKey, "1"); } catch {}
         stopAnimation = beginAnimation(canvas, image, finish);
       };
       if (document.fonts) {
