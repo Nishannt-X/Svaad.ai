@@ -182,22 +182,22 @@ export function Landing() {
       {/* Hero */}
       <section className="lp-hero">
         <div className="lp-hero-copy">
-          <p className="lp-kicker">{t("Winter in Dadi’s kitchen", "दादी की सर्दियों वाली रसोई")}</p>
+          <p className="lp-kicker">{t("Winter with your loved ones", "अपनों के साथ सर्दियाँ")}</p>
           <h1 className="display lp-title">
             {lang === "hi" ? (
               <>
-                दादी की <em>सर्दियों की रेसिपी</em> उन्हीं के शब्दों में।
+                अपनों की <em>सर्दियों की रेसिपी</em> उन्हीं के शब्दों में सहेजें।
               </>
             ) : (
               <>
-                Save Dadi’s <em>winter recipes</em> in her words.
+                Save your loved ones’ <em>winter recipes</em> in their words.
               </>
             )}
           </h1>
           <p className="lede">
             {t(
-              "This winter, ask her to make gajar halwa with you. She speaks in Hindi, Hinglish or English. Svaad asks about missing measures and writes a recipe book in Hindi and English.",
-              "इस सर्दी दादी के साथ गाजर का हलवा बनाइए। वे हिन्दी, हिंग्लिश या अंग्रेज़ी में बोलें। स्वाद छूटे हुए माप पूछकर हिन्दी और अंग्रेज़ी में किताब बना देता है।",
+              "This winter, make gajar halwa with someone you love. They speak in Hindi, Hinglish or English. Svaad asks about missing measures and writes a recipe book in Hindi and English.",
+              "इस सर्दी अपनों के साथ गाजर का हलवा बनाइए। वे हिन्दी, हिंग्लिश या अंग्रेज़ी में बोलें। स्वाद छूटे हुए माप पूछकर हिन्दी और अंग्रेज़ी में किताब बना देता है।",
             )}
           </p>
           <div className="lp-ctas">
