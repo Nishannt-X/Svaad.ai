@@ -92,7 +92,8 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
   }, [revive]);
 
   // Svaad knows whether the cook allowed short camera clips.
-  const connected = s.phase === "live" && !s.demo;
+  const recording = s.phase === "live" || s.phase === "clarifying";
+  const connected = recording && !s.demo;
   useEffect(() => {
     if (connected) cameraState(camAllowed);
   }, [connected, camAllowed, cameraState]);
@@ -142,11 +143,11 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
           <Image src="/art/kitchen.webp" alt="" fill priority sizes="(max-width: 900px) 100vw, 60vw" className="live-art" />
           <div className="live-scene-fade" />
           <header className="live-top">
-            <button className="live-icon" onClick={() => (s.phase === "live" ? s.finish() : router.push("/record"))} aria-label={t("Leave session", "सत्र छोड़ें")}>
+            <button className="live-icon" onClick={() => (recording ? s.finishNow() : router.push("/record"))} aria-label={t("Leave session", "सत्र छोड़ें")}>
               <X />
             </button>
             <span className="live-chip num" aria-label={t("Time cooking", "समय")}>
-              <span className={"live-rec" + (s.phase === "live" && !s.muted ? " on" : "")} aria-hidden />
+              <span className={"live-rec" + (recording && !s.muted ? " on" : "")} aria-hidden />
               {String(Math.floor(elapsed / 60)).padStart(2, "0")}:{String(elapsed % 60).padStart(2, "0")}
             </span>
             {s.demo && <span className="live-chip quiet">{t("Demo replay", "डेमो")}</span>}
@@ -211,14 +212,24 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
                 {s.muted ? <MicOff /> : <Mic />}
               </button>}
               {s.textMode && (!s.demo || base) && (
-                <button className="live-round" onClick={() => setTyping(true)} aria-label={t("Type instead", "टाइप करें")}>
+                <button className="live-round" onClick={() => {
+                  s.activity();
+                  setTyping(true);
+                }} aria-label={t("Type instead", "टाइप करें")}>
                   <Keyboard />
                 </button>
               )}
-              <button className="btn primary big live-finish" onClick={s.finish} disabled={s.phase !== "live"}>
-                {s.phase === "ending" ? t("Writing it up", "लिख रहे हैं") : t("Finish", "पूरा हुआ")}
-              </button>
+              {s.phase !== "clarifying" && (
+                <button className="btn primary big live-finish" onClick={s.finish} disabled={s.phase !== "live"}>
+                  {s.phase === "ending" ? t("Writing it up", "लिख रहे हैं") : t("Finish", "पूरा हुआ")}
+                </button>
+              )}
             </>
+          )}
+          {s.phase === "clarifying" && (
+            <button className="btn primary big live-finish" onClick={s.finishNow}>
+              {t("Finish now", "अभी पूरा करें")}
+            </button>
           )}
         </footer>
       </div>
@@ -282,7 +293,7 @@ function Live({ id, lang, cam, base }: { id: string; lang: Lang; cam: boolean; b
             setTyping(false);
           }}
         >
-          <input name="text" className="input" autoFocus placeholder={t("Say it in a line", "एक लाइन में लिखिए")} aria-label={t("Your words", "आपके शब्द")} />
+          <input name="text" className="input" autoFocus onChange={s.activity} placeholder={t("Say it in a line", "एक लाइन में लिखिए")} aria-label={t("Your words", "आपके शब्द")} />
           <button className="btn primary">{t("Send", "भेजें")}</button>
         </form>
       )}
