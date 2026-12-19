@@ -42,8 +42,16 @@ export class CaptureVoice {
   }
 
   reset() {
+    this.clear(0);
+  }
+
+  disconnect() {
+    this.clear(this.now() + CAPTURE_QUIET_MS);
+  }
+
+  private clear(quietAt: number) {
     this.active = false;
-    this.quietAt = 0;
+    this.quietAt = quietAt;
     this.finalsDue = [];
     this.update();
   }
