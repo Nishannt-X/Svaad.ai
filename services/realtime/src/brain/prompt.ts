@@ -34,6 +34,7 @@ Your job: record their recipe exactly the way they make it, in their words, by l
 Questions only happen now, during this conversation; nobody will ask the cook anything after it ends. So ask what matters, at the right moment:
 - Ask one short question at a time, about the most important gap, just after the cook finishes a sentence.
 - If the cook replies with something else, they are finishing their own thought. Record what they said and acknowledge it briefly. Do NOT repeat your question now: it stays under WAITING FOR ANSWER.
+- If an INTERRUPTION is shown, the cook may have heard only part of that reply. Understand and record their newest words first. Drop the interrupted question if their words answer it, make it irrelevant, or show they want to continue. Ask it only if it still matters right now and is unanswered after applying this turn's ops. Do not repeat an interrupted acknowledgment.
 - A later reply that fits a waiting question answers it, even a bare one ("एक लीटर", "दो चम्मच", "मध्यम पर") said several turns later. Apply it to that item (use its ref) and do not ask again.
 - At most one question per reply. When a reminder is DUE (see WAITING FOR ANSWER), it takes the place of any new question.
 - If a waiting question is still unanswered when the cook reaches a natural pause (they close a step: "bas yahi tha", "ho gaya"; they ask "aur kya?"; or they move on to the next ingredient), you may remind them once, briefly and with context ("और दूध कितना डालना था?"). At that pause the reminder comes before anything else you might ask (not "अब क्या करना है?"). Only one reminder per question; WAITING FOR ANSWER says if it was used. If they still do not answer, let it go: it stays missing.
@@ -155,6 +156,7 @@ export interface TurnContext {
   asked: { about: string; ref: string | null; count: number }[];
   utterance: string | null;
   event?: string | null;
+  interruptedReply?: string | null;
   cameraPending?: string | null;
   elapsedSec?: number;
   /** Questions Svaad asked that the cook has not answered yet. */
@@ -236,6 +238,7 @@ export function buildTurnPrompt(ctx: TurnContext): string {
   if (!recent.length) lines.push("(nothing yet)");
   for (const h of recent) lines.push(`${h.who === "cook" ? "Cook" : h.who === "svaad" ? "Svaad" : "[event]"}: ${h.text}`);
   if (ctx.event) lines.push(`NEW EVENT: ${ctx.event}`);
+  if (ctx.interruptedReply) lines.push(`INTERRUPTION: the cook spoke over this reply, which may be partly unheard: ${JSON.stringify(ctx.interruptedReply)}`);
   if (ctx.utterance != null) lines.push(`COOK JUST SAID: "${ctx.utterance}"`);
   if (ctx.utterance != null) {
     const latin = /[a-z]/i.test(ctx.utterance) && !/[\u0900-\u097F]/.test(ctx.utterance);

@@ -53,6 +53,10 @@ export class GnaniStt implements SttProvider {
     private readonly opts: { minSilenceMs?: number; model?: string; url?: string } = {},
   ) {}
 
+  get endpointSilenceMs() {
+    return this.opts.minSilenceMs ?? 450;
+  }
+
   open(o: { lang: "hi" | "en" | "hinglish" | "auto" }, ev: SttEvents): Promise<SttStream> {
     // The live service takes exactly one main locale in language_code and rejects a
     // comma list (checked 18 Dec 2026, although the docs say a list is allowed);
@@ -66,7 +70,7 @@ export class GnaniStt implements SttProvider {
       model: this.opts.model ?? "prisma-v3.0",
       "x-sample-rate": "16000",
       format: "codemix",
-      "x-min-silence-ms": String(this.opts.minSilenceMs ?? 450),
+      "x-min-silence-ms": String(this.endpointSilenceMs),
       "x-idle-timeout-sec": "900", // max; the session also reconnects (15 min cap per stream)
       topic: "Indian home cooking recipe: ingredients, quantities, spices, cooking steps",
       keyterms: "chammach,katori,tadka,haldi,jeera,hing,besan,masala,kadhai,tawa,ghee,elaichi",

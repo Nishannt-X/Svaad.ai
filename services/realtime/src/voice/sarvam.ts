@@ -11,6 +11,7 @@ import { Framer, type SttEvents, type SttProvider, type SttStream, type TtsChunk
 
 export class SarvamStt implements SttProvider {
   readonly name = "sarvam";
+  readonly endpointSilenceMs = 500;
   constructor(private readonly apiKey: string) {}
 
   open(o: { lang: "hi" | "en" | "hinglish" | "auto" }, ev: SttEvents): Promise<SttStream> {
@@ -22,7 +23,7 @@ export class SarvamStt implements SttProvider {
       endpointing: "vad",
       encoding: "linear16",
       sample_rate: "16000",
-      silence_duration_ms: "500",
+      silence_duration_ms: String(this.endpointSilenceMs),
     });
     return new Promise((resolve, reject) => {
       const ws = new WebSocket(`wss://api.sarvam.ai/speech-to-text-realtime/ws?${qs}`, {

@@ -12,12 +12,8 @@
  * - Every model call has a deadline; a failed turn stays silent rather than
  *   hanging or saying something wrong.
  *
- * Latency: the reply is spoken sentence by sentence while the model is still
- * writing it (`SayStreamer`). The STT endpoint is short (`STT_MIN_SILENCE_MS`),
- * so the brain starts early; if she starts talking again before the reply
- * plays, the reply is held (`SPEECH_HOLD_MS`) and then dropped or merged
- * instead of talking over her. Bedrock and the TTS socket are warmed while the
- * greeting plays.
+ * Capture waits for speech to end and combines nearby transcripts. Replies
+ * can stream from the model once the cook is quiet.
  */
 import {
   ClientMessage,
@@ -27,7 +23,8 @@ import {
   type ServerMessage,
   type SessionMode,
 } from "@svaad/contracts";
-import { CaptureBrain, sessionStartEvent } from "../brain/capture";
+import { CaptureBrain, sessionStartEvent, type InterruptedReply } from "../brain/capture";
+import { CaptureVoice } from "./capture-voice";
 import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
 import { withBuyerQuestions } from "@svaad/contracts/feedback";
 import { getFeedbackDigest, recordFeedback } from "../feedback";
@@ -64,6 +61,8 @@ interface Inflight {
   /** Wakes a turn that finished while held. */
   wake: (() => void) | null;
   utterance: string | null;
+  interruptedReply?: InterruptedReply | null;
+  speech?: Speaking;
   done: Promise<void>;
 }
 
@@ -85,6 +84,12 @@ interface Speaking {
   failed: boolean;
   queue: Promise<void>;
   seq: number;
+  replayed: boolean;
+  asks?: InterruptedReply["asks"];
+  /** Estimated playback position for capture's sentence-level resume. */
+  parts: { text: string; endsAt: number | null }[];
+  audioEndsAt: number;
+  after: (() => void)[];
   onFirstAudio?: (ms: number) => void;
 }
 
@@ -115,6 +120,8 @@ export function similarity(heard: string, said: string): number {
 }
 
 const isDevanagari = (s: string) => /[ऀ-ॿ]/.test(s);
+const SENTENCE_GAP = /(?<=[।॥?!.])\s+/gu;
+const PLAYBACK_LEAD_MS = 150; // Speaker's browser buffer at startup and after underruns.
 
 export class Session {
   readonly id = newId("ses");
@@ -141,6 +148,11 @@ export class Session {
   private lang: Lang | "auto" = "auto";
   private inflight: Inflight | null = null;
   private speaking: Speaking | null = null;
+  private captureWords: string[] = [];
+  private captureRevision = 0;
+  private readonly captureVoice = new CaptureVoice(() => this.onCaptureQuiet());
+  private interruptedCapture: { speech: Speaking; remainder: string; heardEcho: boolean } | null = null;
+  private interruptedByWords: InterruptedReply | null = null;
   private lastSaid: { text: string; endedAt: number } | null = null;
   private speechEndAt: number | null = null;
   private photoRequests = new Map<string, { stepId: string | null; caption: Photo["caption"] }>();
@@ -190,6 +202,11 @@ export class Session {
       case "text.input":
         if (msg.text.length > 2000) return this.error("bad_message", "text.input is limited to 2000 characters");
         this.send({ type: "stt.final", utteranceId: newId("utt"), text: msg.text, lang: isDevanagari(msg.text) ? "hi" : null });
+        if (this.capture) {
+          this.acceptCaptureWords(msg.text);
+          this.onCaptureQuiet();
+          return;
+        }
         return this.onUtterance(msg.text);
       case "camera.frame":
         return this.onCameraFrame(msg.jpeg, msg.reason, msg.requestId, msg.stepId);
@@ -217,6 +234,7 @@ export class Session {
         }
         return;
       case "client.interrupt":
+        if (this.capture) this.interruptedCapture = null;
         return this.bargeIn("client");
       case "client.playback": {
         // The client reports "ended" whenever its queue drains, which can
@@ -346,7 +364,9 @@ export class Session {
       // asked about (name, dish) counts as asked, so it is not asked twice.
       const brain = this.capture;
       this.enqueue(async () => {
+        const before = brain.history.length;
         await this.runTurn({ event: sessionStartEvent(msg.lang) });
+        if (!brain.history.slice(before).some((item) => item.who === "svaad")) return;
         if (brain.ledger.cook.mode === "unknown") brain.markAsked("name", null);
         if (!brain.ledger.dish.name.en && !brain.ledger.dish.name.hi) brain.markAsked("dish", null);
       });
@@ -361,21 +381,34 @@ export class Session {
    */
   private sttLang: "hi" | "en" | "hinglish" | "auto" = "auto";
   private sttRetries = 0;
+  private sttGeneration = 0;
   private async openStt(): Promise<boolean> {
     if (!this.sttProvider || this.ended) return false;
+    const generation = ++this.sttGeneration;
+    const active = () => !this.ended && generation === this.sttGeneration;
     this.sttLang = this.lang;
     try {
       const opened = performance.now();
       const stream = await this.sttProvider.open({ lang: this.sttLang }, {
-        onSpeechStart: () => this.onSpeechStart(),
-        onSpeechEnd: () => this.onSpeechEnd(),
-        onPartial: (text, utteranceId) => this.send({ type: "stt.partial", utteranceId, text }),
-        onTranscript: (text, utteranceId, lang) => this.onTranscript(text, utteranceId, lang),
+        onSpeechStart: () => { if (active()) this.onSpeechStart(); },
+        onSpeechEnd: () => { if (active()) this.onSpeechEnd(); },
+        onPartial: (text, utteranceId) => { if (active()) this.send({ type: "stt.partial", utteranceId, text }); },
+        onTranscript: (text, utteranceId, lang) => { if (active()) this.onTranscript(text, utteranceId, lang); },
         onError: (e) => log("stt_error", { session: this.id, error: e.message }),
         onClose: () => {
           if (this.stt !== stream) return;
           this.stt = null;
           if (this.ended) return;
+          ++this.sttGeneration;
+          if (this.capture && this.captureVoice.busy) {
+            // The lost stream cannot tell us whether the cook is still talking.
+            // Drop pending audio, but keep the interruption for her next words.
+            const interrupted = this.interruptedCapture;
+            if (interrupted) this.interruptedByWords = { text: interrupted.remainder || interrupted.speech.text, asks: interrupted.speech.asks };
+            this.interruptedCapture = null;
+            ++this.captureRevision;
+            this.captureVoice.disconnect();
+          }
           if (performance.now() - opened > 60000) this.sttRetries = 0;
           if (this.sttRetries >= 3) return this.error("stt_unavailable", "speech recognition disconnected", true);
           const delay = [300, 1500, 4000][this.sttRetries++]!;
@@ -383,7 +416,7 @@ export class Session {
           setTimeout(() => void this.openStt().then((ok) => !ok && !this.ended && this.error("stt_unavailable", "speech recognition disconnected", true)), delay);
         },
       });
-      if (this.ended) {
+      if (!active()) {
         stream.close();
         return false;
       }
@@ -398,6 +431,15 @@ export class Session {
   private async end(reason: string, notify = true) {
     if (this.ended) return;
     this.ended = true;
+    if (this.capture) {
+      const f = this.inflight;
+      if (f?.utterance && !f.committed && !f.abort.signal.aborted) this.captureWords.unshift(f.utterance);
+      if (this.captureWords.length) {
+        this.capture.history.push({ who: "cook", text: this.captureWords.splice(0).join(" ") });
+        this.capture.cookTurns++;
+      }
+    }
+    this.captureVoice.reset();
     if (this.quietTimer) clearInterval(this.quietTimer);
     this.inflight?.abort.abort();
     this.stopSpeaking(false);
@@ -475,7 +517,14 @@ export class Session {
   // ------------------------------------------------------------ STT events
 
   private onSpeechStart() {
+    if (this.ended) return;
     this.lastVoiceAt = performance.now();
+    if (this.capture) {
+      this.captureVoice.start();
+      this.interruptCapturePlayback();
+      if (!this.speaking) this.setState("listening");
+      return;
+    }
     if (this.speaking && performance.now() - this.speaking.startedAt > 350) this.bargeIn("voice");
     // She is talking again while a reply to her last words is being prepared:
     // hold it until we know whether she is continuing the same thought.
@@ -486,6 +535,20 @@ export class Session {
       f.holdTimer = setTimeout(() => this.releaseHold(f), config.speechHoldMs);
     }
     if (this.state !== "speaking") this.setState("listening");
+  }
+
+  private interruptCapturePlayback() {
+    const speech = this.speaking;
+    if (!speech || !this.ttsEnabled || this.tts.name === "none") return;
+    // The client reports only whole-utterance playback. Resume at the first
+    // sentence that may still have been playing or waiting for audio.
+    const now = performance.now();
+    const index = speech.parts.findIndex((part) => part.endsAt == null || part.endsAt > now);
+    const remainder = (index < 0 ? [] : speech.parts.slice(index)).map((part) => part.text).join(" ");
+    this.interruptedCapture = { speech, remainder, heardEcho: false };
+    this.stopSpeaking(true);
+    this.setState("listening");
+    metric("BargeIn", { Count: 1 }, { Source: "voice" });
   }
 
   /** Lets a held reply play (her new sound was noise, or nothing followed). */
@@ -500,27 +563,90 @@ export class Session {
   }
 
   private onSpeechEnd() {
+    if (this.ended) return;
     this.speechEndAt = performance.now();
+    if (this.capture) this.captureVoice.end(this.sttProvider?.endpointSilenceMs ?? 0);
   }
 
   private onTranscript(text: string, utteranceId: string, lang: string | null) {
+    if (this.ended) return;
     const clean = text.trim();
     const held = this.inflight?.held ? this.inflight : null;
-    if (!clean) {
+    if (!clean || (this.capture && /^(?:\[(?:noise|cough|music|silence|inaudible)\]|[\p{P}\s]+)$/iu.test(clean))) {
+      if (this.capture) this.captureVoice.final();
       if (held) this.releaseHold(held);
       return;
     }
     // Echo: our own voice picked up by the mic, during or just after playback.
-    const ref = this.speaking?.text ?? (this.lastSaid && performance.now() - this.lastSaid.endedAt < 2500 ? this.lastSaid.text : null);
-    if (ref && similarity(clean, ref) >= 0.6) {
+    const ref = this.interruptedCapture?.speech.text ?? this.speaking?.text ?? (this.lastSaid && performance.now() - this.lastSaid.endedAt < 2500 ? this.lastSaid.text : null);
+    const heardWords = this.capture ? normWords(clean) : [];
+    const echo = ref && (this.capture
+      ? heardWords.length >= 3 && ref.split(SENTENCE_GAP).some((sentence) => normWords(sentence).join(" ") === heardWords.join(" "))
+      : similarity(clean, ref) >= 0.6);
+    if (echo) {
       log("echo_dropped", { session: this.id, text: clean });
+      if (this.capture) {
+        if (this.interruptedCapture) this.interruptedCapture.heardEcho = true;
+        this.captureVoice.final();
+      }
       if (held) this.releaseHold(held);
       return;
     }
     this.lastVoiceAt = performance.now();
     this.quietAsksUnanswered = 0;
     this.send({ type: "stt.final", utteranceId, text: clean, lang: lang === "en" ? "en" : lang ? "hi" : null });
+    if (this.capture) {
+      // A delayed final can land after the missing-final timeout already
+      // released a replay. Treat it as speech even without another onset.
+      this.interruptCapturePlayback();
+      this.acceptCaptureWords(clean);
+      this.captureVoice.final(true);
+      return;
+    }
     this.onUtterance(clean);
+  }
+
+  private acceptCaptureWords(text: string) {
+    this.recordTurn("cook", text);
+    ++this.captureRevision;
+    const interrupted = this.interruptedCapture;
+    this.interruptedCapture = null;
+    if (interrupted) {
+      this.interruptedByWords = { text: interrupted.remainder || interrupted.speech.text, asks: interrupted.speech.asks };
+      const line = this.capture?.history.slice().reverse().find((item) => item.who === "svaad" && item.text === interrupted.speech.text);
+      if (line) line.text += " (the cook interrupted)";
+    }
+    const prev = this.inflight;
+    if (prev?.utterance && !prev.committed && prev.speech?.firstAudioAt == null && !prev.abort.signal.aborted) {
+      prev.abort.abort();
+      this.captureWords.push(prev.utterance);
+      this.interruptedByWords ??= prev.interruptedReply ?? null;
+    }
+    this.captureWords.push(text);
+  }
+
+  private onCaptureQuiet() {
+    if (this.ended || this.captureVoice.busy) return;
+    if (this.captureWords.length) {
+      // The queue checks for the cook's pending words before starting any
+      // other work. Wake it even when no event was queued.
+      this.enqueue(async () => {});
+      return;
+    }
+    const interrupted = this.interruptedCapture;
+    if (!interrupted) {
+      this.inflight?.flush();
+      return;
+    }
+    if (!interrupted.speech.closed) return;
+    this.interruptedCapture = null;
+    if (interrupted.remainder && !(interrupted.speech.replayed && interrupted.heardEcho)) {
+      const replay = this.speak(interrupted.remainder, interrupted.speech.lang, interrupted.speech.intent, undefined, true);
+      replay.asks = interrupted.speech.asks;
+      replay.after.push(...interrupted.speech.after);
+    } else {
+      for (const fn of interrupted.speech.after) fn();
+    }
   }
 
   private onUtterance(text: string) {
@@ -541,12 +667,26 @@ export class Session {
   }
 
   private enqueue(fn: () => Promise<void>) {
-    this.queue = this.queue.then(fn, fn).catch((e) => log("turn_error", { session: this.id, error: String(e) }));
+    const run = async () => {
+      if (this.capture) {
+        for (;;) {
+          while (this.captureVoice.busy) await this.captureVoice.waitQuiet();
+          if (this.ended) return;
+          if (!this.captureWords.length) break;
+          const utterance = this.captureWords.splice(0).join(" ");
+          const interruptedReply = this.interruptedByWords;
+          this.interruptedByWords = null;
+          await this.runTurn({ utterance, interruptedReply });
+        }
+      }
+      await fn();
+    };
+    this.queue = this.queue.then(run, run).catch((e) => log("turn_error", { session: this.id, error: String(e) }));
   }
 
   // ------------------------------------------------------------ turns
 
-  private async runTurn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[]; frameKey?: string | null }) {
+  private async runTurn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[]; frameKey?: string | null; interruptedReply?: InterruptedReply | null }) {
     if (this.ended) return;
     const turnId = newId("turn");
     const abort = new AbortController();
@@ -561,9 +701,11 @@ export class Session {
       flush: () => {},
       wake: null,
       utterance: input.utterance ?? null,
+      interruptedReply: input.interruptedReply,
       done: new Promise((r) => (resolveDone = r)),
     };
     this.inflight = inflight;
+    const captureRevision = this.captureRevision;
     const t0 = this.speechEndAt && input.utterance ? this.speechEndAt : performance.now();
     const tTurn = performance.now();
     this.speechEndAt = null;
@@ -579,24 +721,30 @@ export class Session {
     const pending: [string, string][] = [];
     const emitPiece = (piece: string, prefix: string) => {
       if (abort.signal.aborted || silent) return;
-      if (inflight.held) {
+      if (inflight.held || (this.capture && this.captureVoice.busy)) {
         pending.push([piece, prefix]);
         return;
       }
+      if (this.capture && captureRevision !== this.captureRevision) return;
       if (!sp) {
         inflight.spoke = true;
         sayAt = performance.now();
         sp = this.beginSpeech(isDevanagari(prefix) ? "hi" : "en", "acknowledge", (ms) => (ttsFirstAudioMs ??= ms));
+        inflight.speech = sp;
       }
-      this.pushSpeech(sp, piece, prefix);
+      if (this.capture) this.pushCaptureSpeech(sp, piece, prefix);
+      else this.pushSpeech(sp, piece, prefix);
     };
     inflight.flush = () => {
       for (const [piece, prefix] of pending.splice(0)) emitPiece(piece, prefix);
     };
-    const streamer = new SayStreamer(emitPiece);
+    const streamer = new SayStreamer(emitPiece, { sentenceOnly: !!this.capture });
     const onSayDelta = (prefix: string, closed: boolean, action: string | null) => {
       if (action === "silent") silent = true;
-      else streamer.update(prefix, closed);
+      else {
+        if (this.capture && !this.captureVoice.busy) inflight.flush();
+        streamer.update(prefix, closed);
+      }
     };
     /** Waits while the reply is held (she started talking again). */
     const waitIfHeld = () =>
@@ -611,46 +759,85 @@ export class Session {
       if (this.capture) {
         // Where in the session this happens, so each new value can show where it came from.
         const at = { sessionId: this.id, t: this.timeline?.at() ?? null, frameKey: input.frameKey ?? null };
-        const out = await this.capture.turn({ ...input, at }, { onSayDelta, signal: abort.signal });
+        const out = await this.capture.turn({ ...input, at }, {
+          // An interrupted question needs the latest decision and ledger ops
+          // before we know whether it is still worth asking.
+          onSayDelta: input.interruptedReply ? undefined : onSayDelta,
+          signal: abort.signal,
+          deferReply: true,
+        });
         if (out.failed === "aborted") return;
         for (const n of out.notes) this.note(n.kind, n.text);
         for (const n of this.memory?.noteUsed(out.decision.memory_used) ?? []) this.note("memory", n);
         inflight.committed = true;
         firstTokenMs = out.timings.firstTokenMs;
-        if (input.utterance) this.recordTurn("cook", input.utterance);
         if (out.failed) {
           log("brain_failed", { session: this.id, error: out.failed });
           this.error(out.failed.includes("abort") ? "llm_timeout" : "llm_error", "Svaad could not think of a reply in time", true);
         }
         const d = out.decision;
-        if (d.heard === "(guardrail)" && streamer.started) {
-          // The guardrail cut a reply that had begun: stop it and say the polite line on its own.
-          this.stopSpeaking(true);
-          sp = null;
-          if (d.say) this.speak(d.say, d.lang === "en" ? "en" : "hi", d.intent);
-        } else if (d.say) streamer.update(d.say, true);
-        if (sp) (sp as Speaking).intent = d.intent;
-        await waitIfHeld();
-        const superseded = abort.signal.aborted;
-        if (superseded) {
-          if (d.say) this.capture.forgetUnsaid(d.say);
-        } else if (d.say) this.recordTurn("svaad", d.say);
+        while (this.captureVoice.busy && !abort.signal.aborted && captureRevision === this.captureRevision) await this.captureVoice.waitQuiet();
+        const superseded = abort.signal.aborted || captureRevision !== this.captureRevision;
+        if (!superseded) {
+          this.capture.deliverReply(d);
+          if (d.say) {
+            this.recordTurn("svaad", d.say);
+            const speech = sp as Speaking | null;
+            if (d.heard === "(guardrail)" && speech && this.speaking === speech) {
+              this.stopSpeaking(true);
+              sp = null;
+            }
+            if (this.interruptedCapture && this.interruptedCapture.speech === speech) {
+              // The caption and audio may have stopped at the first streamed
+              // sentence. Include the rest of the final reply when resuming.
+              if (speech && d.say !== speech.text) {
+                this.interruptedCapture.remainder = d.say.startsWith(speech.text)
+                  ? `${this.interruptedCapture.remainder} ${d.say.slice(speech.text.length)}`.trim()
+                  : d.say;
+                speech.intent = d.intent;
+                speech.lang = d.lang === "en" ? "en" : "hi";
+                this.send({ type: "agent.say", utteranceId: speech.utteranceId, text: d.say, lang: d.lang === "en" ? "en" : "hi", intent: d.intent });
+              }
+            } else if (!sp) {
+              inflight.spoke = true;
+              sayAt = performance.now();
+              sp = this.speak(d.say, d.lang === "en" ? "en" : "hi", d.intent, (ms) => (ttsFirstAudioMs ??= ms));
+            } else {
+              (sp as Speaking).intent = d.intent;
+              inflight.flush();
+              streamer.update(d.say, true);
+            }
+            if (sp) (sp as Speaking).asks = d.asks;
+          }
+        } else {
+          const speech = sp as Speaking | null;
+          if (this.interruptedByWords && speech && d.say.startsWith(speech.text)) {
+            this.interruptedByWords.text += d.say.slice(speech.text.length);
+            this.interruptedByWords.asks ??= d.asks;
+          } else if (input.interruptedReply && !this.interruptedByWords) {
+            this.interruptedByWords = input.interruptedReply;
+          }
+        }
+        let ledgerUpdate: Promise<void> | undefined;
         if (out.changes.length || out.ledger.version !== this.recipe!.ledger.version) {
           const ledger = this.checkKitchenSense();
           this.recipe!.ledger = ledger;
           const { media } = getApp();
-          this.send({ type: "ledger.update", ledger: await withPhotoUrls(media, ledger), changes: out.changes });
           this.schedulePersist();
+          ledgerUpdate = withPhotoUrls(media, ledger).then((ledger) => {
+            if (!this.ended) this.send({ type: "ledger.update", ledger, changes: out.changes });
+          });
         }
         metric("Turn", { LlmMs: out.timings.totalMs, SayReadyMs: out.timings.sayMs, FirstTokenMs: out.timings.firstTokenMs, Ops: out.ops.length, OpErrors: out.opErrors.length, Silent: d.action === "silent" ? 1 : 0 }, { Mode: "capture", Model: out.model });
         if (out.opErrors.length) log("op_errors", { session: this.id, errors: out.opErrors });
-        if (superseded) return;
+        if (d.timer?.seconds && d.timer.seconds > 0 && !this.ended) this.setTimer(d.timer.seconds, d.timer.label_hi, d.timer.label_en, out.ledger.steps.at(-1)?.id ?? null);
+        if (superseded || this.ended) return await ledgerUpdate;
         if (d.camera) {
           const requestId = newId("cam");
           const step = d.camera.step_ref ? out.ledger.steps.find((s) => s.id === d.camera!.step_ref) : out.ledger.steps.at(-1);
           this.cameraRequests.set(requestId, d.camera.reason);
           this.send({ type: "agent.request_camera", requestId, reason: d.camera.reason, prompt: d.say, stepId: step?.id ?? null });
-          if (!this.speaking) this.setState("watching");
+          if (!this.speaking && !this.captureVoice.busy) this.setState("watching");
         }
         // One ask at a time: a look already asks the cook for a picture.
         if (d.photo && !d.camera) {
@@ -669,13 +856,19 @@ export class Session {
               : "";
           this.send({ type: "agent.capture_photo", requestId, prompt, stepId: step?.id ?? null, caption });
         }
-        if (d.timer?.seconds && d.timer.seconds > 0) this.setTimer(d.timer.seconds, d.timer.label_hi, d.timer.label_en, out.ledger.steps.at(-1)?.id ?? null);
         // She measured in her own katori/chammach/glass and Svaad does not know its size yet: ask once to see it.
         const vessel = this.memory?.wantMeasure(out.ledger, this.capture.cameraOn) ?? null;
         if (vessel && !d.camera && !d.photo && !d.end_session && !this.cameraRequests.size && !this.photoRequests.size) this.askToMeasure(vessel);
         this.turnsSinceScribe++;
         if (this.turnsSinceScribe >= 6) void this.backgroundScribe();
-        if (d.end_session) this.afterSpeech(() => this.end("agent"));
+        if (d.end_session) {
+          this.afterSpeech(() => {
+            if (this.ended) return;
+            this.capture!.ledger = { ...this.capture!.ledger, status: "complete" };
+            void this.end("agent");
+          }, sp);
+        }
+        await ledgerUpdate;
       } else if (this.guide) {
         const out = await this.guide.turn(input, { onSayDelta, signal: abort.signal });
         if (out.failed === "aborted") return;
@@ -706,6 +899,7 @@ export class Session {
       if (inflight.holdTimer) clearTimeout(inflight.holdTimer);
       const speech = sp as Speaking | null;
       if (speech) this.closeSpeech(speech);
+      if (this.capture && this.interruptedCapture?.speech === speech) this.onCaptureQuiet();
       if (this.inflight === inflight) this.inflight = null;
       resolveDone();
       if (!inflight.spoke && !abort.signal.aborted && !this.speaking && !this.ended) this.setState(this.cameraRequests.size ? "watching" : "listening");
@@ -723,15 +917,18 @@ export class Session {
   // ------------------------------------------------------------ speech out
 
   /** Speaks a complete text (greeting, or any reply that is not streamed). */
-  private speak(text: string, lang: Lang, intent: string, onFirstAudio?: (ms: number) => void) {
+  private speak(text: string, lang: Lang, intent: string, onFirstAudio?: (ms: number) => void, replayed = false): Speaking {
     const sp = this.beginSpeech(lang, intent, onFirstAudio);
-    this.pushSpeech(sp, text, text);
+    sp.replayed = replayed;
+    if (this.capture) this.pushCaptureSpeech(sp, text, text);
+    else this.pushSpeech(sp, text, text);
     this.closeSpeech(sp);
+    return sp;
   }
 
   /** Starts a new spoken reply (stopping any previous one); add text with pushSpeech. */
   private beginSpeech(lang: Lang, intent: string, onFirstAudio?: (ms: number) => void): Speaking {
-    this.stopSpeaking(false);
+    this.stopSpeaking(!!this.capture);
     const sp: Speaking = {
       utteranceId: newId("say"),
       text: "",
@@ -747,6 +944,10 @@ export class Session {
       failed: false,
       queue: Promise.resolve(),
       seq: 0,
+      replayed: false,
+      parts: [],
+      audioEndsAt: 0,
+      after: [],
       onFirstAudio,
     };
     this.speaking = sp;
@@ -762,8 +963,10 @@ export class Session {
   private pushSpeech(sp: Speaking, piece: string, prefix: string) {
     if (sp.abort.signal.aborted || sp.closed || !piece) return;
     sp.text = prefix;
-    this.send({ type: "agent.say", utteranceId: sp.utteranceId, text: prefix, lang: sp.lang === "en" ? "en" : "hi", intent: sp.intent });
+    if (!sp.replayed) this.send({ type: "agent.say", utteranceId: sp.utteranceId, text: prefix, lang: sp.lang === "en" ? "en" : "hi", intent: sp.intent });
     if (!this.ttsEnabled || this.tts.name === "none") return;
+    const part: Speaking["parts"][number] = { text: piece, endsAt: null };
+    if (this.capture) sp.parts.push(part);
     const t0 = performance.now();
     sp.queue = sp.queue.then(async () => {
       if (sp.abort.signal.aborted || sp.failed) return;
@@ -777,11 +980,16 @@ export class Session {
               sp.firstAudioAt = performance.now();
               sp.onFirstAudio?.(sp.firstAudioAt - t0);
             }
-            sp.audioMs += (c.data.length / 2 / c.sampleRate) * 1000;
+            const ms = (c.data.length / 2 / c.sampleRate) * 1000;
+            sp.audioMs += ms;
+            const now = performance.now();
+            const start = sp.audioEndsAt > now + 5 ? sp.audioEndsAt : now + PLAYBACK_LEAD_MS;
+            sp.audioEndsAt = start + ms;
             this.send({ type: "tts.audio", utteranceId: sp.utteranceId, seq: sp.seq++, data: Buffer.from(c.data).toString("base64"), encoding: c.encoding, sampleRate: c.sampleRate });
           },
           sp.abort.signal,
         );
+        part.endsAt = sp.audioEndsAt;
       } catch (e) {
         if (sp.abort.signal.aborted) return;
         sp.failed = true;
@@ -789,6 +997,16 @@ export class Session {
         this.error("tts_unavailable", "voice output failed; showing text", true);
       }
     });
+  }
+
+  private pushCaptureSpeech(sp: Speaking, text: string, prefix: string) {
+    let start = 0;
+    const offset = prefix.length - text.length;
+    for (const boundary of text.matchAll(SENTENCE_GAP)) {
+      this.pushSpeech(sp, text.slice(start, boundary.index), prefix.slice(0, offset + boundary.index));
+      start = boundary.index + boundary[0].length;
+    }
+    this.pushSpeech(sp, text.slice(start), prefix);
   }
 
   /** No more text for this reply: finish once the audio has played. */
@@ -808,8 +1026,9 @@ export class Session {
       this.send({ type: "tts.end", utteranceId: sp.utteranceId });
       if (sp.failed && sp.firstAudioAt == null) return this.finishSpeaking(sp.utteranceId);
       // If the client never reports playback end, assume it after the audio length.
-      const played = performance.now() - (sp.firstAudioAt ?? sp.startedAt);
-      sp.endTimer = setTimeout(() => this.finishSpeaking(sp.utteranceId), Math.max(300, sp.audioMs - played + 400));
+      const now = performance.now();
+      const expectedEnd = this.capture ? sp.audioEndsAt : (sp.firstAudioAt ?? sp.startedAt) + sp.audioMs;
+      sp.endTimer = setTimeout(() => this.finishSpeaking(sp.utteranceId), Math.max(300, expectedEnd - now + 400));
     });
   }
 
@@ -820,7 +1039,7 @@ export class Session {
     this.speaking = null;
     this.lastSaid = { text: sp.text, endedAt: performance.now() };
     this.lastVoiceAt = performance.now();
-    const pending = this.afterSpeechFns.splice(0);
+    const pending = this.capture ? sp.after.splice(0) : this.afterSpeechFns.splice(0);
     if (!this.ended) this.setState(this.cameraRequests.size ? "watching" : "listening");
     for (const fn of pending) fn();
   }
@@ -847,8 +1066,9 @@ export class Session {
   }
 
   private afterSpeechFns: (() => void)[] = [];
-  private afterSpeech(fn: () => void) {
-    if (this.speaking) this.afterSpeechFns.push(fn);
+  private afterSpeech(fn: () => void, speech = this.speaking) {
+    if (this.capture && speech && (speech === this.speaking || speech === this.interruptedCapture?.speech)) speech.after.push(fn);
+    else if (!this.capture && this.speaking) this.afterSpeechFns.push(fn);
     else fn();
   }
 
@@ -937,7 +1157,7 @@ export class Session {
    */
   private quietCheck() {
     const c = this.capture;
-    if (this.ended || this.mode !== "capture" || !c || this.speaking || this.inflight || this.cameraRequests.size || this.photoRequests.size) return;
+    if (this.ended || this.mode !== "capture" || !c || this.speaking || this.captureVoice.busy || this.captureWords.length || this.inflight || this.cameraRequests.size || this.photoRequests.size) return;
     const now = performance.now();
     if (now - this.lastVoiceAt < config.quietAskMs || now - this.lastQuietAsk < config.quietAskMs * 2) return;
     if (this.quietAsksUnanswered >= 2 || c.cookTurns < 2) return;
@@ -965,15 +1185,18 @@ export class Session {
       return;
     }
     if (!open) return;
-    this.lastQuietAsk = now;
-    this.quietAsksUnanswered++;
-    this.note("quiet", { en: "Quiet moment: time for an open doubt", hi: "शांत पल: एक बाकी सवाल पूछने का समय" });
-    const secs = Math.round((now - this.lastVoiceAt) / 1000);
-    this.enqueue(() =>
-      this.runTurn({
+    const lastVoiceAt = this.lastVoiceAt;
+    this.enqueue(async () => {
+      if (lastVoiceAt !== this.lastVoiceAt || this.speaking || this.cameraRequests.size || this.photoRequests.size ||
+          this.quietAsksUnanswered >= 2 || now - this.lastQuietAsk < config.quietAskMs * 2) return;
+      this.lastQuietAsk = now;
+      this.quietAsksUnanswered++;
+      this.note("quiet", { en: "Quiet moment: time for an open doubt", hi: "शांत पल: एक बाकी सवाल पूछने का समय" });
+      const secs = Math.round((now - lastVoiceAt) / 1000);
+      await this.runTurn({
         event: `QUIET MOMENT: nobody has spoken for ${secs} s; the food is probably cooking. This is the time for your open doubts: ask the single most important one now, short and polite. If a question is WAITING FOR ANSWER, ask it again in other words. If nothing important is open, stay silent.`,
-      }),
-    );
+      });
+    });
   }
 
   private async savePhoto(bytes: Uint8Array, stepId: string | null, caption: Photo["caption"], source: "agent" | "cook"): Promise<Photo | undefined> {
@@ -1051,14 +1274,14 @@ export class Session {
 
   /** Asks once, after the current reply, to see her vessel next to a ₹10 coin. */
   private askToMeasure(unit: MeasureUnit) {
-    if (!this.memory) return;
-    this.memory.measureAsked = true;
-    const requestId = newId("cam");
-    this.measureRequests.set(requestId, unit);
-    this.cameraRequests.set(requestId, `measure ${unit}`);
     this.afterSpeech(() =>
       this.enqueue(async () => {
-        if (this.ended || !this.capture || !this.measureRequests.has(requestId)) return;
+        if (!this.capture || this.memory?.wantMeasure(this.capture.ledger, this.capture.cameraOn) !== unit ||
+            this.cameraRequests.size || this.photoRequests.size) return;
+        this.memory.measureAsked = true;
+        const requestId = newId("cam");
+        this.measureRequests.set(requestId, unit);
+        this.cameraRequests.set(requestId, `measure ${unit}`);
         const lang = this.replyLang();
         const text = askToMeasure(unit, lang);
         this.capture.recordSvaad(text);

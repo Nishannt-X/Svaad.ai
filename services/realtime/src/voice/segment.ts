@@ -3,7 +3,8 @@
  * so TTS can start on the first sentence while the rest is being generated.
  *
  * Policy: the first piece goes out as soon as a sentence ends (or, for a long
- * opening clause, at a comma). Everything after it goes out as one piece when
+ * opening clause, at a comma, unless the caller needs whole sentences).
+ * Everything after it goes out as one piece when
  * the reply is complete. At most two TTS requests per reply keeps prosody
  * natural and stays inside provider rate limits.
  */
@@ -16,12 +17,15 @@ export class SayStreamer {
   private emitted = 0;
   private pieces = 0;
 
-  constructor(private readonly emit: (piece: string, prefix: string) => void) {}
+  constructor(
+    private readonly emit: (piece: string, prefix: string) => void,
+    private readonly opts: { sentenceOnly?: boolean } = {},
+  ) {}
 
   /** Feed the full `say` text so far; `closed` once the string is complete. */
   update(text: string, closed: boolean) {
     if (this.pieces === 0 && !closed) {
-      const cut = firstCut(text);
+      const cut = firstCut(text, this.opts.sentenceOnly);
       if (cut > 0) this.out(text, cut);
       return;
     }
@@ -42,11 +46,11 @@ export class SayStreamer {
 }
 
 /** Index just past the first complete sentence (or long clause), or 0. */
-export function firstCut(text: string): number {
+export function firstCut(text: string, sentenceOnly = false): number {
   SENTENCE_END.lastIndex = 0;
   const m = SENTENCE_END.exec(text);
   if (m && /\p{L}/u.test(text.slice(0, m.index))) return m.index + m[0].length;
-  if (text.length >= LONG_OPENING_CHARS) {
+  if (!sentenceOnly && text.length >= LONG_OPENING_CHARS) {
     let cut = 0;
     CLAUSE_END.lastIndex = 0;
     for (let c = CLAUSE_END.exec(text); c && !cut; c = CLAUSE_END.exec(text)) if (c.index >= MIN_CLAUSE_CHARS) cut = c.index + 1;
