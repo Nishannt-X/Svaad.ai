@@ -102,7 +102,20 @@ describe("Gnani TTS WebSocket client", () => {
             ws.send(JSON.stringify({ type: "error", message: "bad voice" }));
             return;
           }
-          ws.send(JSON.stringify({ type: "start", request_id: "r1" }));
+          if (req.text === "कितनी डालनी है, एक पैकेट?") {
+            // Deliver the first sentence's second completion after the next request.
+            ws.send(JSON.stringify({ type: "complete", request_id: "previous" }));
+          }
+          ws.send(JSON.stringify({ type: "start", request_id: req.text === "जी, थोड़ी सी मैगी।" ? "previous" : "r1" }));
+          if (req.text === "empty") {
+            ws.send(JSON.stringify({ type: "complete", request_id: "r1" }));
+            return;
+          }
+          if (req.text === "जी, थोड़ी सी मैगी।") {
+            ws.send(JSON.stringify({ type: "audio", data: { audio: "AQI=", is_final: false } }));
+            ws.send(JSON.stringify({ type: "complete", data: { audio: "", is_final: true } }));
+            return;
+          }
           // 3 bytes then 3 bytes: the client must re-align to whole samples.
           for (const b of [[1, 2, 3], [4, 5, 6]]) {
             await Bun.sleep(5);
@@ -128,6 +141,22 @@ describe("Gnani TTS WebSocket client", () => {
     expect(seen[1].language).toBe("en-IN");
     await expect(tts.synthesize("fail", "hi", () => {})).rejects.toThrow("bad voice");
     tts.close();
+  });
+
+  test("a late completion for the acknowledgement cannot swallow the Hindi question", async () => {
+    const tts = new GnaniTtsWs("test-key", "Shivani", "timbre-v3.0", `ws://localhost:${server.port}`);
+    try {
+      const heard: number[][] = [];
+      for (const sentence of ["जी, थोड़ी सी मैगी।", "कितनी डालनी है, एक पैकेट?"]) {
+        const bytes: number[] = [];
+        await tts.synthesize(sentence, "hi", (c) => bytes.push(...c.data));
+        heard.push(bytes);
+      }
+      expect(heard).toEqual([[1, 2], [1, 2, 3, 4, 5, 6]]);
+      await expect(tts.synthesize("empty", "hi", () => {})).rejects.toThrow("no audio");
+    } finally {
+      tts.close();
+    }
   });
 
   test("abort drops the socket and the next request reconnects", async () => {

@@ -268,7 +268,7 @@ export class GnaniTtsWs implements TtsProvider {
         resolve(ws);
       };
       ws.onmessage = (m) => {
-        if (typeof m.data !== "string") return;
+        if (this.ws !== ws || typeof m.data !== "string") return;
         try {
           this.handler?.(JSON.parse(m.data));
         } catch {}
@@ -279,9 +279,10 @@ export class GnaniTtsWs implements TtsProvider {
       };
       ws.onclose = (e) => {
         clearTimeout(t);
-        if (this.ws === ws) this.ws = null;
+        const active = this.ws === ws;
+        if (active) this.ws = null;
         if (this.opening === p) this.opening = null;
-        this.onDrop?.(new Error(`gnani tts socket closed (${e.code})`));
+        if (active) this.onDrop?.(new Error(`gnani tts socket closed (${e.code})`));
         reject(new Error(`gnani tts closed during connect (${e.code})`));
       };
     });
@@ -302,9 +303,18 @@ export class GnaniTtsWs implements TtsProvider {
   private async run(text: string, lang: TtsLang, onChunk: (c: TtsChunk) => void, signal?: AbortSignal) {
     if (signal?.aborted) return;
     const ws = await this.connect();
+    if (signal?.aborted) return;
     const align = new SampleAligner();
     await new Promise<void>((resolve, reject) => {
+      let started = false;
+      let produced = false;
+      let requestId: string | undefined;
+      const timeout = setTimeout(() => {
+        this.drop();
+        finish(new Error("gnani tts response timeout"));
+      }, 30000);
       const finish = (err?: Error) => {
+        clearTimeout(timeout);
         this.handler = null;
         this.onDrop = null;
         signal?.removeEventListener("abort", onAbort);
@@ -320,17 +330,26 @@ export class GnaniTtsWs implements TtsProvider {
       signal?.addEventListener("abort", onAbort, { once: true });
       this.onDrop = (e) => finish(e);
       this.handler = (msg) => {
+        if (requestId && msg.request_id && requestId !== msg.request_id) return;
         switch (msg.type) {
+          case "start":
+            started = true;
+            requestId = msg.request_id;
+            return;
           case "audio": {
             const b64 = msg.data?.audio ?? msg.audio;
             if (!b64) return;
             const pcm = align.push(Uint8Array.from(Buffer.from(b64, "base64")));
+            if (pcm) produced = true;
             if (pcm && !signal?.aborted) onChunk({ data: pcm, encoding: "pcm_s16le", sampleRate: GNANI_TTS_RATE });
-            if (msg.data?.is_final) finish();
+            if (msg.data?.is_final && produced) finish();
             return;
           }
           case "complete":
-            return finish();
+            // Gnani sends a final stream marker followed by a request-level
+            // completion. The latter can arrive after we queued the next sentence.
+            if (!started && !produced) return;
+            return finish(produced ? undefined : new Error("gnani tts returned no audio"));
           case "error":
             return finish(new Error(`gnani tts: ${String(msg.message ?? "error").slice(0, 200)}`));
         }

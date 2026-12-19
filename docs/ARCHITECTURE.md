@@ -200,7 +200,10 @@ piped input for scripted runs.
    If the interruption has no usable words, the session estimates which sentence was
    playing and resumes from there using the original reply.
 4. The `say` string is sent as `agent.say` right away and streams through Gnani Timbre
-   v3.0 TTS (SSE, raw PCM 24 kHz) as `tts.audio` chunks. Speaking ends on
+   v3.0 TTS (WebSocket with SSE fallback, raw PCM 24 kHz) as `tts.audio` chunks.
+   A sentence can emit both stream and request completion events. The client ignores
+   completions before the next sentence starts and rejects empty audio after a start
+   so the fallback can speak that sentence. Speaking ends on
    `client.playback ended`, or after the audio duration as a fallback.
 5. Ledger changes go out as `ledger.update` (the full ledger, with presigned photo
    URLs). A camera request becomes `agent.request_camera`, and the next `camera.frame`
