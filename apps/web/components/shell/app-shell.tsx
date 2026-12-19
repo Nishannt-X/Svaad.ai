@@ -149,10 +149,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!isFocus && (
           <aside className="rail" aria-label={t("Main", "मुख्य")}>
             <Brand href="/kitchen" />
-            {path !== "/kitchen" && <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
+            <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
               <Mic />
               {t("Record a recipe", "रेसिपी रिकॉर्ड करें")}
-            </Link>}
+            </Link>
             <nav aria-label={t("Sections", "हिस्से")}>
               {tabs
                 .filter((x) => x.href !== "/record")

@@ -360,18 +360,24 @@ function beginAnimation(canvas: HTMLCanvasElement, image: HTMLImageElement, fini
 
 export function ChiliIntro({ replayToken }: { replayToken: number }) {
   const { t } = useApp();
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const skipRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPlaying(false);
+      return;
+    }
     const forced = replayToken > 0 || new URLSearchParams(window.location.search).get("intro") === "1";
+    if (forced) document.documentElement.removeAttribute("data-chili-intro-seen");
     try {
-      if (!forced && window.sessionStorage.getItem(sessionKey)) return;
+      if (!forced && window.sessionStorage.getItem(sessionKey)) {
+        setPlaying(false);
+        return;
+      }
     } catch {}
-    const frame = window.requestAnimationFrame(() => setPlaying(true));
-    return () => window.cancelAnimationFrame(frame);
+    setPlaying(true);
   }, [replayToken]);
 
   useEffect(() => {
@@ -381,7 +387,10 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
     const previousOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const finish = () => setPlaying(false);
+    const finish = () => {
+      document.documentElement.dataset.chiliIntroSeen = "true";
+      setPlaying(false);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") finish();
       if (event.key === "Tab") event.preventDefault();
@@ -443,7 +452,11 @@ export function ChiliIntro({ replayToken }: { replayToken: number }) {
   return (
     <div className="ci-root" role="dialog" aria-modal="true" aria-label={t("Opening animation", "शुरुआती ऐनिमेशन")}>
       <canvas ref={canvasRef} className="ci-canvas" aria-hidden="true" />
-      <button ref={skipRef} type="button" className="ci-skip" onClick={() => setPlaying(false)}>
+      <button ref={skipRef} type="button" className="ci-skip" onClick={() => {
+        try { window.sessionStorage.setItem(sessionKey, "1"); } catch {}
+        document.documentElement.dataset.chiliIntroSeen = "true";
+        setPlaying(false);
+      }}>
         {t("Skip intro", "इंट्रो छोड़ें")}
       </button>
     </div>

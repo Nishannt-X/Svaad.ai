@@ -778,6 +778,9 @@
   place-items: center;
   overflow: hidden;
 }
+html[data-chili-intro-seen] .ci-root {
+  display: none;
+}
 .ci-canvas {
   position: absolute;
   inset: 0;
