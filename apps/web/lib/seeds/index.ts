@@ -168,6 +168,10 @@ export const samples: Book[] = [
       ["Sugar", "चीनी", "do chammach", "said", 2, "tsp"],
       ["Salt", "नमक", "thoda sa", "estimated"],
     ],
+    utensils: [
+      ["Tall glass", "लंबा गिलास"],
+      ["Stirring spoon", "चम्मच"],
+    ],
     steps: [
       {
         en: "Squeeze the lemon into the water and stir in the sugar.",
@@ -286,6 +290,11 @@ export const samples: Book[] = [
       ["Turmeric", "हल्दी", "ek chammach", "said", 1, "tsp"],
       ["Salt", "नमक", "andaaz se", "estimated"],
       ["Mustard oil", "सरसों का तेल", "aadhi katori", "seen", 0.5, "katori"],
+    ],
+    utensils: [
+      ["Dry glass jar", "सूखा काँच का जार"],
+      ["Mixing bowl", "मिलाने का कटोरा"],
+      ["Small pan", "छोटा पैन"],
     ],
     steps: [
       {

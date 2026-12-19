@@ -19,14 +19,15 @@ import {
   ArrowLeft,
   CircleHelp,
   CookingPot,
-  Refrigerator,
   Mic,
+  Refrigerator,
   ShoppingBasket,
   UserRound,
   Wallet,
 } from "lucide-react";
 import { useApp } from "@/lib/app";
 import { Brand } from "./brand";
+import { ThemeToggle } from "./theme-toggle";
 import { Tour, startTour } from "@/components/tour/tour";
 
 const tabs = [
@@ -79,6 +80,7 @@ export function LangToggle() {
     <button
       className="lang-toggle"
       onClick={toggleLang}
+      lang={lang === "hi" ? "en" : "hi"}
       aria-label={lang === "hi" ? "Switch to English" : "हिन्दी में देखें"}
       data-tour="lang"
     >
@@ -87,9 +89,31 @@ export function LangToggle() {
   );
 }
 
+export function AccountLink({ primary = false }: { primary?: boolean }) {
+  const { ready, user, t } = useApp();
+  const path = usePathname();
+  if (!ready) return null;
+  if (!user) {
+    if (path === "/auth") return null;
+    return (
+      <Link href="/auth" className={`btn account-link ${primary ? "primary" : "secondary"}`}>
+        {t("Sign in", "लॉग इन")}
+      </Link>
+    );
+  }
+  const name = user.name.trim() || t("Profile", "प्रोफ़ाइल");
+  return (
+    <Link href="/me" className="btn secondary account-link" title={name}
+      aria-label={t(`${name}’s profile`, `${name} की प्रोफ़ाइल`)}>
+      <UserRound aria-hidden size={18} />
+      <span>{name}</span>
+    </Link>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { t, user } = useApp();
+  const { t } = useApp();
   const [bar, setBar] = useState<Bar>({});
   const [scrolled, setScrolled] = useState(false);
   const area = path.split("/")[1] || "kitchen";
@@ -125,10 +149,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         {!isFocus && (
           <aside className="rail" aria-label={t("Main", "मुख्य")}>
             <Brand href="/kitchen" />
-            <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
+            {path !== "/kitchen" && <Link href="/record" className="btn primary block rail-record" data-tour="rail-record">
               <Mic />
               {t("Record a recipe", "रेसिपी रिकॉर्ड करें")}
-            </Link>
+            </Link>}
             <nav aria-label={t("Sections", "हिस्से")}>
               {tabs
                 .filter((x) => x.href !== "/record")
@@ -189,15 +213,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <CircleHelp />
             </button>
+            <ThemeToggle />
             <LangToggle />
-            {!user && (
-              <Link href="/auth" className="btn secondary" style={{ minHeight: 40, marginLeft: 4 }}>
-                {t("Sign in", "लॉग इन")}
-              </Link>
-            )}
+            <AccountLink />
           </header>
           <main id="content" key={path} className="content">
-            {(area === "kitchen" || area === "market") && (
+            {area === "market" && depth === 1 && (
               <Link href="/fridge" className="btn leaf fridge-entry">
                 <Refrigerator aria-hidden />
                 {t("What can I make?", "क्या बना सकते हैं?")}

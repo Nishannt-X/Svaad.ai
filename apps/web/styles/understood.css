@@ -231,7 +231,7 @@
   font-size: 1.1rem;
 }
 .us-after h3 svg {
-  color: var(--color-leaf);
+  color: var(--color-leaf-text);
 }
 .us-after h4 {
   margin: 4px 0 0;

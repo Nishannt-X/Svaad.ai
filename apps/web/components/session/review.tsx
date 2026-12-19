@@ -12,7 +12,7 @@ import type { Bilingual, OpenQuestion, RecipeLedger, Review as ReviewInfo } from
 import { FEEDBACK_TEXT_MAX, type FeedbackTheme } from "@svaad/contracts";
 import { feedbackLabels } from "@/lib/guide/feedback";
 import { checkQuestionId, kitchenSense } from "@svaad/contracts/kitchen-sense";
-import { client } from "@/lib/api";
+import { ApiError, client } from "@/lib/api";
 import { useApp, useLoad } from "@/lib/app";
 import { canListen, listen } from "@/lib/session/media";
 import type { Book } from "@/lib/model";
@@ -56,13 +56,17 @@ function LookBack({ look }: { look: ReviewInfo }) {
 }
 
 export function Review({ id }: { id: string }) {
-  const { t, b, user } = useApp();
+  const { t, b, user, lang } = useApp();
   const router = useRouter();
   const book = useLoad(() => client.book(id), [id, user?.id]);
   const [ledger, setLedger] = useState<RecipeLedger | null>(null);
   const [busy, setBusy] = useState(false);
   const [look, setLook] = useState<ReviewInfo | null>(null);
   const [writing, setWriting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const editingRef = useRef(false);
+  const edit = (active: boolean) => { editingRef.current = active; setEditing(active); };
+  const [saveError, setSaveError] = useState("");
   const nutrition = useNutrition(id, ledger && !writing ? ledger.version : null);
 
   useEffect(() => {
@@ -77,24 +81,24 @@ export function Review({ id }: { id: string }) {
   // The write-up right after the call takes seconds; the review takes minutes.
   const running = look?.status === "running";
   useEffect(() => {
-    if (!running && !writing) return;
+    if ((!running && !writing) || editing) return;
     const timer = setInterval(
       async () => {
         const fresh = await client.book(id).catch(() => null);
-        if (!fresh) return;
+        if (!fresh || editingRef.current) return;
         if (writing && !fresh.finishing) {
           setWriting(false);
-          setLedger(fresh.ledger);
+          setLedger((current) => !current || fresh.ledger.version > current.version ? fresh.ledger : current);
         }
         if (running && fresh.review?.status !== "running") {
           setLook(fresh.review ?? null);
-          setLedger(fresh.ledger);
+          setLedger((current) => !current || fresh.ledger.version > current.version ? fresh.ledger : current);
         }
       },
       writing ? 3000 : 8000,
     );
     return () => clearInterval(timer);
-  }, [running, writing, id]);
+  }, [running, writing, id, editing]);
 
   useEffect(() => {
     if (book.data && book.data.access !== "owner") router.replace(`/book/${id}`);
@@ -104,7 +108,8 @@ export function Review({ id }: { id: string }) {
     return book.error || (!book.loading && !book.data) ? (
       <div className="rv">
         <TopBar title={t("Review", "जाँचें")} back="/record" />
-        <h1 className="display h2">{t("This recipe could not be found.", "यह रेसिपी नहीं मिली।")}</h1>
+        <h1 className="display h2">{book.error ? t("Could not load this recipe.", "यह रेसिपी लोड नहीं हो सकी।") : t("This recipe could not be found.", "यह रेसिपी नहीं मिली।")}</h1>
+        {book.error && <button className="btn secondary" onClick={book.reload}>{t("Try again", "फिर कोशिश करें")}</button>}
         <Link href="/record" className="btn primary">{t("Record a recipe", "रेसिपी रिकॉर्ड करें")}</Link>
       </div>
     ) : (
@@ -119,13 +124,15 @@ export function Review({ id }: { id: string }) {
   );
 
   const persist = async (next: RecipeLedger) => {
-    setLedger(next);
     try {
       const saved: Book = await client.saveLedger(id, next);
       setLedger(saved.ledger);
-    } catch (e) {
-      book.reload();
-      throw e;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        const fresh = await client.book(id);
+        if (fresh) setLedger(fresh.ledger);
+      }
+      throw error;
     }
   };
 
@@ -146,6 +153,16 @@ export function Review({ id }: { id: string }) {
     await persist(next);
   };
 
+  const answerQuestion = async (questionId: string, text: string) => {
+    const next = structuredClone(ledger);
+    const q = next.openQuestions.find((item) => item.id === questionId);
+    if (!q) return;
+    q.status = "answered";
+    const words = `${b(q.question)} ${text}`;
+    next.tips.push({ id: `answer-${questionId}`, text: { en: lang === "en" ? words : "", hi: lang === "hi" ? words : "" }, stepId: q.about === "step" ? q.refId : null });
+    await persist(next);
+  };
+
   /** A kitchen-sense doubt settled by the cook: "that's right" or skipped. The amount itself is never changed here. */
   const settle = async (d: SenseDoubt, status: "answered" | "dismissed") => {
     const next = structuredClone(ledger);
@@ -157,20 +174,22 @@ export function Review({ id }: { id: string }) {
 
   const makeBook = async () => {
     if (
-      missing.length &&
+      (missing.length > 0 || openQs.length > 0) &&
       !window.confirm(
         t(
-          `${missing.length} amount${missing.length > 1 ? "s are" : " is"} still missing. Make the book anyway? They will show as missing.`,
-          `${missing.length} मात्रा अभी बाकी है। फिर भी किताब बनाएँ? वह "बाकी" दिखेगी।`,
+          "Some amounts or questions are still unanswered. Make the book anyway? Missing amounts will stay marked as missing.",
+          "कुछ मात्राएँ या सवाल अभी बाकी हैं। फिर भी किताब बनाएँ? बाकी मात्राएँ ऐसे ही दिखेंगी।",
         ),
       )
     )
       return;
     setBusy(true);
+    setSaveError("");
     try {
       if (ledger.status !== "complete") await persist({ ...ledger, status: "complete" });
       router.push(`/book/${id}`);
     } catch {
+      setSaveError(t("Could not save your recipe. Please try again.", "आपकी रेसिपी सहेजी नहीं जा सकी। फिर कोशिश करें।"));
       setBusy(false);
     }
   };
@@ -185,7 +204,7 @@ export function Review({ id }: { id: string }) {
           <p className="rv-alt">{t(ledger.dish.name.hi, ledger.dish.name.en)}</p>
         )}
         <p className="lede">
-          {missing.length
+          {missing.length || openQs.length
             ? t(
                 "Everything below is in your words. Answer what is missing by voice, then make the book.",
                 "नीचे सब आपके शब्दों में है। जो बाकी है, बोलकर बताइए, फिर किताब बनाइए।",
@@ -218,19 +237,25 @@ export function Review({ id }: { id: string }) {
               <h2 className="display">{t("Still missing", "अभी बाकी")}</h2>
               <p>{t("Tap the microphone and say the amount the way you would.", "माइक दबाइए और जैसे आप बताती हैं, वैसे मात्रा बोलिए।")}</p>
               {missing.map((i) => (
-                <VoiceFill key={i.id} label={b(i.name)} hint={i.quantity.text ? `“${i.quantity.text}”` : undefined} onText={(text) => fill(i.id, text)} />
+                <VoiceFill key={i.id} label={b(i.name)} hint={i.quantity.text ? `“${i.quantity.text}”` : undefined} onEditing={edit} onText={(text) => fill(i.id, text)} />
               ))}
               {openQs.map((q) => (
-                <div className="rv-fill" key={q.id}>
-                  <span>{b(q.question)}</span>
-                  <button className="btn quiet" onClick={() => dismiss(q.id)}>
+                <div key={q.id}>
+                  <VoiceFill label={b(q.question)} hint={t("Answer in your own words", "अपने शब्दों में जवाब दें")} onEditing={edit} onText={(text) => answerQuestion(q.id, text)} />
+                  <button className="btn quiet" onClick={() => { void dismiss(q.id).catch(() => setSaveError(t("Could not save. Please try again.", "सहेजा नहीं जा सका। फिर कोशिश करें।"))); }}>
                     {t("Skip", "छोड़ें")}
                   </button>
                 </div>
               ))}
             </section>
           )}
-          <KitchenSense ledger={ledger} onSettle={settle} />
+          <KitchenSense ledger={ledger} onSettle={async (doubt, status) => {
+            try {
+              await settle(doubt, status);
+            } catch {
+              setSaveError(t("Could not save this check. Please try again.", "यह जाँच सहेजी नहीं जा सकी। फिर कोशिश करें।"));
+            }
+          }} />
           <section className="card rv-card">
             <Khata ledger={ledger} compact />
           </section>
@@ -257,8 +282,10 @@ export function Review({ id }: { id: string }) {
         </div>
       </div>
 
+      {saveError && <p role="alert">{saveError}</p>}
+      {editing && <p role="status">{t("Save or cancel your answer before making the book.", "किताब बनाने से पहले जवाब सहेजें या रद्द करें।")}</p>}
       <div className="rv-actions">
-        <button className="btn primary big" onClick={makeBook} disabled={busy}>
+        <button className="btn primary big" onClick={makeBook} disabled={busy || editing}>
           <BookOpen aria-hidden />
           {busy ? t("Making the book", "किताब बन रही है") : t("Make my book", "मेरी किताब बनाइए")}
         </button>
@@ -348,8 +375,10 @@ function CookFeedback({ id, sample, ledger, reload }: { id: string; sample: bool
         : { status: "dismissed" });
       toast(answer ? t("Added your answer to the recipe.", "जवाब रेसिपी में जोड़ दिया।") : t("Question skipped.", "सवाल छोड़ दिया।"), "ok");
       reload();
-    } catch {
+    } catch (error) {
+      if (answer) throw error;
       toast(t("Couldn’t save this answer. Try again.", "जवाब नहीं सहेज पाए। फिर कोशिश करें।"), "error");
+    } finally {
       setSaving(false);
     }
   };
@@ -382,15 +411,37 @@ function CookFeedback({ id, sample, ledger, reload }: { id: string; sample: bool
   );
 }
 
-function VoiceFill({ label, hint, onText, question }: { label: string; hint?: string; onText: (text: string) => Promise<void>; question?: boolean }) {
+function VoiceFill({ label, hint, onText, question, onEditing = () => {} }: { label: string; hint?: string; onText: (text: string) => Promise<void>; question?: boolean; onEditing?: (editing: boolean) => void }) {
   const { t, lang } = useApp();
   const [on, setOn] = useState(false);
   const [heard, setHeard] = useState("");
   const [typing, setTyping] = useState(false);
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
 
+  const save = async (text: string) => {
+    if (saving) return;
+    setValue(text);
+    setTyping(true);
+    onEditing(true);
+    setSaving(true);
+    setError("");
+    try {
+      await onText(text);
+      setValue("");
+      onEditing(false);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 409
+        ? t("The recipe changed while you were editing. Your answer is kept; save it again.", "आपके लिखते समय रेसिपी बदल गई। आपका जवाब रखा है; दोबारा सहेजें।")
+        : t("Could not save your answer. Please try again.", "जवाब सहेजा नहीं जा सका। फिर कोशिश करें।"));
+    } finally { setSaving(false); }
+  };
+
   const start = () => {
+    onEditing(true);
     if (!canListen()) {
       setTyping(true);
       return;
@@ -404,7 +455,7 @@ function VoiceFill({ label, hint, onText, question }: { label: string; hint?: st
         if (final && text.trim()) {
           stop.current?.();
           setOn(false);
-          void onText(text.trim());
+          void save(text.trim());
         }
       },
       () => {
@@ -422,15 +473,16 @@ function VoiceFill({ label, hint, onText, question }: { label: string; hint?: st
       </span>
       {typing ? (
         <form
-          style={{ display: "flex", gap: 6 }}
+          className="rv-answer-form"
           onSubmit={(e) => {
             e.preventDefault();
-            const v = new FormData(e.currentTarget).get("q")?.toString().trim();
-            if (v) void onText(v);
+            const v = value.trim();
+            if (v) void save(v);
           }}
         >
-          <input name="q" className="input" maxLength={question ? FEEDBACK_TEXT_MAX : undefined} style={{ minHeight: 48, width: 140 }} aria-label={question ? t("Your answer", "आपका जवाब") : t(`Amount of ${label}`, `${label} की मात्रा`)} />
-          <button className="btn primary">{t("Save", "सहेजें")}</button>
+          <input name="q" maxLength={question ? FEEDBACK_TEXT_MAX : undefined} className="input" value={value} onFocus={() => onEditing(true)} onChange={(e) => setValue(e.target.value)} aria-label={t(`Answer for ${label}`, `${label} का जवाब`)} />
+          <button className="btn primary" disabled={saving}>{saving ? t("Saving…", "सहेज रहे हैं…") : t("Save", "सहेजें")}</button>
+          <button type="button" className="btn quiet" disabled={saving} onClick={() => { setValue(""); setError(""); setTyping(false); onEditing(false); }}>{t("Cancel", "रद्द करें")}</button>
         </form>
       ) : (
         <button
@@ -439,6 +491,7 @@ function VoiceFill({ label, hint, onText, question }: { label: string; hint?: st
             if (on) {
               stop.current?.();
               setOn(false);
+              onEditing(false);
             } else start();
           }}
           aria-label={on ? t("Stop listening", "सुनना बंद करें") : question ? t(`Answer: ${label}`, `जवाब दें: ${label}`) : t(`Say the amount of ${label}`, `${label} की मात्रा बोलिए`)}
@@ -446,6 +499,7 @@ function VoiceFill({ label, hint, onText, question }: { label: string; hint?: st
           {on ? <Square /> : <Mic />}
         </button>
       )}
+      {error && <small role="alert">{error}</small>}
     </div>
   );
 }

@@ -29,15 +29,25 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f8eee4",
+  themeColor: "#fafafa",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
+const restoreTheme = `
+try {
+  const theme = localStorage.getItem("svaad2.theme") ?? localStorage.getItem("svaad2.landing-theme");
+  if (theme === '"dark"') document.documentElement.dataset.theme = "dark";
+} catch {}
+`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${outfit.variable} ${mukta.variable} ${tiro.variable}`}>
+    <html lang="en" className={`${outfit.variable} ${mukta.variable} ${tiro.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: restoreTheme }} />
+      </head>
       <body>
         <AppProvider>{children}</AppProvider>
       </body>

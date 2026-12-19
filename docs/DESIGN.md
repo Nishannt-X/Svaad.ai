@@ -1,6 +1,6 @@
 # Svaad.ai design system
 
-The kitchen archive takes its visual language from a family cookbook. Large serif dish names, engraved food illustrations and paper-colored pages carry through from discovery to the printed book. A cook can begin recording from the first screen. The microphone and camera each require a deliberate action.
+The kitchen archive takes its visual language from a family cookbook. Outfit dish names, engraved food illustrations and paper-colored surfaces carry through from discovery to the recipe. Recording starts from the kitchen; access to live recording depends on the configured service. The microphone and camera each require a deliberate action.
 
 When the realtime service is unconfigured, the session start screen offers a scripted Masala Maggi replay and a direct link to the Dal Tadka sample book. A fresh replay uses sample images and keeps both device sensors off. Continuing an existing demo draft can use browser speech recognition.
 
@@ -21,9 +21,15 @@ When the realtime service is unconfigured, the session start screen offers a scr
 
 Outfit sets English titles and Mukta sets controls and captions, with Tiro Devanagari and system fallbacks for Hindi. A single-column phone layout expands to paired studio or editorial panels on desktop. Recipe cards use filled surfaces, rounded corners and restrained elevation inspired by Material 3.
 
-Primary actions have visible labels alongside icons. The listening state, camera request, transcript and quantity provenance each have a text equivalent. Focus has a high-contrast outline. Controls transition over 160 ms and artwork over 240 ms. Reduced-motion preferences disable both. A4 print rules expose the cover, ingredients and method together, with Hindi and English on the same pages.
+Primary actions have visible labels alongside icons. The listening state, camera request, transcript and quantity provenance each have a text equivalent. Focus has a high-contrast outline. Controls transition over 160 ms and artwork over 240 ms. Reduced-motion preferences disable both. Unlocked books use a continuous recipe sheet; locked previews retain paginated pages. Print rules expose the recipe in both languages.
 
 ## Assets and design decisions
+
+The theme toggle sits beside the language control in the public and app headers and remembers the device preference. Dark mode switches the site canvas, navigation, cards, forms, and reading surfaces to charcoal tones. Light mode uses a plain near-white canvas and white cards. Byadgi mirch marks primary actions, haldi marks warm notes and timers, curry leaf marks green panels and actions, and brushed steel marks blue informational surfaces. Textures are confined to matching elements; long reading surfaces remain plain and print keeps the light palette.
+
+The hero textures adapt [Byadgi chili powder](https://commons.wikimedia.org/wiki/File:Byadgi_chili_powder.jpg) by GI tagged products and [ground turmeric](https://commons.wikimedia.org/wiki/File:C%C3%BArcuma_(Curcuma_longa)_molida,_2020-06-23,_DD_16-24_FS.jpg) by Diego Delso, both [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The curry-leaf texture samples [Murraya koenigii leaves](https://commons.wikimedia.org/wiki/File:Murraya_koenigii_leaves_-_curry_leaves.jpg) by Sonja Pauen ([CC BY 2.0 DE](https://creativecommons.org/licenses/by/2.0/de/)) and adds drawn veins. The sources were cropped, recolored, and composited for use as UI surfaces.
+
+The charcoal grain adapts [Wheat flour](https://commons.wikimedia.org/wiki/File:Wheat_flour.jpg) by Oliwier Brzezinski ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). Brushed steel is drawn from procedural grain.
 
 The sample dish and kitchen frontispieces are OpenAI ImageGen artwork produced for this project, not photographs of the cooks' dishes. The sample cooks and their stories are fictional. The book uses captured pictures when available. Unphotographed user recipes retain a generic illustration.
 
