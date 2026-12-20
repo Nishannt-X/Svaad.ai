@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 650" width="960" height="650" role="img" aria-labelledby="t desc">
+  <title id="t">One voice turn, end to end</title>
+  <desc id="desc">Streaming speech-to-text, overlapping TTS playback, async ledger writes, and instant barge-in.</desc>
+  <defs>
+    <filter id="shadow" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#4f0e08" flood-opacity="0.08"/>
+    </filter>
+    <filter id="shadow-sm" x="-6%" y="-6%" width="112%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#4f0e08" flood-opacity="0.07"/>
+    </filter>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#4f0e08"/>
+    </marker>
+    <marker id="arr-muted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#634a40"/>
+    </marker>
+    <marker id="arr-chilli" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#b43526"/>
+    </marker>
+    <marker id="arr-gnani" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#0b6b44"/>
+    </marker>
+    <marker id="arr-aws" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#232f3e"/>
+    </marker>
+    <marker id="arr-ochre" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#b8761c"/>
+    </marker>
+    <marker id="arr-olive" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#333e2b"/>
+    </marker>
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="958" height="648" rx="16"/>
+    </clipPath>
+    
+  </defs>
+
+  <!-- Outer parchment card -->
+  <rect x="1" y="1" width="958" height="648" rx="16" fill="#f8eee4" stroke="#dcc7b3" stroke-width="1.5"/>
+
+  <!-- Subtle top accent bar clipped cleanly to rounded corners -->
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="960" height="6" fill="#4f0e08" opacity="0.92"/>
+    <rect x="0" y="0" width="120" height="6" fill="#b43526"/>
+    <rect x="120" y="0" width="60" height="6" fill="#e5a659"/>
+  </g>
+
+  <!-- Header -->
+  <text x="32" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="700" fill="#4f0e08" letter-spacing="-0.2">One voice turn, end to end</text>
+  <text x="32" y="62" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#634a40">Streaming speech-to-text, overlapping TTS playback, async ledger writes, and instant barge-in.</text>
+
+  <line x1="92" y1="126" x2="92" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="30" y="84" width="124" height="44" rx="9" fill="#edf0ea" stroke="#333e2b" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="92" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#333e2b">Cook&#x27;s browser</text>
+  <text x="92" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">mic + UI</text>
+  <line x1="252" y1="126" x2="252" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="190" y="84" width="124" height="44" rx="9" fill="#f8eee4" stroke="#4f0e08" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="252" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#4f0e08">Session</text>
+  <text x="252" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">realtime</text>
+  <line x1="410" y1="126" x2="410" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="348" y="84" width="124" height="44" rx="9" fill="#e8f5ee" stroke="#0b6b44" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="410" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0b6b44">Gnani Prisma</text>
+  <text x="410" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">STT</text>
+  <line x1="566" y1="126" x2="566" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="504" y="84" width="124" height="44" rx="9" fill="#eef2f6" stroke="#232f3e" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="566" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#232f3e">Bedrock</text>
+  <text x="566" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">turn brain</text>
+  <line x1="722" y1="126" x2="722" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="660" y="84" width="124" height="44" rx="9" fill="#e8f5ee" stroke="#0b6b44" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="722" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0b6b44">Gnani Timbre</text>
+  <text x="722" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">TTS</text>
+  <line x1="870" y1="126" x2="870" y2="584" stroke="#dcc7b3" stroke-width="1.4" stroke-dasharray="4 4"/>
+  <rect x="808" y="84" width="124" height="44" rx="9" fill="#fcedea" stroke="#b43526" stroke-width="1.5" filter="url(#shadow-sm)"/>
+  <text x="870" y="103" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#b43526">DynamoDB / S3</text>
+  <text x="870" y="118" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.8" fill="#634a40">state + media</text>
+  <rect x="34" y="502" width="320" height="78" rx="10" fill="#fcedea" fill-opacity="0.82" stroke="#b43526" stroke-width="1" stroke-dasharray="4 3"/>
+  <rect x="46" y="492" width="134" height="18" rx="9.0" fill="#b43526"/><text x="113.0" y="504.0" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="8.6" font-weight="700" fill="#fff9f2">IF SHE INTERRUPTS</text>
+  <line x1="92" y1="158" x2="252" y2="158" stroke="#333e2b" stroke-width="1.8" marker-end="url(#arr-olive)"/>
+  <rect x="88.0" y="138" width="168.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="172.0" y="150" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#333e2b">16 kHz PCM frames (40 ms)</text>
+  <circle cx="103" cy="158" r="8.5" fill="#333e2b"/>
+  <text x="103" y="161.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">1</text>
+  <line x1="252" y1="190" x2="410" y2="190" stroke="#0b6b44" stroke-width="1.8" marker-end="url(#arr-gnani)"/>
+  <rect x="223.0" y="170" width="216.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="331.0" y="182" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0b6b44">1024-byte frames, Hindi + English</text>
+  <circle cx="263" cy="190" r="8.5" fill="#0b6b44"/>
+  <text x="263" y="193.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">2</text>
+  <line x1="410" y1="222" x2="252" y2="222" stroke="#0b6b44" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-gnani)"/>
+  <rect x="223.0" y="202" width="216.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="331.0" y="214" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0b6b44">speech_start · processing · final</text>
+  <circle cx="399" cy="222" r="8.5" fill="#0b6b44"/>
+  <text x="399" y="225.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">3</text>
+  <rect x="116" y="236" width="272" height="27" rx="7" fill="#fbf1df" stroke="#c98b30" stroke-width="1.1"/>
+  <text x="252" y="253.5" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.2" font-weight="600" fill="#4f0e08">Wait ~800 ms quiet · merge if she keeps talking</text>
+  <line x1="252" y1="290" x2="566" y2="290" stroke="#232f3e" stroke-width="1.8" marker-end="url(#arr-aws)"/>
+  <rect x="265.0" y="270" width="288.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="409.0" y="282" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#232f3e">ledger + asked Qs + last 24 lines + her words</text>
+  <circle cx="263" cy="290" r="8.5" fill="#232f3e"/>
+  <text x="263" y="293.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">4</text>
+  <line x1="566" y1="322" x2="252" y2="322" stroke="#232f3e" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-aws)"/>
+  <rect x="337.0" y="302" width="144.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="409.0" y="314" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#232f3e">&quot;say&quot; completes first</text>
+  <circle cx="555" cy="322" r="8.5" fill="#232f3e"/>
+  <text x="555" y="325.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">5</text>
+  <line x1="252" y1="354" x2="722" y2="354" stroke="#0b6b44" stroke-width="1.8" marker-end="url(#arr-gnani)"/>
+  <rect x="349.0" y="334" width="276.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="487.0" y="346" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0b6b44">first sentence, while model writes the rest</text>
+  <circle cx="263" cy="354" r="8.5" fill="#0b6b44"/>
+  <text x="263" y="357.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">6</text>
+  <line x1="722" y1="386" x2="92" y2="386" stroke="#0b6b44" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-gnani)"/>
+  <rect x="269.0" y="366" width="276.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="407.0" y="378" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0b6b44">tts.audio chunks (voice starts immediately)</text>
+  <circle cx="711" cy="386" r="8.5" fill="#0b6b44"/>
+  <text x="711" y="389.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">7</text>
+  <line x1="566" y1="418" x2="252" y2="418" stroke="#4f0e08" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-ink)"/>
+  <rect x="334.0" y="398" width="150.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="409.0" y="410" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">ops[], camera?, timer?</text>
+  <circle cx="555" cy="418" r="8.5" fill="#4f0e08"/>
+  <text x="555" y="421.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">8</text>
+  <line x1="252" y1="447" x2="870" y2="447" stroke="#b43526" stroke-width="1.8" marker-end="url(#arr-chilli)"/>
+  <rect x="486.0" y="427" width="150.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="561.0" y="439" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#b43526">apply ops, save ledger</text>
+  <circle cx="263" cy="447" r="8.5" fill="#b43526"/>
+  <text x="263" y="450.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">9</text>
+  <line x1="252" y1="476" x2="92" y2="476" stroke="#4f0e08" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-ink)"/>
+  <rect x="37.0" y="456" width="270.0" height="16" rx="4" fill="#f8eee4"/>
+  <text x="172.0" y="468" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">ledger.update · request_camera · timer.set</text>
+  <circle cx="241" cy="476" r="8.5" fill="#4f0e08"/>
+  <text x="241" y="479.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">10</text>
+  <line x1="92" y1="534" x2="252" y2="534" stroke="#b43526" stroke-width="1.8" marker-end="url(#arr-chilli)"/>
+  <rect x="67.0" y="514" width="210.0" height="16" rx="4" fill="#fcedea"/>
+  <text x="172.0" y="526" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#b43526">she speaks over Svaad (barge-in)</text>
+  <circle cx="103" cy="534" r="8.5" fill="#b43526"/>
+  <text x="103" y="537.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">11</text>
+  <line x1="252" y1="566" x2="92" y2="566" stroke="#b43526" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-chilli)"/>
+  <rect x="85.0" y="546" width="174.0" height="16" rx="4" fill="#fcedea"/>
+  <text x="172.0" y="558" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#b43526">tts.stop, playback flushed</text>
+  <circle cx="241" cy="566" r="8.5" fill="#b43526"/>
+  <text x="241" y="569.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#fff9f2">12</text>
+  <rect x="380" y="516" width="546" height="50" rx="9" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1"/>
+  <text x="398" y="537" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" fill="#4f0e08"><tspan font-weight="700">No hang-ups:</tspan> if the interruption had no words, Svaad resumes from the sentence it stopped on.</text>
+  <text x="398" y="554" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#634a40">Echo filter drops transcripts that mostly match what Svaad itself just spoke.</text>
+  <rect x="32" y="601" width="896" height="31" rx="8" fill="#232f3e" />
+  <text x="480" y="621" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#fff9f2"><tspan font-weight="700" fill="#ff9900">Timeout guard:</tspan> every Bedrock call is capped at 9 s. A failed turn stays silent and sends a retryable error — never speaks nonsense.</text>
+</svg>

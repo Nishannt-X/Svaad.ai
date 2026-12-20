@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<img src="apps/web/public/art/kitchen.webp" alt="Svaad.ai: a home kitchen, where the recipe lives" width="100%">
+<img src="docs/assets/banner.webp" alt="Svaad.ai: a hammered brass masala dabba, spices and copper tadka pan on a sunlit kitchen table" width="100%">
 
 <h1>Svaad.ai</h1>
 
@@ -106,21 +106,9 @@ returns **one JSON decision**: whether to speak, what to say, what she meant, wh
 photo, a timer, and a list of **ledger operations**. Speech starts as soon as the `say` string is complete; the
 operations stream in after it.
 
-```mermaid
-flowchart LR
-    IN(["🎙️ Her words<br/>📷 a camera frame<br/>⏲️ an event"])
-    subgraph Turn["One turn on Amazon Bedrock"]
-        direction TB
-        P["Prompt<br/>persona · rules · provenance policy<br/>current ledger · questions already asked<br/>last 24 lines · what she just said"]
-        D["JSON decision<br/>action · say · heard · lang · intent<br/>asks · camera · photo · timer · ops[]"]
-        P --> D
-    end
-    IN --> P
-    D -- "say (streams first)" --> TTS["🗣️ Gnani Timbre<br/>speaks at once"]
-    D -- "ops[] (validated one by one)" --> L[("📒 Recipe ledger<br/>deterministic code:<br/>ids · de-dup · provenance")]
-    L --> UI["📱 Live notebook<br/>in the browser"]
-    style Turn fill:#4f0e08,stroke:#e5a659,color:#fff9f2
-```
+<p align="center">
+  <img src="docs/assets/diagram-turn-brain.svg" alt="One turn on Amazon Bedrock: inputs (her words, camera frame, session event) produce one JSON decision; say streams immediately to Gnani Timbre TTS while validated ops update the recipe ledger and browser notebook." width="100%">
+</p>
 
 The model never edits the recipe directly. Deterministic code applies each operation and enforces the provenance rules:
 a `said` amount without her words becomes `missing`, and each missing amount gets exactly one open question.
@@ -140,128 +128,23 @@ that is mostly Svaad's own voice.
 
 ### A recipe's life
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> Recording: she starts talking
-    state Recording {
-        direction LR
-        [*] --> Listening
-        Listening --> Asking: amount missing, quiet moment
-        Listening --> Camera: a look matters
-        Camera --> Listening: seen + step photo
-        Asking --> Listening: answered or declined (never re-asked)
-    }
-    Recording --> Closing: "bas, ho gaya"
-    Closing --> Review: nothing open, or Finish now
-    Review --> Book: bilingual book + PDF
-    Book --> Published: private · link · marketplace
-    Published --> CookAlong: a buyer cooks from it
-    CookAlong --> Review: buyer questions grouped for the cook
-    Book --> [*]
-```
+<p align="center">
+  <img src="docs/assets/diagram-recipe-lifecycle.svg" alt="A recipe's life: Recording (with Listening, Asking and Camera sub-states), Closing, Review, Book, Published, and Cook-along, with buyer questions looping back to Review." width="100%">
+</p>
 
 <br>
 
 ## 🏗 Architecture
 
-```mermaid
-flowchart TB
-    subgraph Browser["📱 Phone or laptop browser"]
-        direction LR
-        MIC["Mic<br/>16 kHz PCM, 40 ms frames"]
-        CAM["Camera frames"]
-        APP["Next.js web app"]
-    end
-
-    CF["Amazon CloudFront<br/>HTTPS + WSS"]
-    ALB["Application Load Balancer"]
-
-    subgraph ECS["Amazon ECS on Fargate"]
-        direction TB
-        WEB["Web service<br/>Next.js standalone"]
-        subgraph RT["Realtime service · Bun + Hono"]
-            direction LR
-            SESS["Session<br/>turn-taking · barge-in<br/>echo filter · deadlines"]
-            BRAIN["Capture brain<br/>guide brain"]
-            SCRIBE["Scribe<br/>Strands Agents"]
-            API["REST API"]
-        end
-    end
-
-    subgraph AWS["AWS services"]
-        direction LR
-        BR["Amazon Bedrock<br/>Kimi K2.5 · turn, scribe, vision"]
-        GR["Bedrock Guardrails"]
-        MEM["Bedrock AgentCore<br/>Memory"]
-        DDB[("DynamoDB<br/>users · recipes · sessions<br/>listings · purchases")]
-        S3[("S3<br/>photos · books")]
-        COG["Cognito"]
-        SQS["SQS"] --> LBD["Lambda<br/>headless Chromium PDF"]
-        SFN["Step Functions<br/>after-session review"]
-        SM["Secrets Manager"]
-        CW["CloudWatch<br/>logs · EMF metrics · alarms"]
-    end
-
-    subgraph Ext["Partners"]
-        direction LR
-        GN["Gnani Prisma STT<br/>Gnani Timbre TTS"]
-        SV["Sarvam<br/>speech fallback"]
-        SW["Swiggy Instamart<br/>MCP server"]
-    end
-
-    MIC & CAM & APP --> CF --> ALB
-    ALB -- "/v1/*" --> RT
-    ALB -- "everything else" --> WEB
-    SESS <--> GN
-    SESS -.-> SV
-    BRAIN -- ConverseStream --> BR
-    BRAIN -.-> GR
-    SCRIBE -- "Converse + tools" --> BR
-    BRAIN <--> MEM
-    API & SESS --> DDB
-    API & SESS --> S3
-    API --> SQS
-    LBD --> S3
-    API --> SFN
-    API -.verify ID tokens.-> COG
-    RT -.-> CW
-    RT -.keys.-> SM
-    API -.-> SW
-
-    style BR fill:#232f3e,stroke:#ff9900,color:#fff
-    style MEM fill:#232f3e,stroke:#ff9900,color:#fff
-    style GR fill:#232f3e,stroke:#ff9900,color:#fff
-    style GN fill:#0b6b44,stroke:#4fd18b,color:#fff
-```
+<p align="center">
+  <img src="docs/assets/diagram-architecture.svg" alt="Svaad.ai system architecture: browser connects through CloudFront and ALB to ECS Fargate Web and Realtime services, backed by Amazon Bedrock, Guardrails, AgentCore Memory, Cognito, DynamoDB, S3, SQS and Lambda PDF rendering, Step Functions, Secrets Manager, CloudWatch, Gnani, Sarvam and Swiggy Instamart." width="100%">
+</p>
 
 ### One voice turn, end to end
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as 👵 Cook's browser
-    participant S as Session
-    participant G as Gnani Prisma
-    participant B as Bedrock (turn brain)
-    participant T as Gnani Timbre
-    participant D as DynamoDB / S3
-
-    C->>S: 16 kHz PCM frames
-    S->>G: 1024-byte frames, Hindi + English code-mix
-    G-->>S: speech_start · processing · final transcript
-    Note over S: Wait for ~800 ms of quiet.<br/>If she keeps talking, merge the turns.
-    S->>B: ledger + asked questions + last 24 lines + her words
-    B-->>S: "say" (complete first)
-    S->>T: first sentence, while the model writes the rest
-    T-->>C: tts.audio chunks
-    B-->>S: ops[], camera?, timer?
-    S->>D: apply ops, save ledger
-    S-->>C: ledger.update · agent.request_camera · timer.set
-    C-->>S: she speaks over Svaad (barge-in)
-    S-->>C: tts.stop, playback flushed
-    Note over S: Every Bedrock call is capped at 9 s.<br/>A failed turn stays silent, never speaks nonsense.
-```
+<p align="center">
+  <img src="docs/assets/diagram-voice-turn.svg" alt="One voice turn end to end: PCM audio streams to Gnani Prisma STT, waits ~800 ms of quiet, calls Bedrock, streams say to Gnani Timbre TTS while ops save to DynamoDB/S3 and update the UI, and flushes playback on barge-in." width="100%">
+</p>
 
 Full details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the typed contract in
 [`docs/API.md`](docs/API.md) / [`packages/contracts`](packages/contracts).
