@@ -277,3 +277,7 @@ picture a camera measurement was read from. Facts are never inferred.
 ## Fridge discovery
 
 See [Fridge discovery](FRIDGE.md) for the authenticated JPEG scan endpoint, ingredient confirmation and recipe matching requests.
+
+## Instamart
+
+See [Missing ingredients from Swiggy Instamart](INSTAMART.md) for `/v1/instamart/*`: linking Swiggy (OAuth callback), pack suggestions, adding to the Instamart cart, checkout and UPI payment state. Shapes are in `packages/contracts/src/instamart.ts`.

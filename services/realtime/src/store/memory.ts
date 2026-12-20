@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, InstamartLink, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 interface Data {
   feedback?: Record<string, FeedbackRecord[]>;
@@ -13,6 +13,7 @@ interface Data {
   purchases: Record<string, Purchase>;
   credentials: Record<string, Credential>;
   cookFacts?: Record<string, CookFact[]>;
+  instamart?: Record<string, InstamartLink>;
 }
 
 export class MemoryStore implements Store {
@@ -118,6 +119,18 @@ export class MemoryStore implements Store {
   }
   async putCookFacts(userId: string, facts: CookFact[]) {
     this.d.cookFacts = { ...this.d.cookFacts, [userId]: structuredClone(facts) };
+    this.touch();
+  }
+
+  async getInstamartLink(userId: string) {
+    return structuredClone(this.d.instamart?.[userId] ?? null);
+  }
+  async putInstamartLink(userId: string, link: InstamartLink) {
+    this.d.instamart = { ...this.d.instamart, [userId]: structuredClone(link) };
+    this.touch();
+  }
+  async deleteInstamartLink(userId: string) {
+    if (this.d.instamart) delete this.d.instamart[userId];
     this.touch();
   }
 

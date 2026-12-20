@@ -29,6 +29,7 @@ import { cors } from "hono/cors";
 import { publicDigest } from "@svaad/contracts/feedback";
 import { decideFeedback, FeedbackError, getFeedbackDigest, recordFeedback } from "../feedback";
 import { registerFridge } from "./fridge";
+import { registerInstamart } from "./instamart";
 import { authenticate, bearer, signLocalToken, type AuthUser } from "../auth";
 import { coverPhoto, ensureUser, getApp, newId, newRecipeRecord, recipeAccess, withPhotoUrls } from "../app/context";
 import { requestBook } from "../book/jobs";
@@ -254,6 +255,7 @@ export function restApi() {
   api.notFound((c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
 
   registerFridge(api);
+  registerInstamart(api);
 
   api.get("/health", (c) =>
     c.json({

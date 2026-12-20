@@ -215,6 +215,7 @@ export class SvaadStack extends cdk.Stack {
           MEDIA_BUCKET: media.bucketName,
           BOOK_QUEUE_URL: bookQueue.queueUrl,
           AUTH_MODE: "cognito",
+          INSTAMART_MODE: "demo",
           COGNITO_USER_POOL_ID: pool.userPoolId,
           COGNITO_CLIENT_ID: client.userPoolClientId,
           TURN_MODEL: props.turnModel,

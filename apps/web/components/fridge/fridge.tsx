@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Camera, Check, Clock, Mic, Plus, Square, X } from "lucide-react";
+import { Camera, Check, Clock, Mic, Plus, ShoppingBasket, Square, X } from "lucide-react";
 import {
   MEALS, MEAL_LABELS, STAPLES_LABEL, TASTES, TASTE_LABELS, mealAt, splitPicks,
   type FridgeItem, type FridgeMatch, type Meal, type Taste,
@@ -17,6 +17,7 @@ import { TopBar } from "@/components/shell/app-shell";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Cover } from "@/components/ui/plate";
 import { FridgeCamera } from "./camera";
+import { InstamartSheet } from "./instamart";
 
 export function Fridge({ embedded = false }: { embedded?: boolean }) {
   const { b, lang, t, user } = useApp();
@@ -35,6 +36,8 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  /** The match whose missing ingredients she is ordering on Instamart. */
+  const [order, setOrder] = useState<FridgeMatch | null>(null);
   const mic = useRef<(() => void) | null>(null);
   const pending = useRef<AbortController | null>(null);
   // The craving and meal the results on screen were found for.
@@ -212,9 +215,10 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
       <div className="fridge-results" aria-live="polite">
         {results && (results.length ? (
           <Suggestions results={results} craving={searched.craving} meal={searched.meal} healthierFirst={healthierFirst}
-            embedded={embedded} expanded={expanded} onExpand={() => setExpanded(!expanded)} />
+            embedded={embedded} expanded={expanded} onExpand={() => setExpanded(!expanded)} onOrder={setOrder} />
         ) : <p>{t("No matches yet. Add other ingredients to try again.", "अभी कोई मेल नहीं मिला। कुछ और सामग्री जोड़ें।")}</p>)}
       </div>
+      {order && <InstamartSheet dish={order.title} missing={order.missing} onClose={() => setOrder(null)} />}
     </div>
   );
 }
@@ -224,9 +228,9 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
  * heading. Everything else waits in a collapsed "More dishes" section. When
  * nothing suits, the list shows as before. Tags are never shown per dish.
  */
-function Suggestions({ results, craving, meal, healthierFirst, embedded, expanded, onExpand }: {
+function Suggestions({ results, craving, meal, healthierFirst, embedded, expanded, onExpand, onOrder }: {
   results: FridgeMatch[]; craving: Taste | null; meal: Meal | null; healthierFirst: boolean;
-  embedded: boolean; expanded: boolean; onExpand: () => void;
+  embedded: boolean; expanded: boolean; onExpand: () => void; onOrder: (m: FridgeMatch) => void;
 }) {
   const { t, b } = useApp();
   const { picks, rest, fit } = splitPicks(results, { healthierFirst });
@@ -239,7 +243,7 @@ function Suggestions({ results, craving, meal, healthierFirst, embedded, expande
     return (
       <>
         {missed}
-        <Results matches={shown} />
+        <Results matches={shown} onOrder={onOrder} />
         {embedded && rest.length > 3 && (
           <Button variant="secondary" aria-expanded={expanded} onClick={onExpand}>
             {expanded ? t("Show fewer recipes", "कम रेसिपी देखें") : t(`Show all ${rest.length} recipes`, `सभी ${rest.length} रेसिपी देखें`)}
@@ -256,18 +260,20 @@ function Suggestions({ results, craving, meal, healthierFirst, embedded, expande
     <>
       {missed}
       <h2 className="display h2 fridge-picks-title">{heading}</h2>
-      <Results matches={picks} grouped={false} />
+      <Results matches={picks} grouped={false} onOrder={onOrder} />
       {!!rest.length && (
         <details className="fridge-more">
           <summary>{t(`More dishes you can make (${rest.length})`, `और रेसिपी जो बन सकती हैं (${rest.length})`)}</summary>
-          <Results matches={rest} showNote={false} />
+          <Results matches={rest} showNote={false} onOrder={onOrder} />
         </details>
       )}
     </>
   );
 }
 
-function Results({ matches, grouped = true, showNote = true }: { matches: FridgeMatch[]; grouped?: boolean; showNote?: boolean }) {
+function Results({ matches, grouped = true, showNote = true, onOrder }: {
+  matches: FridgeMatch[]; grouped?: boolean; showNote?: boolean; onOrder: (m: FridgeMatch) => void;
+}) {
   const { t, b } = useApp();
   const headings = {
     now: t("Make now", "अभी बनाएँ"),
@@ -289,11 +295,19 @@ function Results({ matches, grouped = true, showNote = true }: { matches: Fridge
                 {!!m.missing.length && t(" · Missing ", " · कम हैं ") + m.missing.map(n => b(n)).join(", ")}</p>
               <NutritionLine h={m.nutrition} />
             </div>
-            {m.access === "locked" ? (
-              <ButtonLink variant="secondary" href={`/market/${m.recipeId}`}>{t("View recipe", "रेसिपी देखें")} · ₹{m.price}</ButtonLink>
-            ) : (
-              <ButtonLink variant="leaf" href={`/guide/${m.recipeId}`}>{t("Cook along", "साथ पकाएँ")}</ButtonLink>
-            )}
+            <div className="fridge-actions">
+              {m.access === "locked" ? (
+                <ButtonLink variant="secondary" href={`/market/${m.recipeId}`}>{t("View recipe", "रेसिपी देखें")} · ₹{m.price}</ButtonLink>
+              ) : (
+                <ButtonLink variant="leaf" href={`/guide/${m.recipeId}`}>{t("Cook along", "साथ पकाएँ")}</ButtonLink>
+              )}
+              {!!m.missing.length && (
+                <Button variant="secondary" aria-haspopup="dialog" onClick={() => onOrder(m)}>
+                  <ShoppingBasket aria-hidden />
+                  {t(`Get ${m.missing.length} missing on Instamart`, `कम पड़ी ${m.missing.length} चीज़ें Instamart से मँगाएँ`)}
+                </Button>
+              )}
+            </div>
           </article>
         </div>
       ))}

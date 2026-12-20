@@ -48,6 +48,12 @@ export interface Credential {
   createdAt: string;
 }
 
+/** A cook's link to her Swiggy account: OAuth tokens, sealed (AES-256-GCM) by src/instamart/link.ts. */
+export interface InstamartLink {
+  sealed: string;
+  connectedAt: string;
+}
+
 /** The author digest is only used for deduplication and rate limiting. */
 export interface FeedbackRecord {
   authorHash: string;
@@ -86,6 +92,11 @@ export interface Store {
   /** Durable facts about a cook (cook memory), used when AgentCore Memory is not configured. */
   getCookFacts(userId: string): Promise<CookFact[]>;
   putCookFacts(userId: string, facts: CookFact[]): Promise<void>;
+
+  /** Swiggy Instamart link (sealed tokens), one per account. */
+  getInstamartLink(userId: string): Promise<InstamartLink | null>;
+  putInstamartLink(userId: string, link: InstamartLink): Promise<void>;
+  deleteInstamartLink(userId: string): Promise<void>;
 }
 
 export type { Bilingual };
