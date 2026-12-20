@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 
 export function FridgeCamera({ onClose, onFound }: { onClose: () => void; onFound: (items: FridgeItem[]) => void }) {
   const { t } = useApp();
+  const tRef = useRef(t);
+  tRef.current = t;
   const video = useRef<HTMLVideoElement>(null);
   const [shots, setShots] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
@@ -27,18 +29,28 @@ export function FridgeCamera({ onClose, onFound }: { onClose: () => void; onFoun
     let stop: (() => void) | undefined;
     async function start(el: HTMLVideoElement) {
       try {
-        stop = await openCamera(el);
-        if (cancelled) return stop();
+        const cleanup = await openCamera(el);
+        if (cancelled) return cleanup();
+        stop = cleanup;
         await firstFrame(el);
         if (!cancelled) setReady(true);
-      } catch {
+      } catch (e) {
         stop?.();
-        if (!cancelled) setBlocked(true);
+        if (cancelled) return;
+        const denied = e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "PermissionDeniedError");
+        setError(
+          denied
+            ? ""
+            : tRef.current("Camera couldn’t start yet. Try again or add ingredients below.", "कैमरा अभी चालू नहीं हुआ। फिर कोशिश करें या नीचे सामग्री जोड़ें।"),
+        );
+        setBlocked(true);
       }
     }
-    void start(node);
+    // Defer one tick so React Strict Mode's immediate dev unmount never opens getUserMedia twice.
+    const timer = setTimeout(() => { void start(node); }, 0);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
       stop?.();
     };
   }, [attempt, reading, blocked]);
@@ -74,8 +86,8 @@ export function FridgeCamera({ onClose, onFound }: { onClose: () => void; onFoun
         <>
           {blocked ? (
             <>
-              <p role="alert">{t("Allow camera access in your browser, then try again.", "ब्राउज़र में कैमरे की अनुमति दें, फिर कोशिश करें।")}</p>
-              <Button onClick={() => { setBlocked(false); setAttempt(n => n + 1); }}>{t("Retry camera", "कैमरा फिर खोलें")}</Button>
+              <p role="alert">{error || t("Allow camera access in your browser, then try again.", "ब्राउज़र में कैमरे की अनुमति दें, फिर कोशिश करें।")}</p>
+              <Button onClick={() => { setError(""); setReady(false); setBlocked(false); setAttempt(n => n + 1); }}>{t("Retry camera", "कैमरा फिर खोलें")}</Button>
             </>
           ) : (
             <>
@@ -85,7 +97,7 @@ export function FridgeCamera({ onClose, onFound }: { onClose: () => void; onFoun
               }}><Camera />{t("Take photo", "फ़ोटो लें")}</Button>
             </>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && !blocked && <p role="alert">{error}</p>}
           {!!shots.length && (
             <>
               <div className="fridge-row">

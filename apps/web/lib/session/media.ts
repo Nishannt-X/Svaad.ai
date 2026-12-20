@@ -263,7 +263,7 @@ export async function openCamera(video: HTMLVideoElement, facing: "environment" 
   await Promise.race([video.play().catch(() => undefined), new Promise((r) => setTimeout(r, 2500))]);
   return () => {
     stream.getTracks().forEach((t) => t.stop());
-    video.srcObject = null;
+    if (video.srcObject === stream) video.srcObject = null;
   };
 }
 
