@@ -26,7 +26,7 @@ import {
   type ServerMessage,
   type SessionMode,
 } from "@svaad/contracts";
-import { guideCommand } from "@svaad/contracts/guide";
+import { ignoreGuideTranscript } from "@svaad/contracts/guide";
 import { CaptureBrain, sessionStartEvent, type InterruptedReply } from "../brain/capture";
 import { CaptureVoice } from "./capture-voice";
 import { captureClarifications, clarificationPrompt, type Clarification } from "./clarification";
@@ -621,7 +621,7 @@ export class Session {
       if (!this.speaking) this.setState("listening");
       return;
     }
-    if (this.speaking) this.bargeIn("voice");
+    // Guide speech onset can be speaker bleed. Only interrupt on an accepted transcript.
     // She is talking again while a reply to her last words is being prepared:
     // hold it until we know whether she is continuing the same thought.
     const f = this.inflight;
@@ -679,7 +679,7 @@ export class Session {
     const heard = heardWords.join(" ");
     // "How much water?" and "I rinsed the dal" can share almost every
     // word with an instruction. Only reject an actual sentence replay.
-    const echo = ref && heardWords.length >= 3 && (this.capture || !guideCommand(clean)) &&
+    const echo = this.guide ? ignoreGuideTranscript(clean, ref) : ref && heardWords.length >= 3 &&
       [ref, ...ref.split(SENTENCE_GAP)].some((part) => normWords(part).join(" ") === heard);
     if (echo) {
       log("echo_dropped", { session: this.id, text: clean });

@@ -148,9 +148,15 @@ test("local WebSocket teaches, checks both images, ignores model navigation on p
     stt: {
       name: "fixture",
       async open(_, events) {
+        let first = true;
         return {
           write() {
             events.onSpeechStart();
+            if (first) {
+              first = false;
+              events.onTranscript("[noise]", "noise", "hi");
+              return;
+            }
             events.onTranscript("हाँ, शुरू कर दिया।", "voice", "hi");
           },
           commit() {},
@@ -188,8 +194,13 @@ test("local WebSocket teaches, checks both images, ignores model navigation on p
         });
         await wait((m) => m.type === "agent.say" && m.text.includes("Rina"));
         expect(events.some((m) => m.type === "timer.set")).toBe(false);
-        if (sample) ws.send(new Uint8Array(1024));
-        else send({ type: "text.input", text: "yes" });
+        if (sample) {
+          ws.send(new Uint8Array(1024));
+          send({ type: "ping", t: 42 });
+          await wait((m) => m.type === "pong" && m.t === 42);
+          expect(events.some((m) => m.type === "tts.stop" || m.type === "stt.final" || m.type === "timer.set")).toBe(false);
+          ws.send(new Uint8Array(1024));
+        } else send({ type: "text.input", text: "yes" });
         const timer = await wait((m) => m.type === "timer.set");
         if (timer.type !== "timer.set") throw Error("timer");
         expect(timer.seconds).toBe(900);

@@ -1,5 +1,4 @@
-import { GuideFlow, guideLangCommand, guideLangSwitched } from "@svaad/contracts/guide";
-import { GuideInterrupt } from "../lib/guide/interrupt";
+import { GuideFlow, ignoreGuideTranscript, guideLangCommand, guideLangSwitched } from "@svaad/contracts/guide";
 import { describe, expect, test } from "bun:test";
 import { answer, cameraAnswer, findIngredients, quantityAnswer } from "../lib/guide/answer";
 import { guideGap } from "../lib/guide/feedback";
@@ -74,10 +73,15 @@ test("the dal lesson waits for rinsing before discussing the cooker or starting 
   }
 });
 
-test("mic gate ignores clicks and interrupts once after three voiced frames", () => {
-  const gate = new GuideInterrupt();
-  expect([0.1,0,0.09,0.08,0.09,0.1].map(x=>gate.sample(x,true))).toEqual([false,false,false,false,true,false]);
-  expect(gate.sample(0.12,false)).toBe(false);
+test("guide filters speaker fragments and noise but keeps questions and commands", () => {
+  const line = "Rinse the dal. Your timer is running, wait and cancel. अब दाल डाल दीजिए।";
+  for (const fragment of ["[noise]", "<silence>", "...", "TIMER is running!", "अब दाल डाल"]) {
+    expect(ignoreGuideTranscript(fragment, line)).toBe(true);
+  }
+  for (const turn of ["wait", "yes", "I rinsed the dal", "how much water?", "हाँ", "switch to English"]) {
+    expect(ignoreGuideTranscript(turn, line + " switch to English")).toBe(false);
+  }
+  expect(ignoreGuideTranscript("timer is running")).toBe(false);
 });
 
 test("cook-along defaults to Hinglish and parses English, Hindi and Hinglish switch requests", () => {

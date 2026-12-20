@@ -35,9 +35,8 @@ import { summarize, swapsForStep } from "@svaad/contracts/health";
 import { bi, clockText, pick, quantityText, type Bi, type Book } from "@/lib/model";
 import { connect, serviceSessions, type Link as SessionLink } from "@/lib/session/link";
 import { canListen, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
-import { GuideFlow, guideCommand, guideLangCommand, guideLangSwitched, type GuideReply } from "@svaad/contracts/guide";
+import { GuideFlow, ignoreGuideTranscript, guideCommand, guideLangCommand, guideLangSwitched, type GuideReply } from "@svaad/contracts/guide";
 import { answer, cameraAnswer } from "@/lib/guide/answer";
-import { GuideInterrupt } from "@/lib/guide/interrupt";
 import { guideGap } from "@/lib/guide/feedback";
 import { CookReport } from "./feedback";
 import { chime, useTimers, type KitchenTimer } from "@/lib/guide/timers";
@@ -319,17 +318,13 @@ function Guide({ book }: { book: Book }) {
     if (!browserListening) return;
     return listen(guideLang, (text, final) => {
       const words = text.trim().toLowerCase().replace(/[.!।]+$/, "");
-      if (!words) return;
-      const line = lastLine.current.toLowerCase();
-      if (speakingRef.current && !guideCommand(text) && !guideLangCommand(text) &&
-          (final ? line.split(/[.!।]/).some(sentence => sentence.trim() === words) : line.includes(words))) return;
+      if (!final || ignoreGuideTranscript(text, speakingRef.current ? lastLine.current : null)) return;
       if (speakingRef.current) {
         interrupted.current = playingId.current;
         linkRef.current?.send({ type: "client.interrupt" });
         actions.current.silence();
       }
       setHeard(text);
-      if (!final) return;
       if (/^(stop|चुप|रुको|रुकिए)$/i.test(words)) actions.current.silence();
       else if (!actions.current.respond(text)) actions.current.ask(text.trim());
     }, () => {
@@ -471,14 +466,9 @@ function Guide({ book }: { book: Book }) {
     if (!live || !connected || !serverStt || !handsFree || phase !== "cook") return;
     let stop: (() => void) | undefined;
     let alive = true;
-    const gate = new GuideInterrupt();
+    // Stream through playback. Loudness alone cannot distinguish a cook from the speaker.
     startMic((pcm) => {
       if (alive) linkRef.current?.audio(pcm);
-    }, (level) => {
-      if (!alive || !gate.sample(level, speakingRef.current)) return;
-      interrupted.current = playingId.current;
-      linkRef.current?.send({type:"client.interrupt"});
-      speakerRef.current?.stop();
     })
       .then((s) => (alive ? (stop = s) : s()))
       .catch(() => {

@@ -53,6 +53,16 @@ export function guideCommand(text: string): GuideCommand | undefined {
   if (/^(nutrition|nutrition facts|पोषण)$/.test(t)) return "nutrition";
 }
 
+/** A mic can pick up a fragment of the guide, especially on speakerphone.
+ * Only match consecutive words, so shared ingredient names don't hide questions. */
+export function ignoreGuideTranscript(text: string, playback?: string | null): boolean {
+  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  const words = normalize(text);
+  if (!words || /^(noise|cough|music|silence|inaudible|background noise)$/u.test(words)) return true;
+  if (!playback || guideCommand(text) || guideLangCommand(text)) return false;
+  return words.split(" ").length >= 3 && (" " + normalize(playback) + " ").includes(" " + words + " ");
+}
+
 export function stepDuration(s: Step) {
   const raw = s.durationText?.trim().replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
   // Only unambiguous intervals. A range or "until golden" needs the cook's judgement.

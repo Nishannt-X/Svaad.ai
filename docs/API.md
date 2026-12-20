@@ -184,9 +184,10 @@ The service never signs or reads sample media keys. Stored books require recipe 
 The first reply greets the learner and gives one action. Compound instructions
 pause for confirmation between actions. The session tracks confirmed actions,
 step IDs, unresolved checks and timers separately from the recent transcript.
-Interrupt by speaking. The client stops playback locally on sustained microphone
-activity and keeps streaming the interruption. The server also stops on speech
-onset or a final transcript. Ask a question directly or say “check this” to open
+Interrupt by speaking. The microphone stays live through playback. Cook Along
+waits for a final transcript before stopping the guide, filtering noise markers
+and verbatim multiword speaker echoes. Speech onset alone does not stop playback.
+Ask a question directly or say “check this” to open
 the camera. A clarification does not by itself complete a step. Confirm starting
 a timed step with “yes” or “हाँ”. The device runs the countdown and reports expiry.
 During the first wait of five minutes or longer the guide offers nutrition. A yes
