@@ -208,6 +208,10 @@ Speech runs through **Gnani Prisma** (streaming STT, Hindi + English code-mix, c
   <img src="docs/assets/chart-latency-improvements.svg" alt="Latency and audio tuning KPI cards: -900 ms warm-up, 270 to 1 ms network RTT, 20 to 150 ms TTS pre-buffer, ~350 ms Gnani STT ready, vision comparison, and 9 s / 20 s timeout split." width="100%">
 </p>
 
+<p align="center">
+  <img src="docs/assets/chart-voice-pipeline-evolution.svg" alt="Voice pipeline hardening and latency timeline from 17 to 20 Dec 2026: warm-up and streaming TTS (a2ab4cc), 150 ms pre-buffer (586bf89), Gnani STT ready in ~0.35 s (c2261f2), split 9 s / 20 s timeout (d7eb023), unstuck recording turns (1da65ee, 2392113), overlapped inference (e967c6b), and 3 MB clip upload cap." width="100%">
+</p>
+
 <details>
 <summary><b>What makes it work in a kitchen</b> (click to expand)</summary>
 

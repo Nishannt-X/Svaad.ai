@@ -42,6 +42,10 @@ bun run eval -- --model moonshotai.kimi-k2.5 --repeat 3
   <img src="assets/chart-latency-improvements.svg" alt="Latency and audio tuning KPI cards: -900 ms warm-up, 270 to 1 ms network RTT, 20 to 150 ms TTS pre-buffer, ~350 ms Gnani STT ready, vision comparison, and 9 s / 20 s timeout split." width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/chart-voice-pipeline-evolution.svg" alt="Voice pipeline hardening and latency timeline from 17 to 20 Dec 2026: warm-up and streaming TTS (a2ab4cc), 150 ms pre-buffer (586bf89), Gnani STT ready in ~0.35 s (c2261f2), split 9 s / 20 s timeout (d7eb023), unstuck recording turns (1da65ee, 2392113), overlapped inference (e967c6b), and 3 MB clip upload cap." width="100%">
+</p>
+
 | Change | Measured effect | Source |
 |---|---|---|
 | Bedrock warm-up during greeting + HTTPS keep-alive | **âˆ’900 ms** on the cold first turn | `a2ab4cc`, [`requests/opus-status.md`](requests/opus-status.md) |
@@ -126,6 +130,7 @@ Runs automatically at the end of `infra/deploy.sh` against the live CloudFront â
 - **Audio output stability:** rebuilds `AudioContext` when Bluetooth/headset routing changes (`a008ca5`).
 - **Non-blocking wrap-up & clean photos:** session end saves immediately and finishes write-up/review in the background; live camera waits for a real frame before capturing so photos never come out black (`f138c45`).
 - **Data & auth safety:** concurrent-edit conflict recovery keeping the cook's answer (`a3d5383`), idempotent conditional purchase writes, renewing expired Cognito sign-ins before retrying purchases (`21a1c6e`), loopback-only default bind `127.0.0.1` (`436d779`).
+- **Media & upload guards:** clip uploads capped at **3 MB** (`3_000_000` bytes in `services/realtime/src/session/session.ts`); `text.input` capped at **2,000 characters**.
 
 ---
 
