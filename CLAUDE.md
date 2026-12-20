@@ -35,6 +35,7 @@ Shared brief, ownership and interface contract: `docs/BUILD-PLAN.md`.
 - Step images: photos captured during the session (generated drawings optional).
 - PDF: headless Chromium on Lambda with Noto Sans Devanagari.
 - Hosting: AWS Amplify.
+- Groceries: Swiggy Instamart MCP server (`docs/INSTAMART.md`); demo store until Swiggy allowlists Svaad.
 
 ## Commands
 To be filled in when the project is scaffolded.
@@ -48,6 +49,17 @@ To be filled in when the project is scaffolded.
 - `ROADMAP.md` — phased checkboxes with exit criteria; tick items when completed.
 - Update docs in the same session a decision is made. If they have a gap, flag it
   instead of improvising.
+
+## Instamart: ask before switching on real Swiggy
+Swiggy has not approved Svaad yet, and the deployed stack runs Instamart in
+demo mode (see "Live access status" in `docs/INSTAMART.md`). Any agent writing,
+reviewing or merging a change that would let Svaad act on real Swiggy accounts
+must quote that section and ask the maintainer first: has Swiggy approved
+Svaad's HTTPS callback, and has the live flow been verified? That covers
+setting `INSTAMART_MODE` to `live` or `staging` in infra or deploy settings, and
+changes to the Swiggy sign-in callback, redirect URIs, or how Swiggy tokens are
+sealed and stored. Other Instamart changes (UI, copy, demo store, tests) need
+no such question.
 
 ## Secrets
 Secrets live in `.env.local` (gitignored) and platform dashboards. Never commit

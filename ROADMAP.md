@@ -35,6 +35,7 @@ Exit: a real cooking session gives a downloadable book on a public link.
 - [x] Fridge photo recognition, ingredient confirmation and community recipe matching
 - [x] Fridge suggestions by craving (eight tastes) and meal time (from the clock, changeable), using hidden dish tags
 - [x] Meal times configurable per device in Profile
+- [x] Missing fridge ingredients to Swiggy Instamart: link Swiggy (OAuth), suggested packs, one-tap add to cart, in-app checkout and UPI (demo store until Swiggy allowlists Svaad)
 - [ ] Someone new cooks from a book
 - [ ] Demo video started
 
