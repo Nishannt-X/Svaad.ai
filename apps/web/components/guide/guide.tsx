@@ -2,16 +2,13 @@
 /**
  * Cook-along: her recipe, one step at a time, for someone standing at a
  * stove with wet hands. Big type, big buttons, voice in and out, several
- * timers, and doubts answered from her own words. Sample and demo books
- * run locally; books from the realtime service use guide mode on the
- * socket, where the server teaches and the screen follows.
+ * timers, and doubts answered from her own words. Signed-in sessions use the service for voice and vision.
+ * The offline guide shares its step and timer rules.
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   Camera,
   Check,
   ChefHat,
@@ -28,7 +25,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import type { ServerMessage } from "@svaad/contracts";
+import type { Lang as GuideLang, ServerMessage } from "@svaad/contracts";
 import { client } from "@/lib/api";
 import { load, save } from "@/lib/api/store";
 import { useApp, useLoad } from "@/lib/app";
@@ -37,14 +34,15 @@ import { healthOf } from "@/lib/health";
 import { summarize, swapsForStep } from "@svaad/contracts/health";
 import { bi, clockText, pick, quantityText, type Bi, type Book } from "@/lib/model";
 import { connect, serviceSessions, type Link as SessionLink } from "@/lib/session/link";
-import { canListen, command, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
-import { answer, cameraAnswer, stepSpeech } from "@/lib/guide/answer";
+import { canListen, hush, listen, say, Speaker, startMic } from "@/lib/session/media";
+import { GuideFlow, ignoreGuideTranscript, guideCommand, guideLangCommand, guideLangSwitched, type GuideReply } from "@svaad/contracts/guide";
+import { answer, cameraAnswer } from "@/lib/guide/answer";
 import { guideGap } from "@/lib/guide/feedback";
 import { CookReport } from "./feedback";
 import { chime, useTimers, type KitchenTimer } from "@/lib/guide/timers";
 import { Stamp } from "@/components/ui/stamp";
 import { Cover } from "@/components/ui/plate";
-import { AnswerCard, AskSheet, CameraSheet, TimerChips } from "./parts";
+import { AnswerCard, CameraSheet, TimerChips } from "./parts";
 
 export function CookAlong({ id }: { id: string }) {
   const { t } = useApp();
@@ -97,16 +95,21 @@ export function CookAlong({ id }: { id: string }) {
 type Phase = "intro" | "cook" | "done";
 type QA = { id: string; q: string; a?: Bi; photo?: string; pending?: boolean };
 
-const QUESTION = /\?|\b(kitna|kitni|kitne|kab|kaise|kya|kyun|how|what|when|why|should|aanch|flame)\b|कितना|कितनी|कब|कैसे|क्या|क्यों/i;
-
 function Guide({ book }: { book: Book }) {
-  const { t, b, lang, toggleLang, toast, user } = useApp();
+  const { t, toast, user } = useApp();
   const router = useRouter();
   const ledger = book.ledger;
   const steps = ledger.steps;
-  const other = lang === "hi" ? "en" : "hi";
-  const live = serviceSessions && !!book.remote;
-  const feedbackEnabled = !live || !!user?.token;
+  // Cook Along defaults to Hinglish and switches independently of the app UI and recipe language.
+  const [guideLang, setGuideLang] = useState<GuideLang>("hinglish");
+  const displayLang = guideLang === "hi" ? "hi" : "en";
+  const other = displayLang === "hi" ? "en" : "hi";
+  const b = useCallback((value: Bi | null | undefined) => pick(value, displayLang), [displayLang]);
+  const [offline, setOffline] = useState(false);
+  const live = serviceSessions && !!user?.token && !offline;
+  const flow = useRef(new GuideFlow(ledger, "hinglish", false));
+  const localReply = useRef<(reply: GuideReply) => void>(() => {});
+  const feedbackEnabled = !book.remote || !!user?.token;
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [index, setIndex] = useState(0);
@@ -115,8 +118,10 @@ function Guide({ book }: { book: Book }) {
   const [handsFree, setHandsFree] = useState(false);
   const [heard, setHeard] = useState("");
   const [speaking, setSpeaking] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [askListening, setAskListening] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const playingId = useRef("");
+  const interrupted = useRef("");
+  const lastLine = useRef("");
   const [camera, setCamera] = useState<null | { requestId?: string; prompt?: string }>(null);
   const [qa, setQa] = useState<QA[]>([]);
   const [caption, setCaption] = useState("");
@@ -128,9 +133,14 @@ function Guide({ book }: { book: Book }) {
   const [progressReady, setProgressReady] = useState(false);
 
   useEffect(() => {
-    // Restore browser-only progress after hydration.
+    // Restore browser-only progress and preferred Cook Along language after hydration.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSavedProgress(load<{ index: number; checked: string[] } | null>(`guide.progress.${book.id}`, null));
+    const savedLang = load<string | null>("guide.lang", null);
+    if (savedLang === "hi" || savedLang === "en" || savedLang === "hinglish") {
+      setGuideLang(savedLang);
+      flow.current.lang = savedLang;
+    }
     setProgressReady(true);
   }, [book.id]);
   useEffect(() => {
@@ -148,16 +158,17 @@ function Guide({ book }: { book: Book }) {
   // ---------- speech out (demo) ----------
   const speak = useCallback(
     (text: string) => {
+      lastLine.current = text;
       if (!voice) return;
       stopSay.current();
       speakingRef.current = true;
       setSpeaking(true);
-      stopSay.current = say(text, lang, () => {
+      stopSay.current = say(text, guideLang, () => {
         speakingRef.current = false;
         setSpeaking(false);
       });
     },
-    [voice, lang],
+    [voice, guideLang],
   );
   const silence = useCallback(() => {
     stopSay.current();
@@ -172,11 +183,20 @@ function Guide({ book }: { book: Book }) {
     (tm: KitchenTimer) => {
       chime();
       navigator.vibrate?.([300, 150, 300]);
-      const label = pick(tm.label, lang);
-      speak(lang === "hi" ? `${label} हो गया` : `${label} is done`);
-      if (tm.remote) linkRef.current?.send({ type: "timer.done", timerId: tm.id });
+      if (tm.remote && live) {
+        linkRef.current?.send({ type: "timer.done", timerId: tm.id });
+        return;
+      }
+      if (!live && tm.stepId && (tm.remote || tm.id.startsWith("step-"))) {
+        localReply.current(flow.current.elapsed(tm.stepId));
+        return;
+      }
+      const label = pick(tm.label, displayLang);
+      speak(
+        guideLang === "hi" ? `${label} हो गया` : guideLang === "hinglish" ? `${label} ho gaya` : `${label} is done`,
+      );
     },
-    [lang, speak],
+    [displayLang, guideLang, speak, live],
   );
   const { timers, now, add, remove, toggle, extend, running } = useTimers(onTimerDone, book.id);
   useEffect(() => {
@@ -186,51 +206,51 @@ function Guide({ book }: { book: Book }) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [running]);
 
-  const stepTimerLabel = (i: number): Bi => {
-    const s = steps[i];
-    const d = s.durationText || (s.durationSec ? `${Math.round(s.durationSec / 60)} min` : "");
-    return bi(`Step ${i + 1}${d ? ` · ${d}` : ""}`, `कदम ${i + 1}${d ? ` · ${d}` : ""}`);
-  };
-  // The cook's own time first; otherwise how long it took on Svaad's clock when they made it.
-  const stepSeconds = step ? step.durationSec ?? step.timedSec : null;
-  const startStepTimer = () => {
-    if (!step || !stepSeconds) return;
-    add(stepSeconds, stepTimerLabel(index), { id: "step-" + step.id, stepId: step.id });
-  };
-  const stepTimer = step ? timers.find((x) => x.id === "step-" + step.id) : undefined;
-
-  // ---------- navigation ----------
-  const go = useCallback(
-    (delta: 1 | -1) => {
-      silence();
-      setQa((list) => list.slice(0, 1));
-      if (delta === 1 && index >= steps.length - 1) {
-        setPhase("done");
-        return;
-      }
-      if (delta === -1 && index === 0) return;
-      setDir(delta);
-      setIndex((i) => i + delta);
-      if (live) linkRef.current?.send({ type: "guide.control", action: delta === 1 ? "next" : "previous" });
-    },
-    [index, steps.length, live, silence],
-  );
-  const repeat = useCallback(() => {
-    if (live) {
-      linkRef.current?.send({ type: "guide.control", action: "repeat" });
-      return;
-    }
-    if (step) speak(stepSpeech(step, index, steps.length, lang));
-  }, [live, step, index, steps.length, lang, speak]);
-
-  // Read each new step aloud (demo). The service speaks for itself.
   useEffect(() => {
-    if (phase !== "cook" || live || !step) return;
-    const timer = setTimeout(() => speak(stepSpeech(step, index, steps.length, lang)), 350);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, index, live]);
+    flow.current.lang = guideLang;
+    localReply.current = (r) => {
+      const f = flow.current;
+      setIndex(f.index);
+      setCaption(r.say);
+      setQa([]);
+      if (r.seconds) add(r.seconds, bi(`Step ${f.index+1}`, `कदम ${f.index+1}`), { id:"step-"+f.step.id, stepId:f.step.id });
+      if (r.camera) setCamera({prompt:r.camera});
+      speak(r.say);
+      if (r.end) setPhase("done");
+    };
+  }, [add, speak, guideLang]);
 
+  const changeGuideLang = useCallback(
+    (next: GuideLang, fromServer = false) => {
+      setGuideLang(next);
+      save("guide.lang", next);
+      flow.current.lang = next;
+      if (fromServer) return;
+      if (live && connected) {
+        linkRef.current?.send({ type: "guide.control", action: "lang", lang: next });
+      } else if (phase === "cook") {
+        const repeated = flow.current.respond("repeat");
+        localReply.current({ ...repeated, say: `${guideLangSwitched(next)} ${repeated.say}`.trim() });
+      }
+    },
+    [live, connected, phase],
+  );
+
+  const respond = useCallback((text: string) => {
+    if (live) {
+      linkRef.current?.send({type:"text.input",text});
+      return true;
+    }
+    const nextLang = guideLangCommand(text);
+    if (nextLang) {
+      changeGuideLang(nextLang);
+      return true;
+    }
+    const cmd = guideCommand(text);
+    if (!cmd) return false;
+    localReply.current(flow.current.respond(cmd));
+    return true;
+  }, [live, changeGuideLang]);
   // ---------- doubts ----------
   const flagStep = async () => {
     setUnclear((prev) => ({ ...prev, [step.id]: "saving" }));
@@ -249,23 +269,18 @@ function Guide({ book }: { book: Book }) {
 
   const ask = useCallback(
     (q: string) => {
-      setAsking(false);
-      setAskListening(false);
       const id = Math.random().toString(36).slice(2);
-      if (live) {
-        setQa((l) => [{ id, q, pending: true }, ...l].slice(0, 4));
-        linkRef.current?.send({ type: "text.input", text: q });
-        return;
-      }
+
+      setCaption("");
       const a = answer(q, ledger, index);
       const gap = guideGap(q, a, ledger, index);
       if (gap) void client.leaveFeedback(book.id, gap).catch(() => {
         toast(t("Couldn’t save your question.", "आपका सवाल सहेज नहीं पाए।"), "error");
       });
       setQa((l) => [{ id, q, a: a.text }, ...l].slice(0, 4));
-      speak(pick(a.text, lang));
+      speak(pick(a.text, displayLang));
     },
-    [live, ledger, index, lang, speak, book.id, toast, t],
+    [ledger, index, displayLang, speak, book.id, toast, t],
   );
   const photo = (jpeg: string) => {
     const req = camera?.requestId;
@@ -282,77 +297,41 @@ function Guide({ book }: { book: Book }) {
       setQa((l) => [{ id: Math.random().toString(36).slice(2), q: t("Photo of the pan", "कड़ाही की फ़ोटो"), photo: url, pending: true }, ...l].slice(0, 4));
       return;
     }
-    const a = cameraAnswer(step);
+    const cue = cameraAnswer(step);
+    const a = bi("Offline guide. I can't analyse this photo. " + cue.en, "ऑफ़लाइन गाइड फ़ोटो की जाँच नहीं कर सकता। " + cue.hi);
     setQa((l) => [{ id: Math.random().toString(36).slice(2), q: t("Is this right?", "क्या यह ठीक है?"), a, photo: url }, ...l].slice(0, 4));
-    speak(pick(a, lang));
+    speak(pick(a, displayLang));
   };
   const closeCamera = () => {
     if (camera?.requestId) linkRef.current?.send({ type: "camera.unavailable", requestId: camera.requestId });
     setCamera(null);
   };
 
-  // Latest handlers for long-lived listeners.
-  const actions = useRef({ go, repeat, ask, silence });
+  // Keep recognition active through playback. Discard a literal speaker echo,
+  // never a question that happens to contain words from the recipe.
+  const actions = useRef({ ask, silence, respond });
   useEffect(() => {
-    actions.current = { go, repeat, ask, silence };
-  }, [go, repeat, ask, silence]);
-
-  // ---------- hands-free commands (browser recognition) ----------
-  const browserListening = phase === "cook" && handsFree && !asking && !camera && (!live || !serverStt);
+    actions.current = { ask, silence, respond };
+  }, [ask, silence, respond]);
+  const browserListening = phase === "cook" && handsFree && (!live || (connected && !serverStt));
   useEffect(() => {
     if (!browserListening) return;
-    const stop = listen(
-      lang,
-      (text, final) => {
-        if (speakingRef.current) return; // do not hear our own voice
-        setHeard(text);
-        if (!final) return;
-        const cmd = command(text);
-        const a = actions.current;
-        if (cmd === "next") a.go(1);
-        else if (cmd === "back") a.go(-1);
-        else if (cmd === "repeat") a.repeat();
-        else if (cmd === "stop") a.silence();
-        else if (QUESTION.test(text) && text.trim().split(/\s+/).length > 1) a.ask(text.trim());
-      },
-      (reason) => {
-        if (reason) {
-          setHandsFree(false);
-          toast(t("Voice commands are off. Use the buttons.", "आवाज़ से चलाना बंद है। बटन इस्तेमाल करें।"));
-        }
-      },
-    );
-    return stop;
-  }, [browserListening, lang, toast, t]);
-
-  // One question by voice from the Ask sheet.
-  useEffect(() => {
-    if (!asking || (live && serverStt) || !canListen()) return;
-    let got = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAskListening(true);
-    setHeard("");
-    const stop = listen(
-      lang,
-      (text, final) => {
-        setHeard(text);
-        if (final && !got && text.trim()) {
-          got = true;
-          stop();
-          actions.current.ask(text.trim());
-        }
-      },
-      () => setAskListening(false),
-    );
-    const give = setTimeout(() => {
-      stop();
-      setAskListening(false);
-    }, 15000);
-    return () => {
-      clearTimeout(give);
-      stop();
-    };
-  }, [asking, live, serverStt, lang]);
+    return listen(guideLang, (text, final) => {
+      const words = text.trim().toLowerCase().replace(/[.!।]+$/, "");
+      if (!final || ignoreGuideTranscript(text, speakingRef.current ? lastLine.current : null)) return;
+      if (speakingRef.current) {
+        interrupted.current = playingId.current;
+        linkRef.current?.send({ type: "client.interrupt" });
+        actions.current.silence();
+      }
+      setHeard(text);
+      if (/^(stop|चुप|रुको|रुकिए)$/i.test(words)) actions.current.silence();
+      else if (!actions.current.respond(text)) actions.current.ask(text.trim());
+    }, () => {
+      setHandsFree(false);
+      toast(t("Microphone unavailable. Allow access and try again.", "माइक की अनुमति देकर फिर कोशिश करें।"));
+    });
+  }, [browserListening, guideLang, toast, t]);
 
   // ---------- realtime service (guide mode) ----------
   const emit = useRef<(e: ServerMessage) => void>(() => {});
@@ -363,13 +342,28 @@ function Guide({ book }: { book: Book }) {
       case "session.ready":
         setConnected(true);
         setServerStt(e.providers.stt !== "none");
+        if (e.providers.stt === "none" && !canListen()) setHandsFree(false);
+        break;
+      case "session.ended":
+        setConnected(false);
+        setServerStt(false);
+        setPhase("done");
         break;
       case "guide.step":
+        setCamera(null);
+        setQa([]);
         setDir(e.stepIndex >= index ? 1 : -1);
         setIndex(Math.max(0, Math.min(e.stepIndex, steps.length - 1)));
         break;
+      case "agent.state":
+        setThinking(e.state === "thinking");
+        break;
       case "agent.say":
+        playingId.current = e.utteranceId;
+        lastLine.current = e.text;
         setCaption(e.text);
+        if (e.intent === "guide" && e.lang !== guideLang) changeGuideLang(e.lang, true);
+        if (e.intent !== "answer") setQa([]);
         if (e.intent === "answer")
           setQa((l) => {
             // A repeated utteranceId is the same reply growing sentence by sentence.
@@ -389,15 +383,17 @@ function Guide({ book }: { book: Book }) {
       case "stt.partial":
       case "stt.final":
         setHeard(e.text);
-        if (e.type === "stt.final") setAsking(false);
         break;
       case "tts.audio":
-        speakerRef.current?.push(e);
+        if (voice && e.utteranceId !== interrupted.current) speakerRef.current?.push(e);
         break;
       case "tts.end":
-        speakerRef.current?.end(e.utteranceId);
+        if (e.utteranceId === interrupted.current) break;
+        if (voice) speakerRef.current?.end(e.utteranceId);
+        else linkRef.current?.send({type:"client.playback",utteranceId:e.utteranceId,state:"ended"});
         break;
       case "tts.stop":
+        interrupted.current = e.utteranceId;
         speakerRef.current?.stop();
         break;
       case "timer.set":
@@ -410,28 +406,42 @@ function Guide({ book }: { book: Book }) {
         setCamera({ requestId: e.requestId, prompt: e.prompt });
         break;
       case "error":
-        if (e.code === "stt_unavailable") setServerStt(false);
+        if (e.code === "stt_unavailable") {
+          setServerStt(false);
+          if (!canListen()) setHandsFree(false);
+        }
+        if (e.code !== "stt_unavailable") setQa(list => list.filter(x => !x.pending));
         toast(e.message, "error");
         break;
     }
   };
   });
 
-  useEffect(() => {
-    if (!live || phase !== "cook") return;
-    const speaker = new Speaker((utteranceId, state) => {
+  const createSpeaker = () => new Speaker((utteranceId, state) => {
       linkRef.current?.send({ type: "client.playback", utteranceId, state });
       speakingRef.current = state === "started";
       setSpeaking(state === "started");
     });
+  useEffect(() => {
+    if (!live || phase !== "cook") return;
+    const speaker = speakerRef.current ?? createSpeaker();
     speaker.unlock();
     speakerRef.current = speaker;
     const link = connect(
-      { mode: "guide", recipeId: book.id, lang },
+      {
+        mode: "guide", lang: guideLang, guideStep: index, learnerName: user?.name?.slice(0, 48),
+        ...(book.remote ? { recipeId: book.id } : { recipeId: "sample:" + ledger.id, sampleLedger: ledger }),
+      },
       (e) => emit.current(e),
       (reason, failed) => {
         setConnected(false);
-        if (failed) toast(t("Voice guide disconnected: ", "आवाज़ वाला गाइड रुक गया: ") + reason, "error");
+        if (failed) {
+          setThinking(false);
+          if (!canListen()) setHandsFree(false);
+          setQa(list => list.filter(x => !x.pending));
+          setOffline(true);
+          toast(t("Switched to offline steps. ", "ऑफ़लाइन गाइड चालू है। ") + reason, "error");
+        }
       },
     );
     linkRef.current = link;
@@ -445,14 +455,24 @@ function Guide({ book }: { book: Book }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, phase === "cook"]);
 
-  // Server STT: stream the microphone while hands-free is on.
+  useEffect(() => {
+    if (!offline) return;
+    flow.current.index = index;
+    for (const tm of timers) if (tm.remote && tm.stepId) flow.current.clocks.set(tm.stepId, tm.done ? "elapsed" : "running");
+  }, [offline, index, timers]);
+
+  // Keep the same mic stream through every reply, including camera prompts.
   useEffect(() => {
     if (!live || !connected || !serverStt || !handsFree || phase !== "cook") return;
     let stop: (() => void) | undefined;
     let alive = true;
-    startMic((pcm) => linkRef.current?.audio(pcm))
+    // Stream through playback. Loudness alone cannot distinguish a cook from the speaker.
+    startMic((pcm) => {
+      if (alive) linkRef.current?.audio(pcm);
+    })
       .then((s) => (alive ? (stop = s) : s()))
       .catch(() => {
+        if (!alive) return;
         setHandsFree(false);
         toast(t("The microphone could not start", "माइक चालू नहीं हुआ"), "error");
       });
@@ -483,39 +503,37 @@ function Guide({ book }: { book: Book }) {
   // Stop talking when leaving.
   useEffect(() => () => hush(), []);
 
-  // ---------- keyboard and swipe ----------
-  useEffect(() => {
-    if (phase !== "cook") return;
-    const key = (e: KeyboardEvent) => {
-      if (asking || camera || (e.target as HTMLElement)?.tagName === "INPUT") return;
-      if (e.key === "ArrowRight") actions.current.go(1);
-      else if (e.key === "ArrowLeft") actions.current.go(-1);
-      else if (e.key.toLowerCase() === "r") actions.current.repeat();
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [phase, asking, camera]);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-
   const exit = () => {
     if (running && !window.confirm(t("A timer is still running. Leave anyway?", "टाइमर अभी चल रहा है। फिर भी बाहर जाएँ?"))) return;
     silence();
     router.push(`/book/${book.id}`);
   };
 
-  const begin = () => {
+  const begin = (start = 0) => {
+    setQa([]);
+    setHeard("");
+    setCaption("");
+    setIndex(start);
+    for (const tm of timers) if (tm.done) remove(tm.id);
+    flow.current = new GuideFlow(ledger, guideLang, false);
+    if (!live) {
+      for (const tm of timers) if (!tm.done && tm.id.startsWith("step-") && tm.stepId) flow.current.clocks.set(tm.stepId, "running");
+      localReply.current(flow.current.begin(user?.name, start));
+    }
     // A tap is the gesture browsers need for audio and the microphone.
-    speakerRef.current?.unlock();
+    if (live) {
+      speakerRef.current ??= createSpeaker();
+      speakerRef.current.unlock();
+    }
     setHandsFree(canListen() || live);
     setPhase("cook");
   };
 
   const resume = () => {
     if (savedProgress) {
-      setIndex(Math.max(0, Math.min(savedProgress.index, steps.length - 1)));
       setChecked(new Set(savedProgress.checked));
     }
-    begin();
+    begin(Math.max(0, Math.min(savedProgress?.index ?? 0, steps.length - 1)));
   };
 
   const stepIngredients = useMemo(
@@ -530,6 +548,7 @@ function Guide({ book }: { book: Book }) {
   // ---------- render ----------
   const title = b(ledger.dish.name);
   const top = (
+    <>
     <header className="g-top">
       <button className="g-round" onClick={phase === "cook" ? exit : () => router.push(`/book/${book.id}`)} aria-label={t("Leave cook-along", "बाहर जाएँ")}>
         <X aria-hidden />
@@ -542,6 +561,22 @@ function Guide({ book }: { book: Book }) {
           </span>
         )}
       </div>
+      {phase === "cook" && (
+        <button
+          type="button"
+          className={"g-round" + (handsFree ? " on" : " off")}
+          onClick={() => {
+            if (handsFree) setHeard("");
+            setHandsFree((v) => !v);
+          }}
+          aria-pressed={handsFree}
+          disabled={!canListen() && !live}
+          aria-label={handsFree ? t("Mute microphone", "माइक बंद करें") : t("Unmute microphone", "माइक चालू करें")}
+          title={handsFree ? t("Mute mic", "माइक बंद करें") : t("Unmute mic", "माइक चालू करें")}
+        >
+          {handsFree ? <Mic aria-hidden /> : <MicOff aria-hidden />}
+        </button>
+      )}
       <button
         className="g-round"
         onClick={() => {
@@ -553,11 +588,26 @@ function Guide({ book }: { book: Book }) {
       >
         {voice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
       </button>
-      <button className="g-lang" onClick={toggleLang}>
-        {lang === "hi" ? "EN" : "हि"}
-        <span className="sr-only">{lang === "hi" ? "Switch to English" : "हिन्दी में देखें"}</span>
-      </button>
     </header>
+    <div className="g-lang-bar" role="radiogroup" aria-label={t("Cook-along language", "गाइड की भाषा")}>
+      {([
+        ["hinglish", "Hinglish"],
+        ["hi", "हिन्दी"],
+        ["en", "EN"],
+      ] as const).map(([code, label]) => (
+        <button
+          key={code}
+          type="button"
+          role="radio"
+          aria-checked={guideLang === code}
+          className={"g-lang-pill" + (guideLang === code ? " on" : "")}
+          onClick={() => changeGuideLang(code)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  </>
   );
 
   if (phase === "intro")
@@ -642,14 +692,15 @@ function Guide({ book }: { book: Book }) {
           <section className="g-how" aria-label={t("How the guide works", "गाइड कैसे चलता है")}>
             <p>
               <Volume2 aria-hidden />
-              {t("Svaad reads each step aloud in the cook's own words.", "Svaad हर कदम उनकी ही बातों में पढ़कर सुनाएगा।")}
+              {t("Svaad guides you one action at a time. Interrupt anytime.", "एक बार में एक काम करेंगे। बीच में कभी भी बोलिए।")}
             </p>
             <p>
               <Mic aria-hidden />
               {canListen() || live
-                ? t("Say “next”, “aage”, “repeat” or “dobara”. Ask “kitna ghee?” any time.", "“आगे”, “पीछे”, “दोबारा” बोलिए। कभी भी पूछिए, “घी कितना?”")
-                : t("Voice commands need Chrome or Edge. The big buttons work everywhere.", "आवाज़ से चलाने के लिए Chrome या Edge चाहिए। बड़े बटन हर जगह चलते हैं।")}
+                ? t("Tell me what you’ve done or ask a question as you cook.", "जो काम हो गया वो बताइए, या बीच में कभी भी सवाल पूछिए।")
+                : t("Voice unavailable. Use the confirmation buttons.", "माइक उपलब्ध नहीं है। पुष्टि के लिए बटन इस्तेमाल करें।")}
             </p>
+            <p><Camera aria-hidden />{live ? t("Say “check this” to open the camera. Only a shutter tap sends a photo.", "कैमरा खोलने के लिए “कैमरा खोलो” बोलिए।") : t("Offline guide uses recipe cues only. Sign in for live photo checks.", "ऑफ़लाइन गाइड केवल विधि के संकेत पढ़ता है। फ़ोटो जाँचने के लिए लॉग इन करें।")}</p>
             <p>
               <Timer aria-hidden />
               {t("Timers keep running while you move between steps.", "कदम बदलने पर भी टाइमर चलते रहते हैं।")}
@@ -703,13 +754,13 @@ function Guide({ book }: { book: Book }) {
               {t(`Counted. Cooked ${cooked} times now.`, `गिन लिया। अब ${cooked} बार बनाई गई।`)}
             </p>
           )}
-          {feedbackEnabled ? <CookReport id={book.id} local={!live} /> : (
+          {feedbackEnabled ? <CookReport id={book.id} local={!book.remote} /> : (
             <Link className="btn secondary" href={`/auth?next=/guide/${book.id}`}>
               {t("Sign in to send feedback", "राय देने के लिए लॉग इन करें")}
             </Link>
           )}
           <div className="g-done-links">
-            <button className="btn secondary big" onClick={() => { setIndex(0); setPhase("cook"); setUnclear({}); setCooked(null); }}>
+            <button className="btn secondary big" onClick={() => { begin(); setUnclear({}); setCooked(null); }}>
               <RotateCcw aria-hidden />
               {t("Start again", "फिर से शुरू करें")}
             </button>
@@ -736,8 +787,12 @@ function Guide({ book }: { book: Book }) {
 
       <div className="g-status">
         <button
-          className={"g-mic" + (handsFree ? " on" : "")}
-          onClick={() => setHandsFree((v) => !v)}
+          type="button"
+          className={"g-mic" + (handsFree ? " on" : " off")}
+          onClick={() => {
+            if (handsFree) setHeard("");
+            setHandsFree((v) => !v);
+          }}
           aria-pressed={handsFree}
           disabled={!canListen() && !live}
         >
@@ -748,21 +803,33 @@ function Guide({ book }: { book: Book }) {
               : handsFree
                 ? speaking
                   ? t("Svaad is speaking", "Svaad बोल रहा है")
-                  : t("Listening: say “next”", "सुन रहे हैं: “आगे” बोलिए")
-                : t("Hands-free is off", "बिना हाथ लगाए चलाना बंद")}
+                  : thinking ? t("Thinking…", "सोच रही हूँ…") : t("Listening", "सुन रही हूँ")
+                : t("Mic off · tap to unmute", "माइक बंद · चालू करने के लिए टैप करें")}
           </span>
         </button>
+        {!live && <span className="g-heard">{t("Offline guide · limited answers", "ऑफ़लाइन गाइड · सीमित जवाब")}</span>}
         {heard && handsFree && <span className="g-heard">“{heard}”</span>}
         {live && !connected && <span className="g-heard">{t("Connecting…", "जुड़ रहे हैं…")}</span>}
       </div>
 
-      {(timers.length > 0 || stepSeconds) && (
+      {timers.length > 0 && (
         <TimerChips
           timers={timers}
           now={now}
           onToggle={toggle}
-          onRemove={remove}
-          onExtend={extend}
+          onRemove={(id) => {
+            const tm = timers.find(x => x.id === id);
+            if (tm && !tm.done && tm.stepId) {
+              if (tm.remote && live) linkRef.current?.send({type:"timer.done", timerId:id, cancelled:true});
+              else if (tm.remote || id.startsWith("step-")) flow.current.cancel(tm.stepId);
+            }
+            remove(id);
+          }}
+          onExtend={(id, sec) => {
+            const tm = timers.find(x => x.id === id);
+            if (tm?.done) add(sec, tm.label);
+            else extend(id, sec);
+          }}
           onAdd={(sec) =>
             add(sec, bi(`${Math.round(sec / 60)} min timer`, `${Math.round(sec / 60)} मिनट टाइमर`), {
               stepId: step?.id,
@@ -771,19 +838,17 @@ function Guide({ book }: { book: Book }) {
         />
       )}
 
-      <main
-        className="g-stage"
-        id="content"
-        onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
-        onPointerUp={(e) => {
-          const s = swipe.current;
-          swipe.current = null;
-          if (!s) return;
-          const dx = e.clientX - s.x;
-          if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) go(dx < 0 ? 1 : -1);
-        }}
-      >
+      <main className="g-stage" id="content">
         <article key={step.id} className={"g-step " + (dir === 1 ? "from-right" : "from-left")} aria-live="polite">
+          {latest && <AnswerCard q={latest.q} a={latest.a} photo={latest.photo} pending={latest.pending} />}
+          {caption && caption !== latest?.a?.en && <p role="status" className="g-caption">{caption}</p>}
+          {!handsFree && (
+            <div className="g-dock-row g-confirm">
+              <button className="g-ask" disabled={live && !connected} onClick={() => respond("yes")}>{t("Yes", "हाँ")}</button>
+              <button className="g-ask" disabled={live && !connected} onClick={() => respond("no")}>{t("Not yet", "अभी नहीं")}</button>
+            </div>
+          )}
+
           <p className="g-step-num">{t(`Step ${index + 1}`, `कदम ${index + 1}`)}</p>
           <h1 className="display g-action">{b(step.action)}</h1>
           {pick(step.action, other) && pick(step.action, other) !== b(step.action) && (
@@ -822,20 +887,10 @@ function Guide({ book }: { book: Book }) {
             {step.timedSec && (
               <span className="g-chip" title={t("Measured by Svaad's clock when the cook made it", "बनाते समय स्वाद की घड़ी से नापा")}>
                 <Clock aria-hidden />
-                {t("Recorded time:", "दर्ज समय:")} {clockText(step.timedSec, lang)}
+                {t("Recorded time:", "दर्ज समय:")} {clockText(step.timedSec, displayLang)}
               </span>
             )}
           </div>
-
-          {stepSeconds && !stepTimer && (
-            <button className="g-offer" onClick={startStepTimer}>
-              <Timer aria-hidden />
-              <span>
-                {t(`Start ${Math.max(1, Math.round(stepSeconds / 60))} min reminder`, `${Math.max(1, Math.round(stepSeconds / 60))} मिनट का रिमाइंडर लगाएँ`)}
-                <small>{t("Approximate; follow the cook's cues.", "अनुमानित समय; रसोइये के संकेत पर ध्यान दें।")}</small>
-              </span>
-            </button>
-          )}
 
           {stepIngredients.length > 0 && (
             <section className="g-ings">
@@ -879,8 +934,8 @@ function Guide({ book }: { book: Book }) {
             </section>
           )}
 
-          {live && caption && <p className="g-caption">{caption}</p>}
-          {latest && <AnswerCard q={latest.q} a={latest.a} photo={latest.photo} pending={latest.pending} />}
+
+
           {feedbackEnabled && (
             <button className="btn quiet g-unclear" disabled={!!unclear[step.id]} onClick={flagStep}>
               {unclear[step.id] === "sent" ? <Check aria-hidden /> : <MessageCircleQuestion aria-hidden />}
@@ -892,46 +947,6 @@ function Guide({ book }: { book: Book }) {
         </article>
       </main>
 
-      <div className="g-dock">
-        <div className="g-dock-row g-dock-ask">
-          <button className="g-ask" onClick={() => setAsking(true)}>
-            <MessageCircleQuestion aria-hidden />
-            {t("Ask a doubt", "सवाल पूछें")}
-          </button>
-          <button className="g-ask cam" onClick={() => setCamera({})} aria-label={t("Show the pan on camera", "कैमरे पर कड़ाही दिखाएँ")}>
-            <Camera aria-hidden />
-            <span className="g-ask-cam-label">{t("Show", "दिखाएँ")}</span>
-          </button>
-        </div>
-        <div className="g-dock-row nav">
-          <button className="g-nav back" onClick={() => go(-1)} disabled={index === 0} aria-label={t("Previous step", "पिछला कदम")}>
-            <ArrowLeft aria-hidden />
-            <span>{t("Back", "पीछे")}</span>
-          </button>
-          <button className="g-nav repeat" onClick={repeat} aria-label={t("Repeat this step", "यह कदम दोबारा")}>
-            <RotateCcw aria-hidden />
-            <span>{t("Repeat", "दोबारा")}</span>
-          </button>
-          <button className="g-nav next" onClick={() => go(1)}>
-            <span>{index === steps.length - 1 ? t("Finish", "पूरा") : t("Next", "आगे")}</span>
-            <ArrowRight aria-hidden />
-          </button>
-        </div>
-      </div>
-
-      {asking && !camera && (
-        <AskSheet
-          heard={heard}
-          listening={askListening}
-          serverListening={live && serverStt && handsFree}
-          onAsk={ask}
-          onClose={() => setAsking(false)}
-          onCamera={() => {
-            setAsking(false);
-            setCamera({});
-          }}
-        />
-      )}
       {camera && (
         <CameraSheet
           prompt={camera.prompt}

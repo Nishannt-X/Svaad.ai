@@ -7,18 +7,20 @@ import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Camera, CameraOff, ChevronRight, Mic, Play, ShieldCheck } from "lucide-react";
+import { Camera, CameraOff, ChevronRight, CookingPot, FilePenLine, Mic, Play, ShieldCheck, ShoppingBasket } from "lucide-react";
 import { client } from "@/lib/api";
 import { load, save } from "@/lib/api/store";
 import { useApp, useLoad } from "@/lib/app";
+import { samples } from "@/lib/seeds";
 import { serviceSessions } from "@/lib/session/link";
 import { TopBar } from "@/components/shell/app-shell";
+import { ButtonLink } from "@/components/ui/button";
 import { Cover } from "@/components/ui/plate";
 
 type SessionLang = "hi" | "hinglish" | "en";
 
 export function RecordStart() {
-  const { t, b, lang, user } = useApp();
+  const { t, b, lang, user, ready } = useApp();
   const router = useRouter();
   const [speech, setSpeech] = useState<SessionLang>("hinglish");
   const [camera, setCamera] = useState(true);
@@ -29,10 +31,19 @@ export function RecordStart() {
     setCamera(load<boolean>("session.camera", true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const drafts = useLoad(
-    async () => (await client.myBooks()).filter((x) => x.ledger.status === "draft"),
-    [user?.id],
-  );
+  const mine = useLoad(() => client.myBooks(), [user?.id]);
+  const bought = useLoad(() => client.purchases(), [user?.id]);
+  const draftsList = mine.data?.filter((x) => x.ledger.status === "draft") ?? [];
+  const booksList = mine.data?.filter((x) => x.ledger.status !== "draft") ?? [];
+  const personal = user || draftsList.length || booksList.length || bought.data?.length;
+  const shortcuts = personal ? [
+    { href: "/shelf?tab=drafts", icon: FilePenLine, title: t("Drafts", "ड्राफ़्ट"), note: t("Finish a recipe", "रेसिपी पूरी करें"), count: mine.data && draftsList.length },
+    { href: "/shelf", icon: BookOpen, title: t("My books", "मेरी किताबें"), note: t("Read, share or sell", "पढ़ें, बाँटें या बेचें"), count: mine.data && booksList.length },
+    { href: "/shelf?tab=bought", icon: CookingPot, title: t("Purchased", "खरीदी हुई"), note: t("Cook with a guide", "गाइड के साथ पकाएँ"), count: bought.data?.length },
+  ] : [
+    { href: `/book/${samples[0].id}`, icon: BookOpen, title: t("Open a sample book", "नमूना किताब खोलें"), note: t("Leela’s dal tadka in Hindi and English", "लीला की दाल तड़का हिन्दी और अंग्रेज़ी में") },
+    { href: "/market", icon: ShoppingBasket, title: t("Browse the market", "बाज़ार देखें"), note: t("Find recipes from other kitchens", "दूसरी रसोइयों की रेसिपी खोजें") },
+  ];
   const needsSignIn = serviceSessions && !user?.token;
 
   const go = (id: string) => {
@@ -118,11 +129,11 @@ export function RecordStart() {
         </p>
       </section>
 
-      {!!drafts.data?.length && (
+      {!!draftsList.length && (
         <section className="rs-drafts">
           <h2 className="display h3">{t("Continue where you stopped", "जहाँ रुकी थीं, वहीं से")}</h2>
           <ul>
-            {drafts.data.map((d) => {
+            {draftsList.map((d) => {
               const missing = d.ledger.ingredients.filter((i) => i.quantity.provenance === "missing").length;
               return (
                 <li key={d.id}>
@@ -144,6 +155,39 @@ export function RecordStart() {
           </ul>
         </section>
       )}
+
+      <div className="rs-kitchen-extras">
+        {ready && (
+          <nav className="kitchen-links" aria-label={t("Recipe shortcuts", "रेसिपी के शॉर्टकट")}>
+            {shortcuts.map(({ href, icon: Icon, title, note, ...item }) => (
+              <Link key={href} href={href}>
+                <Icon aria-hidden />
+                <span><strong>{title}{"count" in item && item.count != null && ` (${item.count})`}</strong><small>{note}</small></span>
+                <ChevronRight aria-hidden size={18} />
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {!!bought.data?.length && (
+          <section aria-labelledby="rs-cook-title">
+            <div className="section-head">
+              <h2 id="rs-cook-title" className="display h3">{t("Cook along", "साथ में पकाएँ")}</h2>
+              <Link href="/shelf?tab=bought">{t("All purchases", "सभी खरीदारी")}</Link>
+            </div>
+            <div className="draft-list">
+              {bought.data.slice(0, 3).map((purchase) => (
+                <div key={purchase.id} className="kitchen-purchase">
+                  <Link href={`/book/${purchase.bookId}`}>{b(purchase.title)}</Link>
+                  <ButtonLink href={`/guide/${purchase.bookId}`} variant="leaf">
+                    <CookingPot aria-hidden />{t("Start cooking", "पकाना शुरू करें")}
+                  </ButtonLink>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

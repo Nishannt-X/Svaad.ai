@@ -131,15 +131,15 @@ test("a cart Svaad cannot fully read is never overwritten, and checkout refuses 
   expect(calls.map(c => c.name)).toEqual(["get_cart", "get_cart"]);
 });
 
-test("setCart never drops a cart for another address unless she agreed", async () => {
+test("setCart never drops a cart for another address, even with a legacy replacement request", async () => {
   const other = () => cartOf([{ spinId: "milk", quantity: 1 }], "elsewhere");
   const { tools, calls } = scripted({ get_cart: other, clear_cart: () => ({}), update_cart: (a) => cartOf(a.items as Line[]), get_payment_options: payOpts });
   const req = { addressId: "a1", items: [{ spinId: "paneer", skuId: "s", quantity: 1 }] };
   await expect(setCart(tools, req)).rejects.toMatchObject({ code: "cart_other_address", status: 409 });
   expect(calls.map(c => c.name)).toEqual(["get_cart"]);
-  await setCart(tools, { ...req, replaceOtherAddress: true });
-  expect(calls.map(c => c.name)).toEqual(["get_cart", "get_cart", "clear_cart", "update_cart", "get_cart", "get_payment_options"]);
-  expect(calls[3]!.args.items).toEqual([{ spinId: "paneer", skuId: "s", quantity: 1 }]);
+  const legacy = { ...req, replaceOtherAddress: true };
+  await expect(setCart(tools, legacy)).rejects.toMatchObject({ code: "cart_other_address" });
+  expect(calls.map(c => c.name)).toEqual(["get_cart", "get_cart"]);
 });
 
 test("checkout refuses when the total, address or packs changed since she reviewed them, and maps payment methods", async () => {
@@ -218,39 +218,24 @@ test("whatever checkout returns, a surprise reads as 'maybe placed', and a UPI o
   expect(await checkout(tools, req)).toMatchObject({ status: "placed", orderIds: ["a"], partial: true });
 });
 
-test("payment state confirms a paid order once, only when Swiggy has not", async () => {
-  let status: Record<string, unknown> = { status: "pending", terminal: false };
-  const { tools, calls } = scripted({ check_payment_status: () => status, confirm_order: () => ({}) });
-  expect((await paymentState(tools, "p", "o")).state).toBe("pending");
-  status = { status: "success", terminal: true, isTerminalSuccess: true, confirmed: true };
-  expect((await paymentState(tools, "p", "o")).state).toBe("paid");
-  expect(calls.some(c => c.name === "confirm_order")).toBe(false);
-  status = { status: "success", terminal: true, isTerminalSuccess: true };
-  expect(await paymentState(tools, "p", "o")).toEqual({ state: "paid", message: "Instamart order placed successfully", orderId: "o" });
-  expect(calls.filter(c => c.name === "confirm_order").map(c => c.args)).toEqual([{ orderId: "o", paasId: "p" }]);
+test("status is read-only and finalization requires a successful unconfirmed payment", async () => {
+  let status: Record<string, unknown> = { status: "pending" };
+  let reply: unknown = { orderStatus: "PLACED" };
+  const { tools, calls } = scripted({ check_payment_status: () => status, confirm_order: () => reply });
+  expect((await finalizePayment(tools, "p", "o")).state).toBe("pending");
   for (const [s, want] of [["failed", "failed"], ["cart_changed", "cart_changed"], ["cancelled", "cancelled"], ["refund-initiated", "refund"]] as const) {
-    status = { status: s, terminal: true, isTerminalFailure: s === "failed" };
-    expect((await paymentState(tools, "p", "o")).state).toBe(want);
+    status = { status: s, isTerminalFailure: true };
+    expect((await finalizePayment(tools, "p", "o")).state).toBe(want);
   }
-});
-
-test("a paid order whose confirmation fails still reads as paid, never as a reason to pay again", async () => {
-  const { tools } = scripted({
-    check_payment_status: () => ({ status: "success", terminal: true, isTerminalSuccess: true }),
-    confirm_order: () => { throw new InstamartError("upstream", "Instamart had a problem.", 502); },
-  });
-  expect(await paymentState(tools, "p", "o")).toEqual({ state: "paid", message: "Payment received. Check the order status in the Swiggy app.", orderId: "o" });
-});
-
-test("at the end of the payment window, confirm_order is called once and its outcome reported", async () => {
-  let reply: unknown = { status: "FAILED" };
-  const { tools, calls } = scripted({ confirm_order: () => reply });
-  expect((await finalizePayment(tools, "p", "o")).state).toBe("failed");
-  reply = { orderStatus: "PLACED" };
+  status = { isTerminalSuccess: true, confirmed: true };
   expect((await finalizePayment(tools, "p", "o")).state).toBe("paid");
-  reply = {};
-  expect((await finalizePayment(tools, "p", "o")).state).toBe("unknown");
-  expect(calls.map(c => c.args)).toEqual([{ orderId: "o", paasId: "p" }, { orderId: "o", paasId: "p" }, { orderId: "o", paasId: "p" }]);
+  status = { isTerminalSuccess: true, confirmed: false };
+  for (let i = 0; i < 2; i++) expect((await paymentState(tools, "p", "o")).state).toBe("needs_confirmation");
+  expect(calls.some(c => c.name === "confirm_order")).toBe(false);
+  expect((await finalizePayment(tools, "p", "o")).state).toBe("paid");
+  for (reply of [{ orderStatus: "FAILED" }, { status: "NOT_CONFIRMED" }, { status: "UNPAID" }, {}, null]) {
+    expect((await finalizePayment(tools, "p", "o")).state).toBe("unknown");
+  }
 });
 
 test("the demo store runs the whole journey and marks everything as simulated", async () => {

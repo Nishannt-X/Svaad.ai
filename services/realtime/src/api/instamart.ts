@@ -221,12 +221,12 @@ export function registerInstamart(api: Hono<Env>) {
       const userId = signedIn(c);
       const input = InstamartFinalizeRequest.safeParse(await body(c));
       if (!input.success) throw new InstamartError("bad_request", "Missing payment id.", 400);
-      const key = `${userId}#${input.data.paasId}`;
+      const key = JSON.stringify([userId, input.data.paasId, input.data.orderId]);
       let job = finalized.get(key);
       if (!job) {
         job = toolsFor(userId).then(tools => finalizePayment(tools, input.data.paasId, input.data.orderId));
         finalized.set(key, job);
-        job.catch(() => finalized.delete(key));
+        job.then(result => { if (result.state === "pending") finalized.delete(key); }, () => finalized.delete(key));
         if (finalized.size > 5000) finalized.delete(finalized.keys().next().value!);
       }
       c.header("Cache-Control", "no-store");

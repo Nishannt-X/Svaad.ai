@@ -187,7 +187,14 @@
 .rs-draft-text small {
   color: var(--color-chilli-text);
 }
+.rs-kitchen-extras {
+  display: grid;
+  gap: 20px;
+}
 @media (min-width: 900px) {
+  .rs-kitchen-extras {
+    display: none;
+  }
   .rs {
     grid-template-columns: 1.1fr 1fr;
     align-items: start;

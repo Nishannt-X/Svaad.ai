@@ -354,14 +354,14 @@ export function InstamartSheet({ dish, missing, onClose }: { dish: Bilingual; mi
 
   // ------------------------------------------------------------ cart
 
-  async function addToCart(replaceOtherAddress = false) {
+  async function addToCart() {
     if (!quote) return;
     const items = cartItemsOf(quote.lines, chosenOf(quote.lines, picks), picks.map(p => p.qty));
     if (!items.length) return;
     setProblem("");
     setStep({ name: "adding" });
     try {
-      const view = await instamart.setCart({ addressId: quote.address.id, items, replaceOtherAddress });
+      const view = await instamart.setCart({ addressId: quote.address.id, items });
       if (!alive.current) return;
       setCart(view);
       setStep({ name: "bill", notice: "" });
@@ -461,7 +461,7 @@ export function InstamartSheet({ dish, missing, onClose }: { dish: Bilingual; mi
   /**
    * Polls Swiggy until the UPI payment settles or the sheet closes. When the
    * payment window (maxPollMs) ends still pending, asks Swiggy once to finish
-   * or fail the order. Never after a settled state.
+   * after a fresh status check. Never confirm a pending or failed payment.
    */
   async function watchPayment(r: Extract<InstamartCheckoutResult, { status: "pending_payment" }>, label: string) {
     waiting.current?.abort();
@@ -469,16 +469,17 @@ export function InstamartSheet({ dish, missing, onClose }: { dish: Bilingual; mi
     waiting.current = ctl;
     const started = Date.now();
     let failures = 0;
-    let timedOut = false;
+    let shouldFinalize = false;
     while (!ctl.signal.aborted) {
       await sleep(r.pollMs, ctl.signal);
       if (ctl.signal.aborted || !alive.current) return;
-      if (Date.now() - started >= r.maxPollMs) { timedOut = true; break; }
+      if (Date.now() - started >= r.maxPollMs) { shouldFinalize = true; break; }
       try {
         const s = await instamart.payment(r.paasId, r.orderId, ctl.signal);
         if (ctl.signal.aborted || !alive.current) return;
         failures = 0;
         if (s.state === "pending") continue;
+        if (s.state === "needs_confirmation") { shouldFinalize = true; break; }
         ctl.abort();
         settle(s, r.orderId);
         return;
@@ -489,7 +490,7 @@ export function InstamartSheet({ dish, missing, onClose }: { dish: Bilingual; mi
     }
     if (!alive.current || waiting.current !== ctl || ctl.signal.aborted) return;
     ctl.abort();
-    if (timedOut) {
+    if (shouldFinalize) {
       setStep({ name: "pending", result: r, label, finalizing: true });
       try {
         const s = await instamart.finalize(r.paasId, r.orderId);
@@ -579,9 +580,9 @@ export function InstamartSheet({ dish, missing, onClose }: { dish: Bilingual; mi
 
           {step.name === "other_address" && (
             <>
-              <p className="im-warn">{t("Your Instamart cart has items for another address. Replace them?", "आपकी Instamart कार्ट में किसी दूसरे पते के लिए सामान है। उसे हटाकर नया डालें?")}</p>
-              <Button size="big" block onClick={() => void addToCart(true)}>{t("Yes, replace them", "हाँ, बदल दें")}</Button>
-              <Button variant="secondary" block onClick={() => setStep({ name: "review" })}>{t("No, go back", "नहीं, वापस जाएँ")}</Button>
+              <p className="im-warn">{t("Your cart uses another address. Review it in Instamart first. Your items are unchanged.", "कार्ट में दूसरा पता है। पहले Instamart में जाँच लें। सामान नहीं हटाया गया है।")}</p>
+              <a className="btn primary big block" href={INSTAMART_APP_URL} target="_blank" rel="noopener">{t("Open Instamart", "Instamart खोलें")}</a>
+              <Button variant="secondary" block onClick={() => setStep({ name: "review" })}>{t("Go back", "वापस जाएँ")}</Button>
             </>
           )}
 

@@ -112,7 +112,7 @@ ENVF="$STATE/svaad.env"
   cat "$STATE/aws.env"
   # Speech keys and model overrides from the local env file, if present.
   if [ -f "$ROOT/services/realtime/.env.local" ]; then
-    grep -E '^(GNANI_API_KEY|GNANI_TTS_VOICE|GNANI_TTS_MODEL|SARVAM_API_KEY|TURN_MODEL|SCRIBE_MODEL|VISION_MODEL)=' "$ROOT/services/realtime/.env.local" || true
+    grep -E '^(GNANI_API_KEY|GNANI_TTS_VOICE|GNANI_TTS_MODEL|SARVAM_API_KEY|TURN_MODEL|SCRIBE_MODEL|VISION_MODEL|GUIDE_MODEL|GUIDE_VISION_MODEL|GUIDE_TIMEOUT_MS)=' "$ROOT/services/realtime/.env.local" || true
   fi
 } > "$ENVF"
 chmod 600 "$ENVF"

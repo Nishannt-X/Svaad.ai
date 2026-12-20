@@ -1,6 +1,6 @@
 # Missing ingredients from Swiggy Instamart
 
-On **What can I make?** ([FRIDGE.md](FRIDGE.md)), any match that is missing ingredients shows **Get N missing on Instamart**. The cook links her Swiggy account once, checks the packs Svaad suggests, and adds them to her Instamart cart in one tap. Then she either pays in Svaad (UPI opens her UPI app on a phone) or taps **Finish in Instamart app**: Svaad fills the same Swiggy cart her Instamart app shows, so the items are waiting there. Either way the order is a real Instamart order in her Swiggy app.
+On **What can I make?** ([FRIDGE.md](FRIDGE.md)), any match that is missing ingredients shows **Get N missing on Instamart**. The cook links her Swiggy account once, checks the packs Svaad suggests, and adds them to her Instamart cart in one tap. Then she either pays in Svaad (UPI opens her UPI app on a phone) or taps **Finish in Instamart app**: the link opens Instamart. Verify the same account, address and items there. Orders are simulated in demo mode.
 
 Decided 20 Dec 2026: this mix (Svaad does the ingredient-to-pack work and the cart; payment and tracking can happen in the Instamart app). Swiggy's docs say the MCP cart is her Swiggy cart ("the user may have edited in the Swiggy app between turns"). The link that opens the app (`https://www.swiggy.com/instamart`, handed to the app by Android and iOS) is not yet tested on a phone.
 
@@ -18,13 +18,13 @@ Reference: <https://mcp.swiggy.com/builders/docs/> (the `.md` twins of each page
 | Suggest packs | `POST /v1/instamart/quote {missing}` | `get_addresses`, then `search_products` per ingredient (three at a time) |
 | Add to cart | `POST /v1/instamart/cart {addressId, items}` | `get_cart`, `update_cart`, `get_cart`, `get_payment_options` |
 | Pay | `POST /v1/instamart/checkout {addressId, payment, reviewedToPay, reviewedItems}` | `get_cart`, `checkout` |
-| UPI result | `GET /v1/instamart/payment?paasId&orderId` | `check_payment_status`, then `confirm_order` only if Swiggy has not confirmed |
-| UPI window ended, still pending | `POST /v1/instamart/payment/finalize {paasId, orderId}` (once per payment) | `confirm_order` once: Swiggy finishes or fails the order |
+| UPI result | `GET /v1/instamart/payment?paasId&orderId` | `check_payment_status`, read only, returns `needs_confirmation` for an unconfirmed successful payment |
+| UPI needs confirmation or window ended | `POST /v1/instamart/payment/finalize {paasId, orderId}` (once per payment) | Check status again. Only call `confirm_order` on successful payment without auto-confirmation. Ambiguous responses direct the cook to Swiggy. |
 
 Also `GET /v1/instamart/status`, `GET /v1/instamart/cart` and `DELETE /v1/instamart/connection` (revokes the Swiggy session). Shapes live in `packages/contracts/src/instamart.ts`. The same flow functions run in the service against the real MCP server and in the browser against the demo store.
 
 - **Packs.** For each missing ingredient, Svaad searches its English name with notes removed ("Paneer (cubed)" → "Paneer") at her default address. It offers up to three in-stock products in Swiggy's order, with promoted listings last. Each product is shown as its cheapest in-stock pack, which is usually the smallest. She can switch packs, change the quantity (1 to 10, within Swiggy's limit) or skip an ingredient. Up to 12 ingredients per request.
-- **Her existing cart is kept.** `update_cart` replaces the whole cart, so Svaad sends back what was already there. A pack in both keeps the larger quantity, never the sum. If her cart holds items for another address, nothing changes until she agrees to replace them. Every list from Swiggy is read item by item, and if any cart item cannot be read, Svaad does not touch the cart (`cart_unreadable`) and points her to the Instamart app.
+- **Her existing cart is kept.** `update_cart` replaces the whole cart, so Svaad sends back what was already there. A pack in both keeps the larger quantity, never the sum. If her cart holds items for another address, Svaad leaves it untouched and asks her to resolve the address in Instamart. Every list from Swiggy is read item by item, and if any cart item cannot be read, Svaad does not touch the cart (`cart_unreadable`) and points her to the Instamart app.
 - **Checkout rules (Swiggy's).** Payment buttons appear only after the items, the "to pay" total and the delivery address are on screen. Tapping a method is the confirmation. If the packs, total or address changed since she saw them, nothing is ordered and the new bill is shown (`cart_changed`).
 - **Never two orders.** `checkout` and `confirm_order` are never sent twice by Svaad: not after a lost MCP session, not after a token refresh, not after a JSON-RPC `-32001` (which can also mean a timeout). Only a clear refusal (minimum order, unserviceable, out of stock, balance) comes back with the payment buttons. Anything else after a checkout call, including Swiggy messages about timeouts, processing or duplicates and any reply Svaad cannot read, is `checkout_unknown`: she checks her orders in the Swiggy app, with no retry. The service runs one checkout per account at a time, plus an 8-second pause after each (`checkout_busy`). Swiggy's success message is shown as is. Cancellation is by Swiggy customer care (080-67466729). Swiggy caps the cart value for MCP checkout and sends larger orders to its app, and Instamart has a ₹99 minimum. Its messages for these are shown verbatim.
 - **Payment.** Phones get UPI apps, computers get a scan-QR option, and both also get Cash on delivery and Swiggy Money when Swiggy offers them. UPI opens Swiggy's own payment page (`bridgeUrl`). Svaad never asks for a UPI ID and never handles payment details. The browser polls the payment state at Swiggy's interval, up to Swiggy's time limit.
@@ -49,20 +49,17 @@ Also `GET /v1/instamart/status`, `GET /v1/instamart/cart` and `DELETE /v1/instam
 
 `INSTAMART_MCP_URL` overrides the server URL.
 
-## Live access status (open question for the maintainer)
+## Live access status
 
-As of 20 Dec 2026:
+The Sydney ECS task pins `INSTAMART_MODE=demo` pending review. OAuth registration accepted both redirects below on 20 Dec 2026 and redirected to Swiggy sign-in. No real account link, cart or payment was verified.
 
-- **Staging is not available.** `mcp-staging.swiggy.com` does not resolve publicly, and Swiggy enables staging only after reviewing an application.
-- **Live from a deployed HTTPS address needs Swiggy's approval.** The callback must exactly match an allowlisted redirect URI.
-- **Live from `http://localhost` probably works without approval.** This is an inference, not a tested fact. Swiggy tells any user to connect through `mcp-remote`, which uses a localhost callback, and only custom app schemes need allowlisting. So `INSTAMART_MODE=live` with the service at `http://localhost:8787` (laptop browser at phone width, COD or UPI QR) is the expected way to show a real order before approval. Orders and money are real. Instamart's minimum order is ₹99, and Swiggy customer care cancels on 080-67466729.
-- Not yet verified: that registration accepts the localhost redirect, that the sign-in page returns to it, and that items added through Svaad appear in the Instamart app's cart.
-
-Agents reviewing or merging changes to this feature must raise this as a question to the maintainer (see `CLAUDE.md`).
+- Local testing uses `http://localhost:3002` with `NEXT_PUBLIC_SVAAD_API_URL=http://localhost:8788`. Set the service's `WEB_ORIGINS` to the web origin and `PUBLIC_BASE_URL=http://localhost:8788`. Register `http://localhost:8788/v1/instamart/callback`. Use local authentication with separate strong AUTH_SECRET and INSTAMART_TOKEN_KEY values. Live mode can incur real charges.
+- Requested production redirect for the application is `https://d2bvw9z98x50on.cloudfront.net/v1/instamart/callback`. Before enabling live mode, confirm Swiggy approval, set the public base URL and web origin to that CloudFront origin, and inject a dedicated persistent token key through Secrets Manager.
+- The finalization cache runs in one process. Cross-process deduplication and recovery after restarts require durable storage before production rollout.
 
 ## Getting real access
 
-Swiggy MCP production access is invite-based. Apply at <https://mcp.swiggy.com/builders/access/> with the integration name, redirect URIs (HTTPS, exact match; `http://localhost` is allowed for development), servers (`instamart`), expected volume, a one-paragraph use case and a technical contact. Swiggy asks for a short screen recording of the working flow, which demo mode provides. Staging comes first; production follows after 48 hours of green staging. Send questions to builders@swiggy.in.
+Swiggy MCP production access is invite-based. Apply at <https://mcp.swiggy.com/builders/access/> with the integration name, redirect URIs (HTTPS, exact match; `http://localhost` is allowed for development), servers (`instamart`), expected volume, a one-paragraph use case and a technical contact. Swiggy asks for a short screen recording of the working flow, which demo mode provides. Staging comes first; production timing depends on Swiggy review. Send questions to builders@swiggy.in.
 
 Swiggy can revoke access for scraping, bulk catalogue export or token abuse. Svaad searches only the ingredients a cook asked for, at most 40 quote requests per account per hour per process.
 

@@ -133,7 +133,7 @@ session.end                     ─────▶
 | `client.interrupt` | | Barge-in by tap. Server stops TTS and listens. |
 | `client.activity` | | The cook is typing or using the browser's speech engine. Send at most every 1.5 s while the answer is being written, so Svaad keeps waiting for it. |
 | `client.playback` | `utteranceId`, `state` (`started`/`ended`/`stopped`) | Report playback so the server can ignore its own voice (echo) and time turn-taking. |
-| `timer.done` | `timerId` | A timer the agent set has finished on the device. |
+| `timer.done` | `timerId`, `cancelled?` | Report expiry once, or send `cancelled: true` on removal to allow a restart. |
 | `guide.control` | `action` (`next`/`previous`/`repeat`/`goto`), `stepIndex?` | Cook-along buttons; voice does the same. |
 | `session.end` | `clarify?` | In capture mode, `clarify: true` gives Svaad time to ask essential recipe questions by voice before saving. Keep the mic and audio playback active while it asks. Omit `clarify` or set it to `false` to save immediately. |
 | `ping` | `t?` | Keep-alive; answered by `pong`. Send every 20 s. |
@@ -170,11 +170,37 @@ frames of ~40 ms (1280 bytes). On `tts.stop`, stop the playing node and clear th
 
 ### Cook-along (`mode: "guide"`)
 
-`session.start {mode:"guide", recipeId}`. The agent teaches one step at a time
-in the cook's own words, sends `guide.step` when the step changes, sets timers
-from step durations, and answers doubts by voice. It can ask to see the pan with
-`agent.request_camera` ("dikhaiye, rang sahi hai?"). `guide.control` buttons work
-alongside voice.
+Cook Along uses its own Bedrock streaming client and connection pool.
+`GUIDE_MODEL`, `GUIDE_VISION_MODEL` and `GUIDE_TIMEOUT_MS` select its dialogue
+model, photo model and timeout independently from capture. Both guide models
+default to Kimi K2.5. Using the same model and region can still share AWS quotas.
+Changing these settings does not modify capture prompts, history or model IDs.
+
+Send `session.start {mode:"guide", recipeId, guideStep?}`. The optional zero-based
+step resumes the lesson. Signed-in sample books use `recipeId: "sample:" + ledger.id`
+and `sampleLedger` (up to 100,000 serialized characters). Samples are ephemeral.
+The service never signs or reads sample media keys. Stored books require recipe access.
+
+The first reply greets the learner and gives one action. Compound instructions
+pause for confirmation between actions. The session tracks confirmed actions,
+step IDs, unresolved checks and timers separately from the recent transcript.
+Interrupt by speaking. The microphone stays live through playback. Cook Along
+waits for a final transcript before stopping the guide, filtering noise markers
+and verbatim multiword speaker echoes. Speech onset alone does not stop playback.
+Ask a question directly or say “check this” to open
+the camera. A clarification does not by itself complete a step. Confirm starting
+a timed step with “yes” or “हाँ”. The device runs the countdown and reports expiry.
+During the first wait of five minutes or longer the guide offers nutrition. A yes
+answers that offer only. Estimates use known ingredient quantities and state the
+serving basis. The guide asks for confirmation after expiry instead of assuming
+the food is done. A spoken “next” allows parallel steps. Keep the tab open for live timers.
+
+Visual checks use `agent.request_camera` after a timed cue or confirmation of an
+untimed visual step. The learner may decline with `camera.unavailable`, or send a
+manual `camera.frame` with `reason: "cook"` at any step. Send the current `stepId`.
+Only a shutter tap sends the learner image. Vision gets the current instruction,
+cues, caption and an available stored reference JPEG. A photo never advances
+the lesson. Offline mode offers recipe cues without image analysis.
 
 ## REST
 

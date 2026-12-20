@@ -89,6 +89,41 @@
   width: 22px;
   height: 22px;
 }
+.g-round.on {
+  border-color: rgb(169 201 164 / 0.55);
+  background: rgb(62 93 69 / 0.4);
+  color: #a9c9a4;
+}
+.g-round.off {
+  border-color: rgb(224 112 96 / 0.55);
+  background: rgb(140 52 42 / 0.35);
+  color: #f4b2a8;
+}
+.g-lang-bar {
+  display: inline-flex;
+  align-self: flex-end;
+  gap: 4px;
+  margin: 0 12px 6px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--g-line);
+  background: var(--g-bg-2);
+}
+.g-lang-pill {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--g-dim);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.g-lang-pill.on {
+  background: var(--color-turmeric);
+  color: var(--color-night);
+}
 
 /* Progress */
 .g-progress {
@@ -143,6 +178,11 @@
 .g-mic.on svg {
   color: #a9c9a4;
   animation: g-pulse 1.6s ease-in-out infinite;
+}
+.g-mic.off {
+  color: #f4b2a8;
+  border-color: rgb(224 112 96 / 0.5);
+  background: rgb(140 52 42 / 0.25);
 }
 .g-mic:disabled {
   opacity: 0.6;
@@ -284,7 +324,7 @@
 /* Step stage */
 .g-stage {
   flex: 1;
-  padding: 12px 16px calc(var(--g-dock) + 24px + env(safe-area-inset-bottom));
+  padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
   max-width: 820px;
   width: 100%;
   margin: 0 auto;
@@ -492,6 +532,9 @@
 .g-dock-row {
   display: grid;
   gap: 8px;
+}
+.g-dock-row.g-confirm {
+  grid-template-columns: 1fr 1fr;
 }
 .g-dock-row.g-dock-ask {
   grid-template-columns: 1fr auto;

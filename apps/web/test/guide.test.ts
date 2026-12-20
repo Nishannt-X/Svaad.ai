@@ -1,3 +1,4 @@
+import { GuideFlow, ignoreGuideTranscript, guideLangCommand, guideLangSwitched } from "@svaad/contracts/guide";
 import { describe, expect, test } from "bun:test";
 import { answer, cameraAnswer, findIngredients, quantityAnswer } from "../lib/guide/answer";
 import { guideGap } from "../lib/guide/feedback";
@@ -52,4 +53,51 @@ describe("cook-along feedback", () => {
     expect(gap("Can I substitute butter for ghee?", 2)).toMatchObject({ stepId: dal.steps[2].id });
     expect(gap("What's the weather today?")).toBeNull();
   });
+});
+
+test("the dal lesson waits for rinsing before discussing the cooker or starting a timer", () => {
+  for (const lang of ["en","hi"] as const) {
+    const guide = new GuideFlow(dal,lang);
+    const first = guide.begin("Rina");
+    expect(first.say).toContain(lang==="en" ? "Rinse" : "धो");
+    expect(first.say).not.toMatch(/salt|नमक|15|katori/);
+    expect(guide.respond("no").seconds).toBeUndefined();
+    const cooking=guide.respond("yes");
+    expect(cooking.say).toContain(lang==="en"?"turmeric":"हल्दी");
+    expect(cooking.seconds).toBeUndefined();
+    expect(guide.progress.confirmedActions[guide.step.id]).toHaveLength(1);
+    expect(guide.respond("repeat").say).toEqual(cooking.say);
+    expect(guide.respond("yes").seconds).toBe(900);
+    expect(guide.respond("yes").seconds).toBeUndefined();
+    expect(guide.index).toBe(0);
+  }
+});
+
+test("guide filters speaker fragments and noise but keeps questions and commands", () => {
+  const line = "Rinse the dal. Your timer is running, wait and cancel. अब दाल डाल दीजिए।";
+  for (const fragment of ["[noise]", "<silence>", "...", "TIMER is running!", "अब दाल डाल"]) {
+    expect(ignoreGuideTranscript(fragment, line)).toBe(true);
+  }
+  for (const turn of ["wait", "yes", "I rinsed the dal", "how much water?", "हाँ", "switch to English"]) {
+    expect(ignoreGuideTranscript(turn, line + " switch to English")).toBe(false);
+  }
+  expect(ignoreGuideTranscript("timer is running")).toBe(false);
+});
+
+test("cook-along defaults to Hinglish and parses English, Hindi and Hinglish switch requests", () => {
+  const guide = new GuideFlow(dal);
+  expect(guide.lang).toBe("hinglish");
+  const start = guide.begin("Rina");
+  expect(start.say).toContain("aapse milkar accha laga");
+  expect(start.say).toContain("Ho jaaye toh bataiye");
+
+  expect(guideLangCommand("Hindi mein batao")).toBe("hi");
+  expect(guideLangCommand("हिन्दी में समझाइए")).toBe("hi");
+  expect(guideLangCommand("Switch to English please")).toBe("en");
+  expect(guideLangCommand("English mein bolo")).toBe("en");
+  expect(guideLangCommand("Hinglish mein baat karo")).toBe("hinglish");
+  expect(guideLangCommand("hinglish")).toBe("hinglish");
+  expect(guideLangCommand("hing daal do")).toBeUndefined();
+  expect(guideLangCommand("How much water?")).toBeUndefined();
+  expect(guideLangSwitched("hinglish")).toContain("Hinglish");
 });

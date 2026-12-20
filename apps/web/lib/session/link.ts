@@ -6,6 +6,7 @@
 import {
   ServerMessage as ServerMessageSchema,
   type ClientMessageInput,
+  type RecipeLedger,
   type ServerMessage,
 } from "@svaad/contracts";
 import { load } from "../api/store";
@@ -26,6 +27,9 @@ export interface StartOptions {
   mode: "capture" | "guide";
   lang: "hi" | "en" | "hinglish" | "auto";
   recipeId?: string;
+  sampleLedger?: RecipeLedger;
+  guideStep?: number;
+  learnerName?: string;
   /** false asks the server for text only (no TTS audio). */
   tts?: boolean;
 }
@@ -56,6 +60,7 @@ export function connect(
       mode: opts.mode,
       lang: opts.lang,
       ...(opts.recipeId ? { recipeId: opts.recipeId } : {}),
+      ...(opts.mode === "guide" ? { guideStep: opts.guideStep, sampleLedger: opts.sampleLedger, learnerName: opts.learnerName } : {}),
       ...(opts.tts === false ? { tts: false } : {}),
     });
     ping = setInterval(() => send({ type: "ping", t: Date.now() }), 20000);

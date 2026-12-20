@@ -76,8 +76,6 @@ export type InstamartCartItemInput = z.infer<typeof InstamartCartItemInput>;
 export const InstamartCartRequest = z.object({
   addressId: z.string().min(1).max(100),
   items: z.array(InstamartCartItemInput).min(1).max(24),
-  /** Her cart holds items for another address: drop them (only after she agreed). */
-  replaceOtherAddress: z.boolean().default(false),
 });
 export type InstamartCartRequest = z.input<typeof InstamartCartRequest>;
 
@@ -176,7 +174,7 @@ export type InstamartCheckoutResult = z.infer<typeof InstamartCheckoutResult>;
 /** GET /v1/instamart/payment?paasId=&orderId= (and the finalize result). */
 export const InstamartPaymentState = z.object({
   /** unknown: Swiggy was asked to finish the order and did not say how it went; she checks the Swiggy app. */
-  state: z.enum(["pending", "paid", "failed", "cancelled", "cart_changed", "refund", "unknown"]),
+  state: z.enum(["pending", "needs_confirmation", "paid", "failed", "cancelled", "cart_changed", "refund", "unknown"]),
   message: z.string(),
   orderId: z.string().nullable(),
 });
@@ -424,7 +422,8 @@ const UNREADABLE = "Svaad could not read every item in your Instamart cart, so i
 
 /** The current cart with live payment choices. */
 export async function viewCart(tools: InstamartTools): Promise<InstamartCartView> {
-  const { cart } = await readCart(tools);
+  const { cart, complete } = await readCart(tools);
+  if (!complete) throw new InstamartError("cart_unreadable", UNREADABLE, 409);
   const payments = cart.items.length ? paymentsOf(await tools.call("get_payment_options", {})) : NO_PAYMENTS;
   return cartView(cart, payments, tools.demo);
 }
@@ -433,29 +432,30 @@ export async function viewCart(tools: InstamartTools): Promise<InstamartCartView
  * Adds packs to her Instamart cart. update_cart replaces the whole cart, so
  * what was already there (for this address) goes back in too; a pack in both
  * keeps the larger quantity, never the sum, so she does not buy two by
- * accident. A cart for another address is never dropped unless she agreed,
+ * accident. A cart for another address must be resolved in Instamart,
  * and a cart Svaad cannot fully read is never overwritten.
  */
 export async function setCart(tools: InstamartTools, input: InstamartCartRequest): Promise<InstamartCartView> {
   const req = InstamartCartRequest.parse(input);
   const { cart: current, complete } = await readCart(tools);
   const existing = current.cartAbsent ? [] : current.items;
-  const sameAddress = !current.selectedAddressDetails || current.selectedAddressDetails.id === req.addressId;
-  if ((existing.length || !complete) && !sameAddress) {
-    if (!req.replaceOtherAddress) throw new InstamartError("cart_other_address", "Your Instamart cart has items for another address.", 409);
-    await tools.call("clear_cart", {});
-  } else if (!complete && !current.cartAbsent) {
+  if (!complete || (existing.length && !current.selectedAddressDetails)) {
     throw new InstamartError("cart_unreadable", UNREADABLE, 409);
   }
+  if (existing.length && current.selectedAddressDetails?.id !== req.addressId) {
+    throw new InstamartError("cart_other_address", "Review the existing cart in Instamart before changing delivery addresses.", 409);
+  }
   const merged = new Map<string, InstamartCartItemInput>();
-  if (sameAddress) for (const i of existing) if (i.quantity > 0) merged.set(i.spinId, { spinId: i.spinId, skuId: i.skuId, quantity: i.quantity });
+  for (const i of existing) if (i.quantity > 0) merged.set(i.spinId, { spinId: i.spinId, skuId: i.skuId, quantity: i.quantity });
   for (const i of req.items) {
     const prior = merged.get(i.spinId);
     merged.set(i.spinId, { ...i, quantity: Math.max(prior?.quantity ?? 0, i.quantity) });
   }
   const updated = parse(Cart, await tools.call("update_cart", { selectedAddressId: req.addressId, items: [...merged.values()] }), "cart");
   // Read it back: update_cart can be unconfirmed, and get_cart has the bill.
-  const { cart: fresh } = await readCart(tools);
+  const { cart: fresh, complete: readable } = await readCart(tools);
+  if (!readable || (fresh.items.length && fresh.selectedAddressDetails?.id !== req.addressId))
+    throw new InstamartError("cart_unreadable", UNREADABLE, 409);
   const view = cartView({ ...fresh, removedOutOfStockItems: updated.removedOutOfStockItems, reducedQuantityItems: updated.reducedQuantityItems }, NO_PAYMENTS, tools.demo);
   if (fresh.items.length) view.payments = paymentsOf(await tools.call("get_payment_options", {}));
   return view;
@@ -550,24 +550,14 @@ export async function checkout(tools: InstamartTools, input: InstamartCheckoutRe
   return checkoutResult(data, tools.demo);
 }
 
-/**
- * One payment check (Swiggy long-polls for up to ~19 s). After a successful
- * payment that Swiggy did not finish on its own, confirms the order once.
- */
+/** Status reads never change an order. Only the explicit finalize route may confirm it. */
 export async function paymentState(tools: InstamartTools, paasId: string, orderId: string | null): Promise<InstamartPaymentState> {
   const s = parse(PayStatus, await tools.call("check_payment_status", { paasId, ...(orderId ? { orderId } : {}) }), "payment status");
   const id = s.orderId ?? orderId;
   const status = (s.status ?? "").toLowerCase();
-  if (s.isTerminalSuccess) {
-    if (!s.confirmed && id) {
-      try {
-        await tools.call("confirm_order", { orderId: id, paasId });
-      } catch (e) {
-        if (e instanceof InstamartError && (e.code === "reconnect" || e.code === "rate_limited")) throw e;
-        // She has paid; Swiggy reconciles a late confirmation itself. Never suggest paying again.
-        return { state: "paid", message: "Payment received. Check the order status in the Swiggy app.", orderId: id };
-      }
-    }
+  if (s.isTerminalSuccess && !s.isTerminalFailure && !status.startsWith("refund") && !["failed", "cancelled", "cart_changed"].includes(status)) {
+    if (!id || (orderId && id !== orderId)) return { state: "unknown", message: CHECK_ORDER, orderId };
+    if (!s.confirmed) return { state: "needs_confirmation", message: CHECK_ORDER, orderId: id };
     return { state: "paid", message: "Instamart order placed successfully", orderId: id };
   }
   if (status === "cart_changed") return { state: "cart_changed", message: "Your cart changed, so the order was not placed.", orderId: id };
@@ -577,24 +567,23 @@ export async function paymentState(tools: InstamartTools, paasId: string, orderI
   return { state: "pending", message: "", orderId: id };
 }
 
-/**
- * The payment window ended while still pending. Swiggy asks headless clients
- * to call confirm_order once here: it marks the order failed if payment is
- * still not settled, and a late payment is reconciled on Swiggy's side.
- */
+const CHECK_ORDER = "Check your order in Swiggy before making another payment.";
+
+/** Recheck with Swiggy before any write, including after a browser timeout. */
 export async function finalizePayment(tools: InstamartTools, paasId: string, orderId: string): Promise<InstamartPaymentState> {
-  const check = "Check the Swiggy app to see whether the order went through before paying again.";
-  let data: unknown;
+  const current = await paymentState(tools, paasId, orderId);
+  if (current.state !== "needs_confirmation") return current;
+  const unresolved = { state: "unknown" as const, message: "Payment received. " + CHECK_ORDER, orderId };
   try {
-    data = await tools.call("confirm_order", { orderId, paasId });
-  } catch (e) {
-    if (e instanceof InstamartError && (e.code === "reconnect" || e.code === "rate_limited")) throw e;
-    return { state: "unknown", message: check, orderId };
+    const result = await tools.call("confirm_order", { orderId, paasId }) as { orderStatus?: string; status?: string; orderId?: string; success?: boolean } | null;
+    if (!result || result.success === false || (result.orderId && result.orderId !== orderId)) return unresolved;
+    const status = String(result.orderStatus ?? result.status ?? "").trim();
+    if (/^(placed|confirmed|order_placed|order_confirmed)$/i.test(status))
+      return { state: "paid", message: "Instamart order placed successfully", orderId };
+  } catch {
+    // A lost response cannot establish that the order failed. Never retry the write.
   }
-  const status = String((data as { status?: unknown; orderStatus?: unknown } | null)?.orderStatus ?? (data as { status?: unknown } | null)?.status ?? "").toLowerCase();
-  if (/placed|confirmed|success|paid/.test(status)) return { state: "paid", message: "Instamart order placed successfully", orderId };
-  if (/fail|cancel/.test(status)) return { state: "failed", message: "The payment did not go through, so the order was not placed.", orderId };
-  return { state: "unknown", message: check, orderId };
+  return unresolved;
 }
 
 /** Packs for a confirmed quote: the chosen option of each line, one of each. */

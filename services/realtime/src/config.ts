@@ -14,6 +14,10 @@ export const config = {
   scribeModel: env("SCRIBE_MODEL", "moonshotai.kimi-k2.5")!,
   /** Vision model for camera frames (must accept images). */
   visionModel: env("VISION_MODEL", "moonshotai.kimi-k2.5")!,
+  // Guide overrides never change capture, scribe or recording vision.
+  guideModel: env("GUIDE_MODEL", "moonshotai.kimi-k2.5")!,
+  guideVisionModel: env("GUIDE_VISION_MODEL", "moonshotai.kimi-k2.5")!,
+  guideTimeoutMs: Number(env("GUIDE_TIMEOUT_MS", "12000")),
   turnTimeoutMs: Number(env("TURN_TIMEOUT_MS", "9000")),
   /**
    * Amazon Bedrock Guardrails for what the cook or learner says, Svaad's

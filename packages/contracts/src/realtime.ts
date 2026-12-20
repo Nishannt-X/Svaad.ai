@@ -48,6 +48,9 @@ export const SessionStart = z.object({
   mode: SessionMode.default("capture"),
   /** Capture: continue an existing draft. Guide: the recipe to cook along with (required). */
   recipeId: z.string().optional(),
+  sampleLedger: RecipeLedger.optional(),
+  learnerName: z.string().trim().max(48).optional(),
+  guideStep: z.number().int().nonnegative().optional(),
   /** Audio format of binary frames. Only pcm_s16le 16 kHz mono is supported in v1. */
   audio: z
     .object({
@@ -129,12 +132,14 @@ export const CameraState = z.object({
 export const TimerDone = z.object({
   type: z.literal("timer.done"),
   timerId: z.string(),
+  cancelled: z.boolean().optional(),
 });
 
 export const GuideControl = z.object({
   type: z.literal("guide.control"),
   /** Buttons for the cook-along screen; voice works too. */
-  action: z.enum(["next", "previous", "repeat", "goto"]),
+  action: z.enum(["next", "previous", "repeat", "goto", "lang"]),
+  lang: Lang.optional(),
   stepIndex: z.number().int().optional(),
 });
 

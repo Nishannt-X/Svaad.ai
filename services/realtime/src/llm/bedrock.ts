@@ -15,25 +15,26 @@ import { NodeHttpHandler } from "@smithy/node-http-handler";
 import { Agent } from "node:https";
 import { config } from "../config";
 
-let client: BedrockRuntimeClient | null = null;
-export function bedrock(): BedrockRuntimeClient {
-  client ??= new BedrockRuntimeClient({
+// Camera uploads and long guide replies must not queue on capture's HTTP sockets.
+type Pool = "default" | "guide";
+const clients: Partial<Record<Pool, BedrockRuntimeClient>> = {};
+export function bedrock(pool: Pool = "default"): BedrockRuntimeClient {
+  return clients[pool] ??= new BedrockRuntimeClient({
     region: config.bedrockRegion,
     // Keep TLS connections open between turns: a cold connection costs about
     // 900 ms more on the first token than a warm one (measured from India).
     requestHandler: new NodeHttpHandler({
       connectionTimeout: 5000,
       requestTimeout: 30000,
-      httpsAgent: new Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 50 }),
+      httpsAgent: new Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: pool === "guide" ? 12 : 50 }),
     }),
     maxAttempts: 2,
   });
-  return client;
 }
 
 /** Tests swap in a fake client. */
 export function setBedrockClient(c: BedrockRuntimeClient | null) {
-  client = c;
+  clients.default = clients.guide = c ?? undefined;
 }
 
 const warmedAt = new Map<string, number>();
@@ -66,6 +67,7 @@ export async function warmBedrock(modelId: string): Promise<number | null> {
 }
 
 export interface JsonCallOptions {
+  pool?: Pool;
   modelId: string;
   system: string;
   user: string;
@@ -198,9 +200,9 @@ export interface GuardrailVerdict {
  * ApplyGuardrail: checks text against the guardrail without calling a model.
  * It works with any model. Off (never blocks) when no guardrail is configured.
  */
-export async function applyGuardrail(text: string, source: "INPUT" | "OUTPUT", signal?: AbortSignal): Promise<GuardrailVerdict> {
+export async function applyGuardrail(text: string, source: "INPUT" | "OUTPUT", signal?: AbortSignal, pool: Pool = "default"): Promise<GuardrailVerdict> {
   if (!guardrailOn() || !text.trim()) return { blocked: false, text: null };
-  const res = await bedrock().send(
+  const res = await bedrock(pool).send(
     new ApplyGuardrailCommand({
       guardrailIdentifier: config.guardrailId,
       guardrailVersion: config.guardrailVersion,
@@ -224,7 +226,7 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   let viaConverse = guarded && !noConverseGuardrail.has(opts.modelId);
   if (viaConverse) content.push({ guardContent: { text: { text: opts.guardText! } } });
   const messages: Message[] = [{ role: "user", content }];
-  if (guarded && !viaConverse && (await applyGuardrail(opts.guardText!, "INPUT", opts.signal)).blocked) throw new GuardrailBlocked("input");
+  if (guarded && !viaConverse && (await applyGuardrail(opts.guardText!, "INPUT", opts.signal, opts.pool)).blocked) throw new GuardrailBlocked("input");
 
   const ac = new AbortController();
   // The timeout is for Svaad to start talking. Once the "say" string is complete the
@@ -243,7 +245,7 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
   try {
     for (let attempt = 0; ; attempt++) {
       try {
-        const res = await bedrock().send(
+        const res = await bedrock(opts.pool).send(
           new ConverseStreamCommand({
             modelId: opts.modelId,
             system,
@@ -297,7 +299,7 @@ export async function streamJson(opts: JsonCallOptions): Promise<JsonCallResult>
           noConverseGuardrail.add(opts.modelId);
           viaConverse = false;
           content.pop();
-          if ((await applyGuardrail(opts.guardText!, "INPUT", ac.signal)).blocked) throw new GuardrailBlocked("input");
+          if ((await applyGuardrail(opts.guardText!, "INPUT", ac.signal, opts.pool)).blocked) throw new GuardrailBlocked("input");
           continue;
         }
         if (attempt >= 1 || raw.length > 0 || ac.signal.aborted || !RETRYABLE.test(name)) throw err;
