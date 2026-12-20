@@ -8,6 +8,7 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./guide": "./src/guide.ts",
     "./feedback": "./src/feedback.ts",
     "./fridge": "./src/fridge.ts",
     "./health": "./src/health/index.ts",

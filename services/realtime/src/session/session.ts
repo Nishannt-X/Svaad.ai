@@ -26,13 +26,14 @@ import {
   type ServerMessage,
   type SessionMode,
 } from "@svaad/contracts";
+import { guideCommand } from "@svaad/contracts/guide";
 import { CaptureBrain, sessionStartEvent, type InterruptedReply } from "../brain/capture";
 import { CaptureVoice } from "./capture-voice";
 import { captureClarifications, clarificationPrompt, type Clarification } from "./clarification";
 import { cameraNote, LiveTimeline, worthATurn } from "./live-timeline";
 import { withBuyerQuestions } from "@svaad/contracts/feedback";
 import { getFeedbackDigest, recordFeedback } from "../feedback";
-import { GuideBrain, guideFeedback } from "../brain/guide";
+import { GuideBrain, guideFeedback, type GuideAction } from "../brain/guide";
 import { reconcileLedger } from "../brain/scribe";
 import { applyChecks, checkQuestionId, finalKitchenSense, kitchenSense } from "../brain/kitchen-sense";
 import { config } from "../config";
@@ -179,6 +180,7 @@ export class Session {
   private queued = 0;
   /** Quiet-moment questions since the cook last spoke; stops nagging an absent cook. */
   private quietAsksUnanswered = 0;
+  private sampleGuide = false;
   private guide: GuideBrain | null = null;
   private state: AgentStateValue = "idle";
   private stt: SttStream | null = null;
@@ -270,6 +272,7 @@ export class Session {
           this.cameraRequests.delete(msg.requestId);
           this.photoRequests.delete(msg.requestId);
         }
+        if (this.guide) return this.enqueue(() => this.runTurn({guideAction:{kind:"skip"}}));
         if (this.capture) this.capture.cameraPending = null;
         if (this.finishing) return this.advanceFinish();
         return this.enqueue(() => this.runTurn({ event: "The cook did not send a picture this time (skipped, or the camera was unavailable). Continue without it; do not ask for this picture again, and do not say a photo was taken." }));
@@ -302,10 +305,16 @@ export class Session {
       case "timer.done": {
         const t = this.timers.get(msg.timerId);
         this.timers.delete(msg.timerId);
-        if (this.finishing) return;
+        if (this.finishing || !t) return;
+        if (this.guide && t.stepId) {
+          const id = t.stepId;
+          if (msg.cancelled) return this.guide.flow.cancel(id);
+          return this.enqueue(() => this.runTurn({ guideAction: { kind: "elapsed", id } }));
+        }
         return this.enqueue(() => this.runTurn({ event: `The timer "${t?.label ?? "timer"}" has finished. Tell her briefly.` }));
       }
       case "guide.control":
+        if (msg.lang && this.guide) this.guide.flow.lang = msg.lang;
         return this.onGuideControl(msg.action, msg.stepIndex);
       case "session.end":
         if (msg.clarify && this.capture) return this.requestFinish("client");
@@ -335,12 +344,23 @@ export class Session {
 
     if (msg.mode === "guide") {
       if (!msg.recipeId) return this.error("bad_message", "guide mode needs recipeId");
-      const r = await store.getRecipe(msg.recipeId);
-      if (!r || !(await recipeAccess(store, r, this.userId))) return this.error("not_found", "recipe not found");
-      // The guide sends this ledger on both session.ready and session.ended.
-      const ledger = { ...r.ledger, openQuestions: r.ledger.openQuestions.filter((q) => !q.fromBuyers) };
-      this.recipe = { ...r, ledger };
-      this.guide = new GuideBrain(ledger, this.model, this.model);
+      // The bundled books are transient. Never sign, fetch, or persist client-supplied keys.
+      if (msg.sampleLedger) {
+        if (msg.recipeId !== "sample:" + msg.sampleLedger.id || JSON.stringify(msg.sampleLedger).length > 100000)
+          return this.error("bad_message", "invalid sample");
+        this.sampleGuide = true;
+        this.recipe = {...newRecipeRecord(this.userId), recipeId:msg.recipeId, ledger:msg.sampleLedger};
+      } else {
+        const r = await store.getRecipe(msg.recipeId);
+        if (!r || !(await recipeAccess(store, r, this.userId))) return this.error("not_found", "recipe not found");
+        this.recipe = { ...r, ledger: { ...r.ledger, openQuestions: r.ledger.openQuestions.filter(q => !q.fromBuyers) } };
+      }
+      const ledger = this.recipe.ledger;
+      if (!ledger.steps.length) return this.error("bad_message", "no cooking steps");
+      const profile = await store.getUser(this.userId);
+      const name = profile?.addressAs && profile.addressAs !== "aap" ? profile.addressAs : profile?.displayName;
+      const lang = (msg.lang === "auto" ? ledger.language : msg.lang) === "en" ? "en" : "hi";
+      this.guide = new GuideBrain(ledger, this.model, this.model, lang, name && name !== "Svaad cook" ? name : msg.learnerName, msg.guideStep);
     } else {
       let r = msg.recipeId ? await store.getRecipe(msg.recipeId) : null;
       if (r && r.ownerId !== this.userId) return this.error("not_found", "recipe not found");
@@ -390,14 +410,14 @@ export class Session {
     };
 
     // Warm the model route and the TTS socket while the greeting plays.
-    void warmBedrock(this.record.model);
+    if (this.capture) void warmBedrock(this.record.model);
     if (this.ttsEnabled) void this.tts.warm?.();
 
     if (this.sttProvider && !(await this.openStt())) {
       this.error("stt_unavailable", "speech recognition is unavailable; text input still works", true);
     }
 
-    const ledger = await withPhotoUrls(media, this.recipe.ledger);
+    const ledger = this.sampleGuide ? this.recipe.ledger : await withPhotoUrls(media, this.recipe.ledger);
     this.send({
       type: "session.ready",
       sessionId: this.id,
@@ -439,7 +459,7 @@ export class Session {
         if (!brain.ledger.dish.name.en && !brain.ledger.dish.name.hi) brain.markAsked("dish", null);
       });
     } else {
-      this.enqueue(() => this.runTurn({ event: "The learner has opened the cook-along. Greet them, name the dish and the cook, and list what to gather. Ask if they are ready." }));
+      this.enqueue(() => this.runTurn({ guideAction:{kind:"begin"} }));
     }
   }
 
@@ -527,7 +547,7 @@ export class Session {
     await this.persist(true, !!(this.capture && this.recipe));
     if (notify && this.recipe) {
       const { media } = getApp();
-      this.send({ type: "session.ended", recipeId: this.recipe.recipeId, ledger: await withPhotoUrls(media, this.currentLedger()) });
+      this.send({ type: "session.ended", recipeId: this.recipe.recipeId, ledger: this.sampleGuide ? this.currentLedger() : await withPhotoUrls(media, this.currentLedger()) });
     }
     log("session_end", { session: this.id, reason });
     void this.finishInBackground();
@@ -659,7 +679,8 @@ export class Session {
     const heard = heardWords.join(" ");
     const echo = ref && (this.capture
       ? heardWords.length >= 3 && [ref, ...ref.split(SENTENCE_GAP)].some((part) => normWords(part).join(" ") === heard)
-      : similarity(clean, ref) >= 0.6);
+      // A short confirmation often shares every word with the question.
+      : !guideCommand(clean) && similarity(clean, ref) >= 0.6);
     if (echo) {
       log("echo_dropped", { session: this.id, text: clean });
       if (this.capture) {
@@ -777,7 +798,7 @@ export class Session {
 
   // ------------------------------------------------------------ turns
 
-  private async runTurn(input: { utterance?: string | null; event?: string | null; images?: Uint8Array[]; frameKey?: string | null; interruptedReply?: InterruptedReply | null }) {
+  private async runTurn(input: { guideAction?: GuideAction; utterance?: string | null; event?: string | null; images?: Uint8Array[]; frameKey?: string | null; interruptedReply?: InterruptedReply | null }) {
     if (this.ended) return;
     const turnId = newId("turn");
     const abort = new AbortController();
@@ -824,6 +845,8 @@ export class Session {
     let sp: Speaking | null = null;
     let silent = false;
     const pending: [string, string][] = [];
+    let speechIntent = "acknowledge";
+    let guideLang: Lang | undefined;
     const emitPiece = (piece: string, prefix: string) => {
       if (abort.signal.aborted || silent || this.finishing) return;
       if (inflight.held || (this.capture && this.captureVoice.busy)) {
@@ -834,7 +857,7 @@ export class Session {
       if (!sp) {
         inflight.spoke = true;
         sayAt = performance.now();
-        sp = this.beginSpeech(isDevanagari(prefix) ? "hi" : "en", "acknowledge", firstAudio);
+        sp = this.beginSpeech(guideLang ?? (isDevanagari(prefix) ? "hi" : "en"), speechIntent, firstAudio);
         if (finalAt != null) sp.transcriptAt = finalAt;
         inflight.speech = sp;
       }
@@ -982,13 +1005,14 @@ export class Session {
         else if (d.end_session && !this.finishing) this.afterSpeech(() => this.requestFinish("agent"), sp);
         await ledgerUpdate;
       } else if (this.guide) {
-        const out = await this.guide.turn(input, { onSayDelta, signal: abort.signal });
+        const out = await this.guide.turn(input, { signal: abort.signal });
         if (out.failed === "aborted") return;
         inflight.committed = true;
         if (input.utterance) this.recordTurn("cook", input.utterance);
         const d = out.decision;
+        speechIntent = d.intent;
+        guideLang = d.lang;
         if (d.say) streamer.update(d.say, true);
-        if (sp) (sp as Speaking).intent = d.intent;
         await waitIfHeld();
         if (abort.signal.aborted) return;
         if (d.say) this.recordTurn("svaad", d.say);
@@ -997,14 +1021,14 @@ export class Session {
           void recordFeedback(getApp().store, this.guide.ledger, this.userId, feedback)
             .catch(() => log("guide_feedback_failed", { session: this.id }));
         }
-        if (out.stepChanged && this.guide.stepIndex >= 0) this.sendGuideStep();
+        if (out.stepChanged) { this.cameraRequests.clear(); this.sendGuideStep(); }
         if (d.timer?.seconds && d.timer.seconds > 0) this.setTimer(Math.round(d.timer.seconds), d.timer.label_hi ?? null, d.timer.label_en ?? null, this.guide.ledger.steps[this.guide.stepIndex]?.id ?? null);
         if (d.camera) {
           const requestId = newId("cam");
           this.cameraRequests.set(requestId, d.camera.reason);
-          this.send({ type: "agent.request_camera", requestId, reason: d.camera.reason, prompt: d.say, stepId: this.guide.ledger.steps[this.guide.stepIndex]?.id ?? null });
+          this.send({ type: "agent.request_camera", requestId, reason: d.camera.reason, prompt: d.camera.reason, stepId: this.guide.ledger.steps[this.guide.stepIndex]?.id ?? null });
         }
-        metric("Turn", { LlmMs: out.ms }, { Mode: "guide", Model: this.guide.model });
+        metric("Turn", { LlmMs: out.ms }, { Mode: "guide", Model: input.images?.length ? this.guide.visionModel : this.guide.model });
         if (d.end_session) this.afterSpeech(() => this.end("agent"));
       }
     } finally {
@@ -1040,7 +1064,7 @@ export class Session {
 
   /** Starts a new spoken reply (stopping any previous one); add text with pushSpeech. */
   private beginSpeech(lang: Lang, intent: string, onFirstAudio?: (ms: number) => void): Speaking {
-    this.stopSpeaking(!!this.capture);
+    this.stopSpeaking(true);
     const sp: Speaking = {
       utteranceId: newId("say"),
       text: "",
@@ -1374,7 +1398,22 @@ export class Session {
       if (requestId) this.photoFor.set(requestId, saving);
       frameKey = (await saving)?.key ?? null;
     }
-    if (reason === "requested" || (reason === "cook" && this.mode === "guide")) {
+    if (this.guide) {
+      const step = this.guide.flow.step;
+      if ((stepId && stepId !== step.id) || (requestId && !camReason)) return this.error("bad_message", "photo belongs to another step", true);
+      this.enqueue(async () => {
+        if (step !== this.guide?.flow.step) return;
+        const images: Uint8Array[] = [bytes];
+        const key = step.photos[0]?.key;
+        if (!this.sampleGuide && key?.startsWith(`recipes/${this.recipe!.recipeId}/photos/`) && key.endsWith(".jpg")) {
+          const ref = await getApp().media.get(key).catch(() => null);
+          if (ref && ref.length <= 2_000_000 && ref[0] === 255 && ref[1] === 216) images.push(ref);
+        }
+        await this.runTurn({images, event:"Check the learner's current step against the recipe. Stay on this step."});
+      });
+      return;
+    }
+    if (reason === "requested") {
       this.enqueue(() =>
         this.runTurn({ images: [bytes], frameKey, event: camReason ? `The cook is showing the camera because you asked: ${camReason}.` : "The cook is showing you the camera." }),
       );
@@ -1552,13 +1591,7 @@ export class Session {
   private onGuideControl(action: "next" | "previous" | "repeat" | "goto", stepIndex?: number) {
     if (!this.guide) return this.error("bad_message", "guide.control only works in guide mode");
     this.stopSpeaking(true);
-    if (action === "goto" && stepIndex != null) this.guide.stepIndex = Math.max(0, Math.min(this.guide.total - 1, stepIndex));
-    else if (action === "next" || action === "previous") this.guide.apply(action);
-    else if (this.guide.stepIndex < 0) this.guide.stepIndex = 0;
-    this.sendGuideStep();
-    this.enqueue(() =>
-      this.runTurn({ event: `The learner tapped "${action}". Now teach step ${this.guide!.stepIndex + 1} (goto "stay").` }),
-    );
+    this.enqueue(() => this.runTurn({ guideAction: {kind:"control", action, index:stepIndex} }));
   }
 
   // ------------------------------------------------------------ cook memory: measuring her vessel
@@ -1638,7 +1671,7 @@ export class Session {
   }
 
   private async persist(final: boolean, finishing?: boolean) {
-    if (!this.recipe) return;
+    if (!this.recipe || this.sampleGuide) return;
     const { store } = getApp();
     try {
       if (this.capture) {

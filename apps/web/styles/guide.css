@@ -493,6 +493,9 @@
   display: grid;
   gap: 8px;
 }
+.g-dock-row.g-confirm {
+  grid-template-columns: 1fr 1fr;
+}
 .g-dock-row.g-dock-ask {
   grid-template-columns: 1fr auto;
 }

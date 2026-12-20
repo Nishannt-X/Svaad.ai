@@ -14,7 +14,7 @@
 #   5. runs the post-deploy smoke test (infra/smoke.ts).
 #
 # Optional env: WEB_ORIGINS (comma-separated browser origins for S3 uploads),
-# TURN_MODEL / SCRIBE_MODEL / VISION_MODEL, SKIP_SMOKE=1.
+# TURN_MODEL / SCRIBE_MODEL / VISION_MODEL / GUIDE_MODEL / GUIDE_VISION_MODEL / GUIDE_TIMEOUT_MS, SKIP_SMOKE=1.
 set -euo pipefail
 
 STAGE="${1:-dev}"

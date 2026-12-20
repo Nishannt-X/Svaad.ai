@@ -38,6 +38,9 @@ export interface SvaadStackProps extends cdk.StackProps {
   /** Allowed browser origins for S3 uploads (the Amplify web app URL). */
   webOrigins: string[];
   turnModel: string;
+  guideModel: string;
+  guideVisionModel: string;
+  guideTimeoutMs: string;
   scribeModel: string;
   visionModel: string;
 }
@@ -215,6 +218,9 @@ export class SvaadStack extends cdk.Stack {
           COGNITO_USER_POOL_ID: pool.userPoolId,
           COGNITO_CLIENT_ID: client.userPoolClientId,
           TURN_MODEL: props.turnModel,
+          GUIDE_MODEL: props.guideModel,
+          GUIDE_VISION_MODEL: props.guideVisionModel,
+          GUIDE_TIMEOUT_MS: props.guideTimeoutMs,
           SCRIBE_MODEL: props.scribeModel,
           VISION_MODEL: props.visionModel,
           EMIT_METRICS: "true",
