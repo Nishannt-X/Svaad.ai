@@ -57,6 +57,54 @@ The Sydney ECS task pins `INSTAMART_MODE=demo` pending review. OAuth registratio
 - Requested production redirect for the application is `https://d2bvw9z98x50on.cloudfront.net/v1/instamart/callback`. Before enabling live mode, confirm Swiggy approval, set the public base URL and web origin to that CloudFront origin, and inject a dedicated persistent token key through Secrets Manager.
 - The finalization cache runs in one process. Cross-process deduplication and recovery after restarts require durable storage before production rollout.
 
+## Trying live Instamart before Swiggy approves Svaad
+
+Svaad has applied for Swiggy MCP access and is not approved yet (20 Dec 2026). Until then, the deployed stack stays in demo mode, and the real flow runs only from a laptop. The workaround relies on Swiggy accepting a `localhost` callback during registration, which it did for `http://localhost:8788/v1/instamart/callback` on 20 Dec 2026. These steps follow Nishant's local setup.
+
+> [!WARNING]
+> Live mode uses your real Swiggy account. Adding to the cart changes your real Instamart cart, and paying places a real order with real money. To cancel an order, call Swiggy customer care at 080-67466729. Instamart's minimum order is ₹99.
+
+1. **Service settings.** Put these in `services/realtime/.env.local`, which is gitignored. Never commit it or overwrite an existing one.
+
+   ```
+   INSTAMART_MODE=live
+   PORT=8788
+   PUBLIC_BASE_URL=http://localhost:8788
+   WEB_ORIGINS=http://localhost:3002
+   AUTH_MODE=local
+   AUTH_SECRET=<long random string>
+   INSTAMART_TOKEN_KEY=<a different long random string>
+   ```
+
+   - The service refuses to link real accounts with the development secret, so set both secrets.
+   - Fridge photo scans also need AWS credentials for Bedrock (for example `AWS_PROFILE`). Without them, type the ingredients.
+
+2. **Start the service:** run `bun run dev` in `services/realtime`.
+3. **Start the web app on port 3002,** pointed at that service. Run this in `apps/web`:
+
+   ```
+   NEXT_PUBLIC_SVAAD_API_URL=http://localhost:8788 bunx next dev -p 3002
+   ```
+
+4. **Connect Swiggy.** Open `http://localhost:3002`, create a local account and go to **What can I make?**. Tap **Get N missing on Instamart**, then **Connect Swiggy**. On first use, Svaad registers `http://localhost:8788/v1/instamart/callback` with Swiggy by itself, then opens Swiggy's sign-in page. Sign in there with your phone number and OTP.
+5. **Use it on a phone (optional).** Connect the phone over USB debugging and run:
+
+   ```
+   adb reverse tcp:3002 tcp:3002
+   adb reverse tcp:8788 tcp:8788
+   ```
+
+   - Then open `http://localhost:3002` in Chrome on the phone. The phone's `localhost` now reaches the laptop, so the Swiggy callback works there too, and the camera is allowed on `localhost`.
+   - **Finish in Instamart app** opens `https://www.swiggy.com/instamart`. That is a verified app link for the Swiggy Android app, so it opens the app on Instamart rather than a browser; this was checked on 20 Dec 2026.
+
+**Not verified yet:**
+- A real Swiggy sign-in completing and returning to Svaad.
+- Items added by Svaad appearing in the Instamart app's cart.
+- A real checkout.
+- The `adb reverse` route end to end.
+
+Record results here when they are tested.
+
 ## Getting real access
 
 Swiggy MCP production access is invite-based. Apply at <https://mcp.swiggy.com/builders/access/> with the integration name, redirect URIs (HTTPS, exact match; `http://localhost` is allowed for development), servers (`instamart`), expected volume, a one-paragraph use case and a technical contact. Swiggy asks for a short screen recording of the working flow, which demo mode provides. Staging comes first; production timing depends on Swiggy review. Send questions to builders@swiggy.in.
