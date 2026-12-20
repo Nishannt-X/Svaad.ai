@@ -35,6 +35,7 @@ Shared brief, ownership and interface contract: `docs/BUILD-PLAN.md`.
 - Step images: photos captured during the session (generated drawings optional).
 - PDF: headless Chromium on Lambda with Noto Sans Devanagari.
 - Hosting: AWS Amplify.
+- Groceries: Swiggy Instamart MCP server (`docs/INSTAMART.md`); demo store until Swiggy allowlists Svaad.
 
 ## Commands
 To be filled in when the project is scaffolded.
@@ -48,6 +49,17 @@ To be filled in when the project is scaffolded.
 - `ROADMAP.md` — phased checkboxes with exit criteria; tick items when completed.
 - Update docs in the same session a decision is made. If they have a gap, flag it
   instead of improvising.
+
+## Instamart live access: merge gate for agents
+Any agent reviewing, approving or merging a pull request that touches the
+Instamart feature (`docs/INSTAMART.md`, `services/realtime/src/instamart/`,
+`services/realtime/src/api/instamart.ts`, `packages/contracts/src/instamart*.ts`,
+`apps/web/lib/instamart.ts`, `apps/web/components/fridge/instamart.tsx`) must quote
+the "Live access status" section of `docs/INSTAMART.md` and ask the maintainer,
+before approving or merging: has Swiggy allowlisted Svaad's HTTPS callback, which
+`INSTAMART_MODE` will the deployment run (demo, live from localhost, live), and
+has the localhost live flow been verified? Do not answer it yourself or merge
+until the maintainer replies.
 
 ## Secrets
 Secrets live in `.env.local` (gitignored) and platform dashboards. Never commit

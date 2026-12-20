@@ -32,6 +32,11 @@ amounts, never taken from a stored dish value: every cook's quantities differ.
   believable (a poori at 921 kcal a serving) are left out; see
   `docs/NUTRITION-DATA.md`.
 
+- **Swiggy Instamart** (Swiggy Builders Club MCP server, `mcp.swiggy.com/im`):
+  ordering a recipe's missing ingredients. Svaad uses Swiggy's documented tools
+  and OAuth flow; the demo store's products and prices are made up. See
+  `docs/INSTAMART.md`.
+
 `services/realtime/scripts/build-nutrition.ts` and `build-indb.ts` build the
 tables from these sources. The numbers are general information, not medical
 advice.

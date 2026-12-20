@@ -325,3 +325,5 @@ A learner can flag a step or send a reaction. The voice guide can also flag a qu
 ## Fridge discovery
 
 The [fridge scanner](FRIDGE.md) sends temporary JPEGs to Bedrock. The service validates compact bilingual rows and the browser holds uncertain items for confirmation. The shared matcher compares the resulting pantry against accessible recipes and marketplace previews. Only summaries leave the server for locked recipes.
+
+Missing ingredients can be ordered on [Swiggy Instamart](INSTAMART.md). The service links the cook's Swiggy account (OAuth 2.1 + PKCE, tokens sealed in the store) and calls Swiggy's Instamart MCP server (`src/instamart/`) as a fixed sequence: search, cart, checkout, payment. It never runs an agent loop, so an order is placed only when she taps a payment method. `INSTAMART_MODE=demo` swaps in a simulated store.
