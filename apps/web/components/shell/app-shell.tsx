@@ -236,9 +236,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               href === "/record" ? (
                 <Link
                   key={href}
-                  href={href}
+                  href="/record/new"
                   className="tab tab-record"
-                  aria-current={active === href ? "page" : undefined}
+                  aria-current={(area === "record" && depth > 1) || area === "review" ? "page" : undefined}
                   data-tour={tour}
                 >
                   <span className="record-dot">
@@ -249,9 +249,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               ) : (
                 <Link
                   key={href}
-                  href={href}
+                  href={href === "/kitchen" ? "/record" : href}
                   className="tab"
-                  aria-current={active === href ? "page" : undefined}
+                  aria-current={
+                    (href === "/kitchen" ? path === "/record" || active === "/kitchen" : active === href)
+                      ? "page"
+                      : undefined
+                  }
                   data-tour={tour}
                 >
                   <Icon aria-hidden />
