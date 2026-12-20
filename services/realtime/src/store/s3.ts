@@ -13,7 +13,7 @@
  */
 import { DeleteObjectCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, InstamartLink, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 const enc = (s: string) => encodeURIComponent(s);
 
@@ -158,6 +158,16 @@ export class S3Store implements Store {
   }
   putCookFacts(userId: string, facts: CookFact[]) {
     return this.putJson(`memory/${enc(userId)}.json`, facts);
+  }
+
+  getInstamartLink(userId: string) {
+    return this.getJson<InstamartLink>(`swiggy/${enc(userId)}.json`);
+  }
+  putInstamartLink(userId: string, link: InstamartLink) {
+    return this.putJson(`swiggy/${enc(userId)}.json`, link);
+  }
+  deleteInstamartLink(userId: string) {
+    return this.del(`swiggy/${enc(userId)}.json`);
   }
 
   async listFeedback(recipeId: string) {

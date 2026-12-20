@@ -64,6 +64,25 @@ export const config = {
   metricsNamespace: env("METRICS_NAMESPACE", "Svaad"),
   emitMetrics: env("EMIT_METRICS", "false") === "true",
 
+  /** Where Svaad's own API is reached from the internet (OAuth callbacks, local media links). */
+  publicBaseUrl: env("PUBLIC_BASE_URL", `http://localhost:${env("PORT", "8787")}`)!,
+
+  // Swiggy Instamart: order missing fridge ingredients (docs/INSTAMART.md).
+  /**
+   * "demo" runs a pretend store (no Swiggy account, nothing is ordered),
+   * "staging" and "live" use Swiggy's Instamart MCP server once Swiggy has
+   * allowlisted PUBLIC_BASE_URL/v1/instamart/callback, "off" hides it.
+   */
+  instamartMode: env("INSTAMART_MODE", "demo") as "live" | "staging" | "demo" | "off",
+  instamartMcpUrl: env("INSTAMART_MCP_URL", "") ||
+    (env("INSTAMART_MODE", "demo") === "staging" ? "https://mcp-staging.swiggy.com/im" : "https://mcp.swiggy.com/im"),
+  /** Browser origins of the Svaad web app (the Swiggy callback page hands the sign-in code only to these). */
+  webOrigins: env("WEB_ORIGINS", "http://localhost:3000")!.split(",").map(s => s.trim()).filter(Boolean),
+  /** OAuth client id from Swiggy. Empty = register once at start-up of linking (Dynamic Client Registration). */
+  instamartClientId: env("INSTAMART_CLIENT_ID", "")!,
+  /** Secret that seals Swiggy tokens at rest. Falls back to AUTH_SECRET. */
+  instamartTokenKey: env("INSTAMART_TOKEN_KEY", "") || env("AUTH_SECRET", "") || (env("AUTH_MODE", "dev") === "dev" ? "dev-only-insecure-secret" : ""),
+
   // Cook memory (facts about a cook kept across sessions).
   /** Amazon Bedrock AgentCore Memory id. Empty = keep cook facts in the app store instead. */
   memoryId: env("MEMORY_ID", ""),

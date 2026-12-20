@@ -7,12 +7,13 @@
  *   listings   pk listingId           GSI byCook (cookId, publishedAt), GSI byVisibility (visibility, publishedAt)
  *   purchases  pk buyerId, sk listingId   GSI byCook (cookId, purchasedAt)
  * Cook facts (cook memory, when AgentCore Memory is not configured) live in the
- * users table under `mem#{userId}`, like credentials under `cred#{email}`.
+ * users table under `mem#{userId}`, like credentials under `cred#{email}`; a
+ * Swiggy Instamart link (sealed tokens) under `swiggy#{userId}`.
  */
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import type { CookFact, Purchase, UserProfile } from "@svaad/contracts";
-import type { Credential, FeedbackRecord, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
+import type { Credential, FeedbackRecord, InstamartLink, ListingRecord, RecipeRecord, SessionRecord, Store } from "./types";
 
 export class DynamoStore implements Store {
   private readonly db: DynamoDBDocumentClient;
@@ -138,6 +139,17 @@ export class DynamoStore implements Store {
   }
   putCookFacts(userId: string, facts: CookFact[]) {
     return this.put(this.t.users, { userId: `mem#${userId}`, ownerId: userId, facts });
+  }
+
+  async getInstamartLink(userId: string) {
+    const item = await this.get<InstamartLink & { userId: string }>(this.t.users, { userId: `swiggy#${userId}` });
+    return item ? { sealed: item.sealed, connectedAt: item.connectedAt } : null;
+  }
+  putInstamartLink(userId: string, link: InstamartLink) {
+    return this.put(this.t.users, { userId: `swiggy#${userId}`, ownerId: userId, ...link });
+  }
+  async deleteInstamartLink(userId: string) {
+    await this.db.send(new DeleteCommand({ TableName: this.t.users, Key: { userId: `swiggy#${userId}` } }));
   }
 
   // The purchases table has a composite key. Use a separate namespace with no

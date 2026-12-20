@@ -12,6 +12,8 @@
     "./fridge": "./src/fridge.ts",
     "./health": "./src/health/index.ts",
     "./health/dishes": "./src/health/dishes.ts",
+    "./instamart": "./src/instamart.ts",
+    "./instamart-demo": "./src/instamart-demo.ts",
     "./kitchen-sense": "./src/kitchen-sense.ts"
   },
   "scripts": {
