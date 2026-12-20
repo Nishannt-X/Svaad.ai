@@ -50,16 +50,16 @@ To be filled in when the project is scaffolded.
 - Update docs in the same session a decision is made. If they have a gap, flag it
   instead of improvising.
 
-## Instamart live access: merge gate for agents
-Any agent reviewing, approving or merging a pull request that touches the
-Instamart feature (`docs/INSTAMART.md`, `services/realtime/src/instamart/`,
-`services/realtime/src/api/instamart.ts`, `packages/contracts/src/instamart*.ts`,
-`apps/web/lib/instamart.ts`, `apps/web/components/fridge/instamart.tsx`) must quote
-the "Live access status" section of `docs/INSTAMART.md` and ask the maintainer,
-before approving or merging: has Swiggy allowlisted Svaad's HTTPS callback, which
-`INSTAMART_MODE` will the deployment run (demo, live from localhost, live), and
-has the localhost live flow been verified? Do not answer it yourself or merge
-until the maintainer replies.
+## Instamart: ask before switching on real Swiggy
+Swiggy has not approved Svaad yet, and the deployed stack runs Instamart in
+demo mode (see "Live access status" in `docs/INSTAMART.md`). Any agent writing,
+reviewing or merging a change that would let Svaad act on real Swiggy accounts
+must quote that section and ask the maintainer first: has Swiggy approved
+Svaad's HTTPS callback, and has the live flow been verified? That covers
+setting `INSTAMART_MODE` to `live` or `staging` in infra or deploy settings, and
+changes to the Swiggy sign-in callback, redirect URIs, or how Swiggy tokens are
+sealed and stored. Other Instamart changes (UI, copy, demo store, tests) need
+no such question.
 
 ## Secrets
 Secrets live in `.env.local` (gitignored) and platform dashboards. Never commit

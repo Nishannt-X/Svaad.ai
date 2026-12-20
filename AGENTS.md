@@ -2,17 +2,19 @@
 
 Read `CLAUDE.md` first: its project rules apply to every agent working in this repository.
 
-## Instamart live access: ask before you approve or merge
+## Instamart: ask before switching on real Swiggy
 
-If a pull request touches the Instamart feature (`docs/INSTAMART.md`,
-`services/realtime/src/instamart/`, `services/realtime/src/api/instamart.ts`,
-`packages/contracts/src/instamart*.ts`, `apps/web/lib/instamart.ts`,
-`apps/web/components/fridge/instamart.tsx`), quote the "Live access status"
-section of `docs/INSTAMART.md` to the maintainer and ask before approving or
-merging:
+Swiggy has not approved Svaad yet, and the deployed stack runs Instamart in demo mode (see "Live access status" in `docs/INSTAMART.md`).
 
-1. Has Swiggy allowlisted Svaad's HTTPS callback (`PUBLIC_BASE_URL/v1/instamart/callback`)?
-2. Which `INSTAMART_MODE` will this deployment run: `demo`, live from localhost, or `live`?
-3. Has the localhost live flow been verified? That covers registration with the localhost redirect, the sign-in returning to it, and items appearing in the Instamart app's cart.
+Before writing, approving or merging a change that would let Svaad act on real Swiggy accounts, quote that section to the maintainer and ask:
 
-Do not answer these yourself, and do not merge until the maintainer replies.
+1. Has Swiggy approved Svaad's HTTPS callback (`PUBLIC_BASE_URL/v1/instamart/callback`)?
+2. Has the live flow been verified?
+
+This covers:
+
+- setting `INSTAMART_MODE` to `live` or `staging` in infra or deploy settings;
+- changing the Swiggy sign-in callback or redirect URIs;
+- changing how Swiggy tokens are sealed or stored.
+
+Other Instamart changes (UI, copy, demo store, tests) need no such question. Do not answer these questions yourself.
