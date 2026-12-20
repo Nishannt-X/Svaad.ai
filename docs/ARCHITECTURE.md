@@ -5,36 +5,9 @@ Code: `services/realtime` (service), `packages/contracts` (shared types), `infra
 
 ## Overview
 
-```mermaid
-flowchart LR
-  subgraph Browser["Web app (Next.js on AWS Amplify)"]
-    MIC[Mic 16 kHz PCM] --> WS
-    CAM[Camera frames] --> WS
-    WS((WebSocket))
-    REST((REST))
-  end
-  WS -- wss --> CF[Amazon CloudFront]
-  REST -- https --> CF
-  CF --> ALB[Application Load Balancer] --> SVC
-
-  subgraph SVC["Realtime service (Bun, ECS Fargate)"]
-    SESS[Session: turn-taking, barge-in, echo filter, deadlines]
-    BRAIN[Capture / guide brain]
-    SCRIBE[Scribe agent, Strands Agents]
-    API[REST API, Hono]
-  end
-
-  SESS <-- stream --> GNANI[Gnani STT/TTS\nSarvam fallback]
-  BRAIN -- ConverseStream --> BR[Amazon Bedrock\nKimi K2.5 turn, scribe, vision]
-  SCRIBE -- Converse + tools --> BR
-  API --> DDB[(Amazon DynamoDB)]
-  SESS --> DDB
-  SESS --> S3[(Amazon S3\nphotos, books)]
-  API -- presigned URLs --> S3
-  API --> SQS[Amazon SQS] --> LBD[AWS Lambda\nChromium PDF] --> S3
-  API -. verify ID tokens .-> COG[Amazon Cognito]
-  SVC -. EMF metrics, logs .-> CW[Amazon CloudWatch]
-```
+<p align="center">
+  <img src="assets/diagram-architecture.svg" alt="Svaad.ai system architecture: browser connects through CloudFront and ALB to ECS Fargate Web and Realtime services, backed by Amazon Bedrock, Guardrails, AgentCore Memory, Cognito, DynamoDB, S3, SQS and Lambda PDF rendering, Step Functions, Secrets Manager, CloudWatch, Gnani, Sarvam and Swiggy Instamart." width="100%">
+</p>
 
 ## The brain
 
