@@ -141,5 +141,5 @@
   <text x="398" y="537" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" fill="#4f0e08"><tspan font-weight="700">No hang-ups:</tspan> if the interruption had no words, Svaad resumes from the sentence it stopped on.</text>
   <text x="398" y="554" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#634a40">Echo filter drops transcripts that mostly match what Svaad itself just spoke.</text>
   <rect x="32" y="601" width="896" height="31" rx="8" fill="#232f3e" />
-  <text x="480" y="621" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#fff9f2"><tspan font-weight="700" fill="#ff9900">Timeout guard:</tspan> every Bedrock call is capped at 9 s. A failed turn stays silent and sends a retryable error — never speaks nonsense.</text>
+  <text x="480" y="621" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" fill="#fff9f2"><tspan font-weight="700" fill="#ff9900">Timeout guard:</tspan> 9 s to start speaking, then 20 s to finish ledger ops — failed turns stay silent, never speak nonsense.</text>
 </svg>

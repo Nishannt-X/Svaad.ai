@@ -175,6 +175,10 @@ with [`infra/deploy.sh`](infra/deploy.sh), which ends with a post-deploy smoke t
 
 ### Choosing the model, by measurement
 
+<p align="center">
+  <img src="docs/assets/chart-model-eval.svg" alt="Model evaluation chart comparing check pass rate and reply-ready p50/p95 latency across seven Bedrock models." width="100%">
+</p>
+
 The eval suite ([`services/realtime/eval`](services/realtime/eval)) scripts real conversations: both prototype failures,
 a declined name in English and Roman Hinglish, a dish declared while answering something else, *"itna"* → camera,
 corrections, silence while she talks to family, timers, a family story, a full Maggi session. First run, 20 cases and
@@ -200,6 +204,10 @@ suite later grew to 25 cases; Kimi K2.5 passes all of them. Re-run with <code>bu
 Speech runs through **Gnani Prisma** (streaming STT, Hindi + English code-mix, cooking key-terms) and **Gnani Timbre**
 (streaming TTS), with **Sarvam** (`saaras:v4`, `bulbul:v4-flash`) as the fallback. Keys never reach the browser.
 
+<p align="center">
+  <img src="docs/assets/chart-latency-improvements.svg" alt="Latency and audio tuning KPI cards: -900 ms warm-up, 270 to 1 ms network RTT, 20 to 150 ms TTS pre-buffer, ~350 ms Gnani STT ready, vision comparison, and 9 s / 20 s timeout split." width="100%">
+</p>
+
 <details>
 <summary><b>What makes it work in a kitchen</b> (click to expand)</summary>
 
@@ -211,7 +219,7 @@ Speech runs through **Gnani Prisma** (streaming STT, Hindi + English code-mix, c
 | She talks over Svaad | Speech start stops Svaad's voice at once (`tts.stop`). If the interruption had no words, Svaad resumes from the sentence that was playing. |
 | Svaad hears itself on the phone speaker | An echo filter drops transcripts that mostly match what Svaad just said, including whole multi-sentence replies. |
 | Waiting for a full reply feels slow | The first sentence is spoken while the model is still writing the rest, over a warm Gnani TTS WebSocket, with a short-phrase cache. |
-| A model call hangs | Every Bedrock call is capped at 9 s. A failed turn stays silent and sends a retryable error. |
+| A model call hangs | Waiting for speech to start is capped at **9 s**; once Svaad starts speaking, the rest of the reply gets **20 s** so ledger updates aren't lost on slow spikes. |
 | A guardrail intervenes | Svaad says it can't help with that and returns to the recipe. The session continues. |
 | No speech keys at all | The session runs text-only with captions, and the web app's demo mode replays a scripted Hinglish session. |
 
@@ -344,8 +352,13 @@ docs/                     architecture, API, design, fridge, Instamart, nutritio
 
 ## 🧪 Engineering quality
 
+<p align="center">
+  <img src="docs/assets/chart-quality-growth.svg" alt="Test suite growth (342 passing, 4 skipped, 0 failing), INDB nutrition filtering (1,014 to 757 dishes), and verification summary." width="100%">
+</p>
+
 - **342 tests passing** (271 realtime service, 68 web, 3 contracts; 4 live end-to-end tests skipped by default), counted
-  20 Dec 2026. Tests run against fakes, never a paid provider.
+  20 Dec 2026. Tests run against fakes, never a paid provider. Full breakdown, smoke checks, and latency notes in
+  [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 - **A model is chosen by an eval suite**, not by feel: scripted Hinglish conversations with structured checks, run
   across seven Bedrock models.
 - **One typed contract** between web and service, validated with zod on both sides.

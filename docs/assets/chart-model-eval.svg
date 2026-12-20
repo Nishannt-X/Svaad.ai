@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 412" width="960" height="412" role="img" aria-labelledby="t desc">
+  <title id="t">Choosing the turn model: accuracy vs latency</title>
+  <desc id="desc">20 scripted Hindi/Hinglish/English cases, 70 structured checks · Bedrock us-east-1 from India (~270 ms RTT), 17 Dec 2026.</desc>
+  <defs>
+    <filter id="shadow-sm" x="-6%" y="-6%" width="112%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#4f0e08" flood-opacity="0.07"/>
+    </filter>
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="958" height="410" rx="16"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="958" height="410" rx="16" fill="#f8eee4" stroke="#dcc7b3" stroke-width="1.5"/>
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="960" height="6" fill="#4f0e08" opacity="0.92"/>
+    <rect x="0" y="0" width="120" height="6" fill="#b43526"/>
+    <rect x="120" y="0" width="60" height="6" fill="#e5a659"/>
+  </g>
+  <text x="32" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="700" fill="#4f0e08" letter-spacing="-0.2">Choosing the turn model: accuracy vs latency</text>
+  <text x="32" y="62" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#634a40">20 scripted Hindi/Hinglish/English cases, 70 structured checks · Bedrock us-east-1 from India (~270 ms RTT), 17 Dec 2026.</text>
+  <rect x="32" y="84" width="494" height="260" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <rect x="542" y="84" width="386" height="260" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="50" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.2" font-weight="700" fill="#4f0e08">Check pass rate (%)</text>
+  <text x="508" y="109" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.2" fill="#634a40">scale: 50% – 100%</text>
+  <text x="560" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.2" font-weight="700" fill="#4f0e08">Reply ready latency (ms)</text>
+  <circle cx="808" cy="105" r="4.5" fill="#4f0e08"/>
+  <text x="817" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="#634a40">p50</text>
+  <circle cx="854" cy="105" r="4.5" fill="#b43526"/>
+  <text x="863" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="#634a40">p95</text>
+  <line x1="204.0" y1="122" x2="204.0" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="204.0" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">50%</text>
+  <line x1="254.4" y1="122" x2="254.4" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="254.4" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">60%</text>
+  <line x1="304.8" y1="122" x2="304.8" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="304.8" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">70%</text>
+  <line x1="355.2" y1="122" x2="355.2" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="355.2" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">80%</text>
+  <line x1="405.6" y1="122" x2="405.6" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="405.6" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">90%</text>
+  <line x1="456.0" y1="122" x2="456.0" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="456.0" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">100%</text>
+  <line x1="564.0" y1="122" x2="564.0" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="564.0" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">0</text>
+  <line x1="621.8" y1="122" x2="621.8" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="621.8" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">1000</text>
+  <line x1="679.6" y1="122" x2="679.6" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="679.6" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">2000</text>
+  <line x1="737.3" y1="122" x2="737.3" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="737.3" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">3000</text>
+  <line x1="795.1" y1="122" x2="795.1" y2="322" stroke="#eadacb" stroke-width="1"/>
+  <text x="795.1" y="336" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">4000</text>
+  <rect x="40" y="125" width="478" height="24" rx="6" fill="#e8f5ee"/>
+  <rect x="550" y="125" width="370" height="24" rx="6" fill="#e8f5ee"/>
+  <text x="194" y="141" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="700" fill="#0b6b44">kimi-k2.5</text>
+  <text x="50" y="141" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">moonshotai</text>
+  <rect x="204" y="131" width="252.0" height="13" rx="4" fill="#0b6b44"/>
+  <text x="464" y="141" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="700" fill="#0b6b44">100.0%</text>
+  <line x1="631.9" y1="137" x2="662.2" y2="137" stroke="#0b6b44" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="631.9" cy="137" r="4.8" fill="#0b6b44"/>
+  <circle cx="662.2" cy="137" r="4.8" fill="#b43526"/>
+  <text x="914" y="141" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="700" fill="#4f0e08">1175 / 1699</text>
+  <text x="194" y="169" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">mistral-large-3</text>
+  <text x="50" y="169" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">mistral</text>
+  <rect x="204" y="159" width="239.9" height="13" rx="4" fill="#7a8694"/>
+  <text x="464" y="169" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">97.6%</text>
+  <line x1="630.3" y1="165" x2="703.0" y2="165" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="630.3" cy="165" r="4.8" fill="#4f0e08"/>
+  <circle cx="703.0" cy="165" r="4.8" fill="#b43526"/>
+  <text x="914" y="169" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">1147 / 2406</text>
+  <text x="194" y="197" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">qwen3-next-80b</text>
+  <text x="50" y="197" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">qwen</text>
+  <rect x="204" y="187" width="237.4" height="13" rx="4" fill="#7a8694"/>
+  <text x="464" y="197" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">97.1%</text>
+  <line x1="650.4" y1="193" x2="730.7" y2="193" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="650.4" cy="193" r="4.8" fill="#4f0e08"/>
+  <circle cx="730.7" cy="193" r="4.8" fill="#b43526"/>
+  <text x="914" y="197" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">1495 / 2885</text>
+  <text x="194" y="225" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">glm-4.7</text>
+  <text x="50" y="225" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">zai</text>
+  <rect x="204" y="215" width="230.3" height="13" rx="4" fill="#7a8694"/>
+  <text x="464" y="225" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">95.7%</text>
+  <line x1="635.2" y1="221" x2="703.0" y2="221" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="635.2" cy="221" r="4.8" fill="#4f0e08"/>
+  <circle cx="703.0" cy="221" r="4.8" fill="#b43526"/>
+  <text x="914" y="225" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">1233 / 2406</text>
+  <text x="194" y="253" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">nova-2-lite</text>
+  <text x="50" y="253" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">amazon</text>
+  <rect x="204" y="243" width="223.3" height="13" rx="4" fill="#7a8694"/>
+  <text x="464" y="253" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">94.3%</text>
+  <line x1="619.1" y1="249" x2="688.5" y2="249" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="619.1" cy="249" r="4.8" fill="#4f0e08"/>
+  <circle cx="688.5" cy="249" r="4.8" fill="#b43526"/>
+  <text x="914" y="253" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">953 / 2155</text>
+  <text x="194" y="281" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">nova-pro</text>
+  <text x="50" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">amazon</text>
+  <rect x="204" y="271" width="216.2" height="13" rx="4" fill="#7a8694"/>
+  <text x="464" y="281" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">92.9%</text>
+  <line x1="637.3" y1="277" x2="712.6" y2="277" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="637.3" cy="277" r="4.8" fill="#4f0e08"/>
+  <circle cx="712.6" cy="277" r="4.8" fill="#b43526"/>
+  <text x="914" y="281" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">1268 / 2572</text>
+  <text x="194" y="309" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#4f0e08">gpt-oss-120b</text>
+  <text x="50" y="309" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" fill="#634a40">openai</text>
+  <rect x="204" y="299" width="92.7" height="13" rx="4" fill="#b88a84"/>
+  <text x="464" y="309" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#4f0e08">68.4%</text>
+  <line x1="722.1" y1="305" x2="814.3" y2="305" stroke="#9aa5b1" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="722.1" cy="305" r="4.8" fill="#4f0e08"/>
+  <circle cx="814.3" cy="305" r="4.8" fill="#b43526"/>
+  <text x="914" y="309" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.8" font-weight="600" fill="#4f0e08">2737 / 4332</text>
+  <rect x="32" y="355" width="896" height="38" rx="19.0" fill="#232f3e"/><text x="480.0" y="377.7" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.6" font-weight="600" fill="#fff9f2">Sydney (ap-southeast-2) expanded suite: Kimi K2.5 passed 25/25 cases (81/81 checks) · first token p50 0.66 s / p95 1.35 s · full say p50 1.21 s / p95 1.94 s</text>
+  <text x="480" y="405" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.2" fill="#634a40">Rejected: putting <tspan font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" fill="#4f0e08">say</tspan> first in JSON saved ~60 ms but dropped pass rate from 100% → 98.1% (model committed before parsing intent).</text>
+</svg>

@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 326" width="960" height="326" role="img" aria-labelledby="t desc">
+  <title id="t">Measured latency &amp; audio tuning</title>
+  <desc id="desc">Concrete timing wins recorded during the build — plus the live end-to-end gap still to measure.</desc>
+  <defs>
+    <filter id="shadow-sm" x="-6%" y="-6%" width="112%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#4f0e08" flood-opacity="0.07"/>
+    </filter>
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="958" height="324" rx="16"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="958" height="324" rx="16" fill="#f8eee4" stroke="#dcc7b3" stroke-width="1.5"/>
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="960" height="6" fill="#4f0e08" opacity="0.92"/>
+    <rect x="0" y="0" width="120" height="6" fill="#b43526"/>
+    <rect x="120" y="0" width="60" height="6" fill="#e5a659"/>
+  </g>
+  <text x="32" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="700" fill="#4f0e08" letter-spacing="-0.2">Measured latency &amp; audio tuning</text>
+  <text x="32" y="62" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#634a40">Concrete timing wins recorded during the build — plus the live end-to-end gap still to measure.</text>
+  <rect x="32" y="84" width="212" height="104" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <rect x="33" y="85" width="210" height="5" rx="2.5" fill="#0b6b44"/>
+  <text x="48" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="800" fill="#0b6b44" letter-spacing="-0.6">−900 ms</text>
+  <text x="48" y="144" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">Cold first turn</text>
+  <text x="48" y="161" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#634a40">Bedrock warm-up runs during greeting</text>
+  <rect x="48" y="169" width="62" height="14" rx="7.0" fill="#e8f5ee"/><text x="79.0" y="179.0" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="8.6" font-weight="700" fill="#0b6b44">a2ab4cc</text>
+  <rect x="260" y="84" width="212" height="104" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <rect x="261" y="85" width="210" height="5" rx="2.5" fill="#232f3e"/>
+  <text x="276" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="800" fill="#232f3e" letter-spacing="-0.6">270 → 1 ms</text>
+  <text x="276" y="144" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">Network RTT share</text>
+  <text x="276" y="161" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#634a40">India laptop vs inside AWS region</text>
+  <rect x="276" y="169" width="107.0" height="14" rx="7.0" fill="#eef2f6"/><text x="329.5" y="179.0" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="8.6" font-weight="700" fill="#232f3e">ARCHITECTURE.md</text>
+  <rect x="488" y="84" width="212" height="104" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <rect x="489" y="85" width="210" height="5" rx="2.5" fill="#b43526"/>
+  <text x="504" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="800" fill="#b43526" letter-spacing="-0.6">20 → 150 ms</text>
+  <text x="504" y="144" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">TTS pre-buffer</text>
+  <text x="504" y="161" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#634a40">Stops crackling on mic/camera start</text>
+  <rect x="504" y="169" width="62" height="14" rx="7.0" fill="#fcedea"/><text x="535.0" y="179.0" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="8.6" font-weight="700" fill="#b43526">586bf89</text>
+  <rect x="716" y="84" width="212" height="104" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <rect x="717" y="85" width="210" height="5" rx="2.5" fill="#333e2b"/>
+  <text x="732" y="122" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="800" fill="#333e2b" letter-spacing="-0.6">~350 ms</text>
+  <text x="732" y="144" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">Gnani STT ready</text>
+  <text x="732" y="161" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#634a40">Single locale + multi_lang_codes</text>
+  <rect x="732" y="169" width="62" height="14" rx="7.0" fill="#edf0ea"/><text x="763.0" y="179.0" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="8.6" font-weight="700" fill="#333e2b">c2261f2</text>
+  <rect x="32" y="204" width="440" height="72" rx="11" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="48" y="224" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#4f0e08">Vision turn (dal photo)</text>
+  <text x="456" y="224" text-anchor="end" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">accuracy over raw speed</text>
+  <text x="48" y="244" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" fill="#634a40">Nova 2 Lite</text>
+  <rect x="122" y="234" width="150" height="11" rx="4" fill="#c7d0da"/>
+  <text x="280" y="243.5" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="10" fill="#634a40">3.6 s · shallow</text>
+  <text x="48" y="264" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0b6b44">Kimi K2.5</text>
+  <rect x="122" y="254" width="200" height="11" rx="4" fill="#0b6b44"/>
+  <text x="330" y="263.5" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="10" font-weight="700" fill="#0b6b44">4.8 s · accurate</text>
+  <rect x="488" y="204" width="440" height="72" rx="11" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="504" y="224" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#4f0e08">Turn timeout split</text>
+  <rect x="854" y="212" width="58" height="16" rx="8.0" fill="#fbf1df" stroke="#e5a659" stroke-width="1"/><text x="883.0" y="223.1" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="8.8" font-weight="700" fill="#4f0e08">d7eb023</text>
+  <rect x="504" y="235" width="126" height="22" rx="6" fill="#b43526"/>
+  <text x="567" y="250" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#fff9f2">9 s · start speaking</text>
+  <rect x="634" y="235" width="278" height="22" rx="6" fill="#232f3e"/>
+  <text x="773" y="250" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#fff9f2">20 s · finish ops &amp; ledger updates</text>
+  <text x="504" y="270" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">Prevents losing recipe changes during 5–25 s Bedrock spikes</text>
+  <rect x="32" y="288" width="896" height="24" rx="7" fill="#fbf1df" stroke="#e5a659" stroke-width="1"/>
+  <text x="480" y="304" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.2" fill="#4f0e08"><tspan font-weight="700">Not yet measured:</tspan> live end-to-end voice p50/p95 with real Gnani STT + brain + TTS (est. ~1.7 s from India with 350 ms VAD). Run <tspan font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace">scripts/latency-bench.ts</tspan>.</text>
+</svg>

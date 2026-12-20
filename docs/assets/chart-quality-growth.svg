@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 318" width="960" height="318" role="img" aria-labelledby="t desc">
+  <title id="t">Tests, nutrition filtering &amp; verification</title>
+  <desc id="desc">Automated suites verified 20 Dec 2026 against fakes — zero paid provider calls in unit tests.</desc>
+  <defs>
+    <filter id="shadow-sm" x="-6%" y="-6%" width="112%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.5" flood-color="#4f0e08" flood-opacity="0.07"/>
+    </filter>
+    <clipPath id="card-clip">
+      <rect x="1" y="1" width="958" height="316" rx="16"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="958" height="316" rx="16" fill="#f8eee4" stroke="#dcc7b3" stroke-width="1.5"/>
+  <g clip-path="url(#card-clip)">
+    <rect x="0" y="0" width="960" height="6" fill="#4f0e08" opacity="0.92"/>
+    <rect x="0" y="0" width="120" height="6" fill="#b43526"/>
+    <rect x="120" y="0" width="60" height="6" fill="#e5a659"/>
+  </g>
+  <text x="32" y="42" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="700" fill="#4f0e08" letter-spacing="-0.2">Tests, nutrition filtering &amp; verification</text>
+  <text x="32" y="62" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" fill="#634a40">Automated suites verified 20 Dec 2026 against fakes — zero paid provider calls in unit tests.</text>
+  <rect x="32" y="84" width="288" height="214" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="48" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">Automated test growth</text>
+  <rect x="336" y="84" width="288" height="214" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="352" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">INDB nutrition filtering</text>
+  <rect x="640" y="84" width="288" height="214" rx="12" fill="#fff9f2" stroke="#dcc7b3" stroke-width="1.2" filter="url(#shadow-sm)"/>
+  <text x="656" y="109" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4f0e08">Verification &amp; AWS footprint</text>
+  <text x="48" y="134" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">services/realtime</text>
+  <text x="304" y="134" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="10" font-weight="700" fill="#0b6b44">11.8×</text>
+  <rect x="48" y="140" width="256" height="18" rx="5" fill="#f8eee4"/>
+  <rect x="48" y="140" width="247.8" height="18" rx="5" fill="#0b6b44"/>
+  <rect x="48" y="140" width="21.0" height="18" rx="5" fill="#4f0e08" opacity="0.35"/>
+  <text x="56" y="152.5" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.5" font-weight="700" fill="#fff9f2">23 → 271</text>
+  <text x="48" y="182" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">apps/web</text>
+  <text x="304" y="182" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="10" font-weight="700" fill="#b43526">22.7×</text>
+  <rect x="48" y="188" width="256" height="18" rx="5" fill="#f8eee4"/>
+  <rect x="48" y="188" width="62.2" height="18" rx="5" fill="#b43526"/>
+  <rect x="48" y="188" width="6.0" height="18" rx="5" fill="#4f0e08" opacity="0.35"/>
+  <text x="116.2" y="200.5" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.5" font-weight="700" fill="#b43526">3 → 68</text>
+  <text x="48" y="229" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">packages/contracts</text>
+  <text x="304" y="229" text-anchor="end" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="10.2" font-weight="700" fill="#634a40">3 pass</text>
+  <rect x="48" y="235" width="256" height="6" rx="3" fill="#f8eee4"/>
+  <rect x="48" y="235" width="12" height="6" rx="3" fill="#e5a659"/>
+  <rect x="48" y="256" width="256" height="28" rx="14.0" fill="#4f0e08"/><text x="176.0" y="273.3" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.5" font-weight="700" fill="#fff9f2">342 pass · 4 skip · 0 fail · 1,663 asserts</text>
+  <text x="352" y="130" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.6" fill="#634a40">1,014 cooked recipes audited (indb.ts)</text>
+  <rect x="352.0" y="140" width="191.1" height="24" fill="#0b6b44"/>
+  <rect x="543.1" y="140" width="27.3" height="24" fill="#b43526"/>
+  <rect x="570.4" y="140" width="23.2" height="24" fill="#e5a659"/>
+  <rect x="593.6" y="140" width="9.8" height="24" fill="#232f3e"/>
+  <rect x="603.5" y="140" width="4.5" height="24" fill="#7a8694"/>
+  <rect x="352" y="140" width="256" height="24" rx="5" fill="none" stroke="#fff9f2" stroke-width="1.5"/>
+  <rect x="352" y="176" width="10" height="10" rx="2.5" fill="#0b6b44"/>
+  <text x="368" y="184.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#4f0e08">757 kept (cross-check only)</text>
+  <rect x="352" y="194" width="10" height="10" rx="2.5" fill="#b43526"/>
+  <text x="368" y="202.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#4f0e08">108 &gt; 1,000 kcal / serving</text>
+  <rect x="352" y="212" width="10" height="10" rx="2.5" fill="#e5a659"/>
+  <text x="368" y="220.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#4f0e08">92 missing serving size / unit</text>
+  <rect x="352" y="230" width="10" height="10" rx="2.5" fill="#232f3e"/>
+  <text x="368" y="238.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#4f0e08">39 energy vs macro mismatch</text>
+  <rect x="352" y="248" width="10" height="10" rx="2.5" fill="#7a8694"/>
+  <text x="368" y="256.5" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10.4" fill="#4f0e08">18 &gt; 600 kcal / 100 g (non-fat)</text>
+  <rect x="352" y="267" width="256" height="20" rx="10.0" fill="#edf0ea" stroke="#333e2b" stroke-width="1"/><text x="480.0" y="280.2" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#333e2b">Kitchen Sense: 0 false doubts / 19 books</text>
+  <rect x="656" y="128" width="68" height="22" rx="11.0" fill="#232f3e"/><text x="690.0" y="142.4" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.6" font-weight="700" fill="#fff9f2">12 / 12</text>
+  <text x="734" y="137" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">Post-deploy smoke checks</text>
+  <text x="734" y="151" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">infra/smoke.ts · Cognito, WSS, S3</text>
+  <rect x="656" y="174" width="68" height="22" rx="11.0" fill="#333e2b"/><text x="690.0" y="188.4" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.6" font-weight="700" fill="#fff9f2">0.5 vCPU</text>
+  <text x="734" y="183" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">Fargate task (1 GB RAM)</text>
+  <text x="734" y="197" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">max 2 tasks · Container Insights off</text>
+  <rect x="656" y="220" width="68" height="22" rx="11.0" fill="#b43526"/><text x="690.0" y="234.4" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.6" font-weight="700" fill="#fff9f2">2–3 s</text>
+  <text x="734" y="229" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">PDF render offloaded</text>
+  <text x="734" y="243" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">SQS + Lambda + DLQ (off realtime)</text>
+  <rect x="656" y="266" width="68" height="22" rx="11.0" fill="#0b6b44"/><text x="690.0" y="280.4" text-anchor="middle" font-family="'SFMono-Regular', Consolas, 'Liberation Mono', monospace" font-size="9.6" font-weight="700" fill="#fff9f2">5 / 5</text>
+  <text x="734" y="275" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="11" font-weight="700" fill="#4f0e08">Pre-Sydney live e2e</text>
+  <text x="734" y="289" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="9.6" fill="#634a40">real Bedrock, fake speech (opus-status)</text>
+</svg>
