@@ -85,8 +85,8 @@ const steps: Step[] = [
     targets: ["help"],
     title: ["Help is always here", "मदद हमेशा यहाँ है"],
     body: [
-      "Tap the question mark and I will walk you through again. That is all. Shall we cook?",
-      "प्रश्न चिह्न दबाइए, मैं फिर से सब दिखा दूँगा। बस इतना ही। चलें, पकाएँ?",
+      "Tap your initial and choose Show me around, and I will walk you through again. That is all. Shall we cook?",
+      "अपने नाम के पहले अक्षर को दबाकर ‘मुझे सब दिखाइए’ चुनिए, मैं फिर से सब दिखा दूँगा। बस इतना ही। चलें, पकाएँ?",
     ],
   },
 ];

@@ -417,9 +417,8 @@ textarea.input {
   gap: 4px;
   height: var(--topbar);
   padding: 0 calc(var(--gutter) - 8px);
-  background: color-mix(in srgb, var(--color-paper) 88%, transparent);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  /* Solid, the page's own colour: a page title scrolled underneath must not show through. */
+  background: var(--color-paper);
   border-bottom: 1px solid transparent;
   transition: border-color var(--dur-1);
 }
@@ -427,7 +426,7 @@ textarea.input {
   border-bottom-color: var(--color-rule);
 }
 .topbar-title {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   font-weight: 500;
   font-size: 1.05rem;
@@ -441,12 +440,170 @@ textarea.input {
   min-height: 48px;
 }
 .topbar .brand { min-height: 48px; }
-.topbar-spacer { display: none; }
-@media (max-width: 599px) {
-  .app.has-page-title { --topbar: 100px; }
-  .has-page-title .topbar { height: var(--topbar); flex-wrap: wrap; align-content: center; row-gap: 0; }
-  .has-page-title .topbar-spacer { display: block; flex: 1; }
-  .has-page-title .topbar-title { order: 1; flex: 0 0 100%; padding: 0 8px 4px; white-space: normal; overflow: visible; line-height: 1.2; }
+.topbar-spacer { flex: 1; }
+.topbar .mobile-brand { padding-left: 8px; }
+/*
+ * Back: a chevron whose point lines up with the page's left edge (the gutter),
+ * with the title a short step after it. The title waits until the page's own
+ * heading has scrolled under the bar, then rises into place.
+ */
+.topbar .btn.icon.topbar-back {
+  width: 44px;
+  padding: 0;
+  justify-content: flex-start;
+  margin-left: -2px; /* phones: the bar is 8px inside the gutter; the chevron's point sits 9.75px into its box */
+}
+@media (min-width: 900px) {
+  .topbar .btn.icon.topbar-back { margin-left: -10px; }
+}
+.topbar .back-chevron { width: 26px; height: 26px; stroke-width: 2.25; flex: none; }
+.topbar .topbar-back + .topbar-title {
+  margin-left: -20px; /* about 12px after the chevron; taps fall through to the back button */
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.1rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.topbar .topbar-back + .topbar-title[data-shown="true"] { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .topbar .topbar-back + .topbar-title { transform: none; transition: opacity var(--dur-1) linear; }
+}
+
+/* Language in the app header: a fixed circle the size of the account initial. */
+.topbar .lang-toggle.lang-toggle-compact {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+}
+.topbar .lang-toggle-compact span {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--color-rule);
+  background: var(--color-page);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1;
+  transition: border-color var(--dur-1) var(--ease-out);
+}
+.topbar .lang-toggle-compact[lang="hi"] span { font-family: var(--font-hindi); font-size: 1.2rem; padding-top: 2px; }
+.topbar .lang-toggle-compact:hover span { border-color: var(--color-ink-2); }
+
+/* Account: one round button with the cook's initial; the menu holds the rest. */
+.account-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--color-ink);
+}
+.account-initial {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-chilli-wash);
+  color: var(--color-chilli-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.1rem;
+  line-height: 1;
+  transition: box-shadow var(--dur-1) var(--ease-out);
+}
+.account-button:hover .account-initial,
+.account-button:focus-visible .account-initial { box-shadow: 0 0 0 2px var(--color-page), 0 0 0 4px var(--color-chilli); }
+.account-menu {
+  position: fixed;
+  inset: auto;
+  top: calc(var(--topbar) - 4px);
+  right: max(12px, calc(var(--gutter) - 8px));
+  width: min(300px, calc(100vw - 24px));
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--color-rule);
+  border-radius: 16px;
+  background: var(--color-page);
+  color: var(--color-ink);
+  box-shadow: 0 12px 32px rgb(40 12 6 / .16), 0 2px 6px rgb(40 12 6 / .08);
+}
+.account-menu:popover-open { animation: account-menu-in var(--dur-1) var(--ease-out); }
+@keyframes account-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.account-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 10px 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--color-rule);
+  min-width: 0;
+}
+.account-menu-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.05rem; }
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.account-menu-item > span { flex: 1; }
+.account-menu-item svg { width: 20px; height: 20px; flex: none; color: var(--color-ink-2); }
+.account-menu-item:hover { background: color-mix(in oklab, var(--color-ink) 6%, var(--color-page)); }
+@media (prefers-reduced-motion: reduce) {
+  .account-menu:popover-open { animation: none; }
+}
+
+/* Switch: an on/off setting. Track and knob, from the native checkbox. */
+input[type="checkbox"].switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-ink) 22%, var(--color-page));
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+input[type="checkbox"].switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-on-pigment);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .25);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+input[type="checkbox"].switch:checked { background: var(--color-leaf); }
+input[type="checkbox"].switch:checked::after { transform: translateX(18px); }
+@media (prefers-reduced-motion: reduce) {
+  input[type="checkbox"].switch, input[type="checkbox"].switch::after { transition: none; }
 }
 .lang-toggle {
   min-height: 48px;
@@ -675,7 +832,7 @@ textarea.input {
   .mast-kitchen-label { display: none; }
 }
 @media (max-width: 460px) {
-  .mobile-brand .brand span, .mast .brand span { display: none; }
+  .mast .brand span { display: none; }
   .topbar .lang-toggle, .mast-tools .lang-toggle { padding-inline: 6px; }
   .mast-tools, .mast-preferences { gap: 4px; }
 }

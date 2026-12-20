@@ -78,7 +78,7 @@ export function BookReader({ id }: { id: string }) {
         </ButtonLink>
       </div>
     );
-  return <Reader book={nutrition ? { ...book, nutrition } : book} title={b(book.ledger.dish.name)} />;
+  return <Reader book={nutrition ? { ...book, nutrition } : book} title={b(book.ledger.dish.name) || t("Recipe without a name yet", "अभी बिना नाम की रेसिपी")} />;
 }
 
 function Reader({ book, title }: { book: Book; title: string }) {

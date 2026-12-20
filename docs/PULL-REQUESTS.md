@@ -9,8 +9,9 @@ How each pull request reached `main`. Most went through GitHub's merge button. T
 | [#2](https://github.com/Nishannt-X/Svaad.ai/pull/2) | Stop Svaad talking over the cook and ask open questions by voice | `t3/stop-voice-agent-interruptions` | `integ` branch, `865570f` (`Merge branch 'pr2' into integ`); GitHub marked it merged | 19 Dec 2026 |
 | [#4](https://github.com/Nishannt-X/Svaad.ai/pull/4) | Suggest fridge dishes by craving and time of day | `t3/craving-time-dish-suggestions` | `integ` branch, `2bf572c` (`Merge branch 'pr4' into integ`); closed by merging this note | 19 Dec 2026 (code), 20 Dec 2026 (PR) |
 | [#7](https://github.com/Nishannt-X/Svaad.ai/pull/7) | Order missing fridge ingredients on Swiggy Instamart | `t3/swiggy-instamart-fridge-cart` | Code adapted into `main` as `5a20438` (via `feat/instamart-live`); then merged with a merge commit, which adds the original commits, the docs and the agent rule | 20 Dec 2026 |
+| [#8](https://github.com/Nishannt-X/Svaad.ai/pull/8) | Calmer app header and fridge filters | `t3/fridge-filters-redesign` | GitHub merge (merge commit) | 20 Dec 2026 |
 
-No pull request was open when #7 merged.
+No pull request was open when #8 merged.
 
 ## #2 and #4: the stack and the `integ` merge
 

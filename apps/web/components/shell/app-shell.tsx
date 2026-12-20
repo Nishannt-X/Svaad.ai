@@ -2,8 +2,10 @@
 import { BookIcon as BookOpen } from "@/components/ui/book-icon";
 /**
  * Signed-in application shell. Phones get a bottom tab bar with a raised
- * record button; desktops get a side rail. Each page sets its own title,
- * back target and actions through <TopBar>. Live session and cook-along run
+ * record button; desktops get a side rail. A section's header shows the
+ * Svaad mark (the page has its own heading); a nested screen shows a back
+ * arrow and its title instead, because the tabs and rail already move
+ * between sections. Each page sets these through <TopBar>. Live session and cook-along run
  * full-bleed without chrome.
  */
 import Link from "next/link";
@@ -16,7 +18,7 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ArrowLeft,
+  ChevronLeft,
   CircleHelp,
   CookingPot,
   Mic,
@@ -27,7 +29,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/lib/app";
 import { Brand } from "./brand";
-import { ThemeToggle } from "./theme-toggle";
+import { AccountMenu } from "./account-menu";
 import { Tour, startTour } from "@/components/tour/tour";
 
 const tabs = [
@@ -77,17 +79,24 @@ export function TopBar(props: Bar) {
   return null;
 }
 
-export function LangToggle() {
+/**
+ * Switches between Hindi and English. `compact` (the app header) is a fixed
+ * circle with one letter of the language it switches to, अ or A, so its
+ * shape never changes; the full name stays in the accessible label.
+ */
+export function LangToggle({ compact = false }: { compact?: boolean }) {
   const { lang, toggleLang } = useApp();
+  const label = lang === "hi" ? "Switch to English" : "हिन्दी में देखें";
   return (
     <button
-      className="lang-toggle"
+      className={compact ? "lang-toggle lang-toggle-compact" : "lang-toggle"}
       onClick={toggleLang}
       lang={lang === "hi" ? "en" : "hi"}
-      aria-label={lang === "hi" ? "Switch to English" : "हिन्दी में देखें"}
+      aria-label={label}
+      title={compact ? label : undefined}
       data-tour="lang"
     >
-      {lang === "hi" ? "English" : "हिन्दी"}
+      {compact ? <span aria-hidden>{lang === "hi" ? "A" : "अ"}</span> : lang === "hi" ? "English" : "हिन्दी"}
     </button>
   );
 }
@@ -114,11 +123,55 @@ export function AccountLink({ primary = false }: { primary?: boolean }) {
   );
 }
 
+/**
+ * True once the page's own heading (the first h1 in the content) has scrolled
+ * up under the header, so the header can take over the title. A page with no
+ * heading (still loading, or none at all) counts as gone after a short pause,
+ * so a quick load does not flash the title in and out.
+ */
+function useHeadingGone(path: string) {
+  // Keyed by page, so a reading from the previous page never leaks into the next.
+  const [state, setState] = useState({ path, gone: false });
+  useEffect(() => {
+    const setGone = (gone: boolean) => setState({ path, gone });
+    let frame = 0;
+    let none: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      frame = 0;
+      const heading = document.querySelector("#content h1");
+      if (!heading) {
+        none ??= setTimeout(() => setGone(!document.querySelector("#content h1")), 400);
+        return;
+      }
+      clearTimeout(none);
+      none = undefined;
+      const bar = document.querySelector(".topbar")?.getBoundingClientRect().bottom ?? 60;
+      setGone(heading.getBoundingClientRect().bottom <= bar + 2);
+    };
+    const schedule = () => { frame ||= requestAnimationFrame(check); };
+    schedule();
+    const content = document.getElementById("content");
+    const watch = new MutationObserver(schedule);
+    if (content) watch.observe(content, { childList: true, subtree: true });
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(none);
+      watch.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [path]);
+  return state.path === path && state.gone;
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const { t } = useApp();
   const [bar, setBar] = useState<Bar>({});
   const [scrolled, setScrolled] = useState(false);
+  const headingGone = useHeadingGone(path);
   const area = path.split("/")[1] || "kitchen";
   const active = tabFor[area] || "/kitchen";
   const activeTab = tabs.find((x) => x.href === active)!;
@@ -140,15 +193,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const isFocus = focus(path);
   const depth = path.split("/").filter(Boolean).length;
+  // Only nested screens go back; the tabs and rail handle the sections.
   const back = bar.back ?? (depth > 1 ? active : undefined);
-  const headerTitle = bar.title ?? (back ? t(activeTab.en, activeTab.hi) : "");
+  // An empty page title (an unnamed draft) falls back to the section name, never a bare arrow.
+  const headerTitle = back ? (bar.title || t(activeTab.en, activeTab.hi)) : "";
 
   return (
     <BarCtx.Provider value={setBar}>
       <a href="#content" className="skip">
         {t("Skip to content", "सामग्री पर जाएँ")}
       </a>
-      <div className={"app " + (isFocus ? "" : "with-chrome") + (headerTitle ? " has-page-title" : "")}>
+      <div className={"app " + (isFocus ? "" : "with-chrome")}>
         {!isFocus && (
           <aside className="rail" aria-label={t("Main", "मुख्य")}>
             <Brand href="/kitchen" />
@@ -195,30 +250,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="desk">
           <header className="topbar" data-scrolled={scrolled}>
             {back ? (
-              <Link href={back} className="btn quiet icon" aria-label={t("Back", "वापस")}>
-                <ArrowLeft />
-              </Link>
+              <>
+                <Link href={back} className="btn quiet icon topbar-back" aria-label={t("Back", "वापस")}>
+                  <ChevronLeft className="back-chevron" />
+                </Link>
+                {/* Shown only once the page's own heading has scrolled away. */}
+                <div className="topbar-title" data-shown={headingGone} aria-hidden={!headingGone}>{headerTitle}</div>
+              </>
             ) : (
-              <span className="mobile-brand" style={{ paddingLeft: 8 }}>
+              <span className="mobile-brand">
                 <Brand href="/kitchen" />
               </span>
             )}
             <span className="topbar-spacer" aria-hidden />
-            <div className="topbar-title">
-              {headerTitle}
-            </div>
             {bar.actions}
-            <button
-              className="btn quiet icon"
-              onClick={() => startTour()}
-              aria-label={t("Help and walkthrough", "मदद और सैर")}
-              data-tour="help"
-            >
-              <CircleHelp />
-            </button>
-            <ThemeToggle />
-            <LangToggle />
-            <AccountLink />
+            <LangToggle compact />
+            <AccountMenu />
           </header>
           <main id="content" key={path} className="content">
             {area === "market" && depth === 1 && (

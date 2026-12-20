@@ -25,7 +25,7 @@
 .fridge-row, .fridge-chips { flex-wrap: wrap; }
 .fridge form .fridge-row { flex-wrap: nowrap; margin-top: 8px; }
 .fridge .input { flex: 1; min-width: 0; }
-.fridge input[type="checkbox"] { accent-color: var(--color-leaf); width: 20px; height: 20px; flex: none; }
+.fridge input[type="checkbox"]:not(.switch) { accent-color: var(--color-leaf); width: 20px; height: 20px; flex: none; }
 .fridge-panel > label { cursor: pointer; min-height: 44px; }
 .fridge-camera .fridge-row { justify-content: space-between; }
 .fridge-camera video { width: 100%; max-height: 48dvh; border-radius: 12px; background: var(--color-night); }
@@ -73,10 +73,139 @@
 .fridge-inline .fridge-results { grid-column: 1 / -1; min-width: 0; }
 .fridge-inline .fridge-results:empty { display: none; }
 .fridge-inline .fridge-results > p:first-child { margin-top: 8px; }
-/* Craving and meal chips. */
-.fridge-mood { border: 0; padding: 0; margin: 0; min-width: 0; }
-.fridge-mood legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
-.fridge-mood .chip:disabled { opacity: .6; cursor: default; }
+/*
+ * Preferences: open rows on the panel, divided by hairlines (no boxes inside
+ * the card). Meal is a segmented control; the craving folds behind one row
+ * into a grid of marked tiles; the two assumptions are switches.
+ */
+.fridge-prefs {
+  container-type: inline-size;
+  display: grid;
+  border-block: 1px solid var(--color-rule);
+}
+.fridge-pref { display: grid; gap: 10px; padding-block: 14px; min-width: 0; }
+.fridge-pref + .fridge-pref { border-top: 1px solid var(--color-rule); }
+.fridge-pref-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fridge-pref-label { font-weight: 600; line-height: 1.3; }
+.fridge-pref-note { display: block; margin-top: 2px; font-size: .875rem; font-weight: 400; line-height: 1.4; color: var(--color-ink-2); }
+.fridge-pref-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-block: -12px;
+  font-size: .9rem;
+  color: var(--color-leaf-text);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.fridge-pref-link svg { width: 16px; height: 16px; flex: none; }
+
+/* Segmented control: a quiet track; the chosen meal sits raised on it. */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--color-ink) 7%, var(--color-page));
+}
+.segmented button {
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: .9rem;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.segmented button:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--color-ink); }
+.segmented button[aria-pressed="true"] {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(79 14 8 / .14), 0 0 0 1px var(--color-rule);
+}
+.segmented button:disabled { cursor: default; }
+/* Narrow panels and long labels (Hindi meal names): two by two. */
+@container (max-width: 300px) {
+  .segmented { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The craving row: label, current choice, chevron. The whole row is the target. */
+.fridge-pref-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-block: -6px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.fridge-pref-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-chilli-text);
+  font-weight: 600;
+}
+.fridge-pref-value svg { width: 18px; height: 18px; }
+.fridge-pref-chevron { width: 20px; height: 20px; transition: transform var(--dur-1) var(--ease-out); }
+.fridge-pref-row[aria-expanded="true"] .fridge-pref-chevron { transform: rotate(180deg); }
+.fridge-tastes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  animation: fridge-tastes-in var(--dur-2) var(--ease-out);
+}
+/* Two columns: "Anything" spans the row so the eight tastes pair up evenly. */
+.fridge-tastes > :first-child { grid-column: 1 / -1; }
+@container (min-width: 520px) {
+  .fridge-tastes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fridge-tastes > :first-child { grid-column: auto; }
+}
+.fridge-tastes button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-rule);
+  background: var(--color-page);
+  font: inherit;
+  font-size: .95rem;
+  line-height: 1.2;
+  text-align: left;
+  color: var(--color-ink);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.fridge-tastes button svg { width: 20px; height: 20px; flex: none; color: var(--color-chilli-text); }
+.fridge-tastes button:hover:not(:disabled) { border-color: color-mix(in oklab, var(--color-chilli) 45%, var(--color-rule)); }
+.fridge-tastes button[aria-pressed="true"] {
+  background: var(--color-chilli-wash);
+  border-color: var(--color-chilli);
+  font-weight: 600;
+}
+.fridge-tastes button:disabled { opacity: .6; cursor: default; }
+@keyframes fridge-tastes-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fridge-tastes { animation: none; }
+  .fridge-pref-chevron { transition: none; }
+}
+
+/* Assumptions as switches: label and note on the left, switch on the right. */
+.fridge .fridge-switch { justify-content: space-between; gap: 16px; cursor: pointer; min-height: 44px; }
+.fridge .fridge-switch > span { min-width: 0; }
 .fridge-picks-title { margin-top: 20px; }
 /* Dishes that suit the moment less well, collapsed until asked for. */
 .fridge-more { margin-top: 20px; border-top: 1px solid var(--color-rule); padding-top: 12px; }
@@ -90,7 +219,6 @@
   color: var(--color-leaf);
 }
 .fridge-more[open] summary { margin-bottom: 4px; }
-.fridge-times { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: .9rem; color: var(--color-leaf); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Get missing on Instamart: a bottom sheet on phones, a centred panel on computers. */
 .im-backdrop {

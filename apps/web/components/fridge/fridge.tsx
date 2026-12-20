@@ -1,7 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Camera, Check, Clock, Mic, Plus, ShoppingBasket, Square, X } from "lucide-react";
+import {
+  Camera, Candy, Check, ChevronDown, Citrus, Clock, Cookie, Flame, Milk, Mic, Plus, Salad, ShoppingBasket, Snowflake, Soup,
+  Sparkles, Square, X, type LucideIcon,
+} from "lucide-react";
 import {
   MEALS, MEAL_LABELS, STAPLES_LABEL, TASTES, TASTE_LABELS, mealAt, splitPicks,
   type FridgeItem, type FridgeMatch, type Meal, type Taste,
@@ -13,11 +16,15 @@ import { ingredientsFromText, mergeIngredients, recipeMatches } from "@/lib/frid
 import { getMealTimes, subscribeMealTimes } from "@/lib/meal-times";
 import { listen } from "@/lib/session/media";
 import { NutritionLine } from "@/components/health/line";
-import { TopBar } from "@/components/shell/app-shell";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Cover } from "@/components/ui/plate";
 import { FridgeCamera } from "./camera";
 import { InstamartSheet } from "./instamart";
+
+/** One mark per taste, so the choices scan before they are read. */
+const TASTE_ICONS: Record<Taste, LucideIcon> = {
+  spicy: Flame, sweet: Candy, savory: Soup, tangy: Citrus, crunchy: Cookie, light: Salad, rich: Milk, cooling: Snowflake,
+};
 
 export function Fridge({ embedded = false }: { embedded?: boolean }) {
   const { b, lang, t, user } = useApp();
@@ -28,6 +35,8 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
   const [staples, setStaples] = useState(true);
   const [healthierFirst, setHealthier] = useState(true);
   const [craving, setCraving] = useState<Taste | null>(null);
+  /** The craving choices fold away behind one row until she opens them. */
+  const [moodOpen, setMoodOpen] = useState(false);
   // "auto" follows the clock. The server render has no clock reading (null), so it and the browser agree.
   const [mealChoice, setMeal] = useState<Meal | null | "auto">("auto");
   const clockMeal = useSyncExternalStore(subscribeMealTimes, () => mealAt(new Date(), getMealTimes()), () => null);
@@ -133,7 +142,6 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? "fridge fridge-inline" : "fridge"}>
       {!embedded && (
         <>
-          <TopBar back="/kitchen" title={t("Kitchen", "रसोई")} />
           <h1 className="display h1">{t("What can I make?", "क्या बना सकते हैं?")}</h1>
         </>
       )}
@@ -182,31 +190,66 @@ export function Fridge({ embedded = false }: { embedded?: boolean }) {
             </span>
           ))}
         </div>}
-        <label title={b(STAPLES_LABEL)}><input type="checkbox" checked={staples} onChange={() => { reset(); setStaples(!staples); }} />{embedded ? t("Assume salt, sugar, oil, water and basic spices", "नमक, चीनी, तेल, पानी और आम मसाले घर में हैं") : b(STAPLES_LABEL)}</label>
-        <label><input type="checkbox" checked={healthierFirst} onChange={() => { reset(); setHealthier(!healthierFirst); }} />{t("Healthier first", "पहले सेहतमंद विकल्प")}</label>
-        <fieldset className="fridge-mood">
-          <legend>{t("Craving something?", "किस चीज़ का मन है?")}</legend>
-          <div className="fridge-row">
-            {TASTES.map(taste => (
-              <button key={taste} type="button" className="chip" aria-pressed={craving === taste} disabled={loading}
-                onClick={() => choose({ craving: craving === taste ? null : taste })}>
-                {b(TASTE_LABELS[taste].label)}
-              </button>
-            ))}
+        <div className="fridge-prefs">
+          <div className="fridge-pref">
+            <div className="fridge-pref-head">
+              <span id="fridge-meal" className="fridge-pref-label">{t("Cooking for", "किसके लिए बना रहे हैं?")}</span>
+              <Link className="fridge-pref-link" href="/me#meal-times"><Clock aria-hidden />{t("Meal times", "खाने का समय")}</Link>
+            </div>
+            <div className="segmented" role="group" aria-labelledby="fridge-meal">
+              {MEALS.map(m => (
+                <button key={m} type="button" aria-pressed={meal === m} disabled={loading}
+                  onClick={() => choose({ meal: meal === m ? null : m })}>
+                  {b(MEAL_LABELS[m].label)}
+                </button>
+              ))}
+            </div>
           </div>
-        </fieldset>
-        <fieldset className="fridge-mood">
-          <legend>{t("Cooking for", "किसके लिए बना रहे हैं?")}</legend>
-          <div className="fridge-row">
-            {MEALS.map(m => (
-              <button key={m} type="button" className="chip" aria-pressed={meal === m} disabled={loading}
-                onClick={() => choose({ meal: meal === m ? null : m })}>
-                {b(MEAL_LABELS[m].label)}
-              </button>
-            ))}
+          <div className="fridge-pref">
+            <button type="button" className="fridge-pref-row" aria-expanded={moodOpen} aria-controls="fridge-tastes"
+              onClick={() => setMoodOpen(!moodOpen)}>
+              <span className="fridge-pref-label">{t("Craving something?", "किस चीज़ का मन है?")}</span>
+              <span className="fridge-pref-value">
+                {craving ? (() => { const Icon = TASTE_ICONS[craving]; return <Icon aria-hidden />; })() : null}
+                {craving ? b(TASTE_LABELS[craving].label) : t("Anything", "कुछ भी")}
+              </span>
+              <ChevronDown className="fridge-pref-chevron" aria-hidden />
+            </button>
+            {moodOpen && (
+              <div id="fridge-tastes" className="fridge-tastes" role="group" aria-label={t("Craving", "मन")}>
+                <button type="button" aria-pressed={craving === null} disabled={loading}
+                  onClick={() => { setMoodOpen(false); choose({ craving: null }); }}>
+                  <Sparkles aria-hidden />{t("Anything", "कुछ भी")}
+                </button>
+                {TASTES.map(taste => {
+                  const Icon = TASTE_ICONS[taste];
+                  return (
+                    <button key={taste} type="button" aria-pressed={craving === taste} disabled={loading}
+                      onClick={() => { setMoodOpen(false); choose({ craving: craving === taste ? null : taste }); }}>
+                      <Icon aria-hidden />{b(TASTE_LABELS[taste].label)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <Link className="fridge-times" href="/me#meal-times">{t("Change meal times", "खाने का समय बदलें")}</Link>
-        </fieldset>
+          <label className="fridge-pref fridge-switch" title={embedded ? b(STAPLES_LABEL) : undefined}>
+            <span>
+              <span className="fridge-pref-label">{t("Pantry staples at home", "घर का ज़रूरी सामान है")}</span>
+              <span className="fridge-pref-note">
+                {embedded
+                  ? t("Salt, sugar, oil, water and basic spices", "नमक, चीनी, तेल, पानी और आम मसाले")
+                  : t("Salt, sugar, oil, water and basic spices (turmeric, chilli, cumin, coriander, mustard seeds, garam masala, pepper, hing)",
+                    "नमक, चीनी, तेल, पानी और आम मसाले (हल्दी, मिर्च, जीरा, धनिया, राई, गरम मसाला, काली मिर्च, हींग)")}
+              </span>
+            </span>
+            <input type="checkbox" role="switch" className="switch" checked={staples} onChange={() => { reset(); setStaples(!staples); }} />
+          </label>
+          <label className="fridge-pref fridge-switch">
+            <span className="fridge-pref-label">{t("Healthier first", "पहले सेहतमंद विकल्प")}</span>
+            <input type="checkbox" role="switch" className="switch" checked={healthierFirst} onChange={() => { reset(); setHealthier(!healthierFirst); }} />
+          </label>
+        </div>
         {error && <p role="alert">{error}</p>}
         <Button size="big" disabled={(!have.length && !query.trim()) || loading || voice || camera} onClick={() => match()}>
           {loading ? t("Finding recipes…", "रेसिपी ढूँढ रही हूँ…") : t("Find recipes", "रेसिपी खोजें")}
