@@ -1,3 +1,5 @@
+import { GuideFlow } from "@svaad/contracts/guide";
+import { GuideInterrupt } from "../lib/guide/interrupt";
 import { describe, expect, test } from "bun:test";
 import { answer, cameraAnswer, findIngredients, quantityAnswer } from "../lib/guide/answer";
 import { guideGap } from "../lib/guide/feedback";
@@ -52,4 +54,28 @@ describe("cook-along feedback", () => {
     expect(gap("Can I substitute butter for ghee?", 2)).toMatchObject({ stepId: dal.steps[2].id });
     expect(gap("What's the weather today?")).toBeNull();
   });
+});
+
+test("the dal lesson waits for rinsing before discussing the cooker or starting a timer", () => {
+  for (const lang of ["en","hi"] as const) {
+    const guide = new GuideFlow(dal,lang);
+    const first = guide.begin("Rina");
+    expect(first.say).toContain(lang==="en" ? "Rinse" : "धो");
+    expect(first.say).not.toMatch(/salt|नमक|15|katori/);
+    expect(guide.respond("no").seconds).toBeUndefined();
+    const cooking=guide.respond("yes");
+    expect(cooking.say).toContain(lang==="en"?"turmeric":"हल्दी");
+    expect(cooking.seconds).toBeUndefined();
+    expect(guide.progress.confirmedActions[guide.step.id]).toHaveLength(1);
+    expect(guide.respond("repeat").say).toEqual(cooking.say);
+    expect(guide.respond("yes").seconds).toBe(900);
+    expect(guide.respond("yes").seconds).toBeUndefined();
+    expect(guide.index).toBe(0);
+  }
+});
+
+test("mic gate ignores clicks and interrupts once after three voiced frames", () => {
+  const gate = new GuideInterrupt();
+  expect([0.1,0,0.09,0.08,0.09,0.1].map(x=>gate.sample(x,true))).toEqual([false,false,false,false,true,false]);
+  expect(gate.sample(0.12,false)).toBe(false);
 });

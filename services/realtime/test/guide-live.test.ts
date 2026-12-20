@@ -150,6 +150,7 @@ test("local WebSocket teaches, checks both images, ignores model navigation on p
       async open(_, events) {
         return {
           write() {
+            events.onSpeechStart();
             events.onTranscript("हाँ, शुरू कर दिया।", "voice", "hi");
           },
           commit() {},
@@ -192,6 +193,7 @@ test("local WebSocket teaches, checks both images, ignores model navigation on p
         const timer = await wait((m) => m.type === "timer.set");
         if (timer.type !== "timer.set") throw Error("timer");
         expect(timer.seconds).toBe(900);
+        expect(events.some((m) => m.type === "tts.stop")).toBe(true);
         send({ type: "text.input", text: "no" });
         await wait((m) => m.type === "agent.say" && m.text.includes(sample ? "आराम" : "take your time"));
         send({ type: "timer.done", timerId: timer.timerId });
@@ -223,6 +225,49 @@ test("local WebSocket teaches, checks both images, ignores model navigation on p
     await server.stop(true);
     Object.assign(config, saved);
     setApp(prior);
+    setBedrockClient(null);
+  }
+});
+
+test("a missed ingredient remains a separate check, remembered beyond recent turns", async () => {
+  const ledger = recipe();
+  ledger.steps[0]!.action = { en: "Rinse the dal twice and cook it with water and turmeric", hi: "दाल धोकर कुकर में चढ़ाएँ" };
+  const savedGuardrail = config.guardrailId;
+  config.guardrailId = "";
+  const prompts: string[] = [];
+  const replies = [
+    { say: "Did you add the turmeric?", check: "Did you add the turmeric?", command: "yes" },
+    { say: "Use half a teaspoon." },
+    { say: "Open the pressure cooker and add it." },
+  ];
+  setBedrockClient({
+    async send(cmd: { input: { messages: { content: { text: string }[] }[] } }) {
+      prompts.push(cmd.input.messages[0]!.content[0]!.text);
+      return {
+        stream: (async function* () {
+          yield { contentBlockDelta: { delta: { text: JSON.stringify({ lang: "en", action: "speak", ...replies.shift() }) } } };
+          yield { messageStop: { stopReason: "end_turn" } };
+        })(),
+      };
+    },
+  } as unknown as Parameters<typeof setBedrockClient>[0]);
+  try {
+    const guide = new GuideBrain(ledger, undefined, undefined, "en");
+    await guide.turn({ guideAction: { kind: "begin" } });
+    const turn = async (utterance: string) => (await guide.turn({ utterance })).decision;
+    expect((await turn("done")).say).toContain("Cook");
+    expect((await turn("I only put in water")).timer).toBeNull();
+    expect((await turn("yes")).timer).toBeNull();
+    for (let i = 0; i < 18; i++) await turn("repeat");
+    await turn("How much turmeric?");
+    expect(prompts[1]).toContain("Confirmed: Did you add the turmeric?");
+    expect(prompts[1]).toContain("Rinse the dal twice");
+    expect((await turn("I forgot the turmeric")).say).toContain("under pressure?");
+    expect((await turn("It is under pressure")).say).toContain("Leave the cooker closed");
+    expect((await turn("yes")).timer).toBeNull();
+    expect(guide.stepIndex).toBe(0);
+  } finally {
+    config.guardrailId = savedGuardrail;
     setBedrockClient(null);
   }
 });

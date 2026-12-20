@@ -621,7 +621,7 @@ export class Session {
       if (!this.speaking) this.setState("listening");
       return;
     }
-    if (this.speaking && performance.now() - this.speaking.startedAt > 350) this.bargeIn("voice");
+    if (this.speaking) this.bargeIn("voice");
     // She is talking again while a reply to her last words is being prepared:
     // hold it until we know whether she is continuing the same thought.
     const f = this.inflight;
@@ -675,12 +675,12 @@ export class Session {
     }
     // Echo: our own voice picked up by the mic, during or just after playback.
     const ref = this.interruptedCapture?.speech.text ?? this.speaking?.text ?? (this.lastSaid && performance.now() - this.lastSaid.endedAt < 2500 ? this.lastSaid.text : null);
-    const heardWords = this.capture ? normWords(clean) : [];
+    const heardWords = normWords(clean);
     const heard = heardWords.join(" ");
-    const echo = ref && (this.capture
-      ? heardWords.length >= 3 && [ref, ...ref.split(SENTENCE_GAP)].some((part) => normWords(part).join(" ") === heard)
-      // A short confirmation often shares every word with the question.
-      : !guideCommand(clean) && similarity(clean, ref) >= 0.6);
+    // "How much water?" and "I rinsed the dal" can share almost every
+    // word with an instruction. Only reject an actual sentence replay.
+    const echo = ref && heardWords.length >= 3 && (this.capture || !guideCommand(clean)) &&
+      [ref, ...ref.split(SENTENCE_GAP)].some((part) => normWords(part).join(" ") === heard);
     if (echo) {
       log("echo_dropped", { session: this.id, text: clean });
       if (this.capture) {
@@ -756,6 +756,8 @@ export class Session {
   }
 
   private onUtterance(text: string) {
+    // Some providers deliver a final without a speech_start event.
+    if (this.guide && this.speaking) this.bargeIn("voice");
     const prev = this.inflight;
     if (prev && !prev.spoke && prev.utterance && !prev.abort.signal.aborted) {
       prev.abort.abort();

@@ -181,12 +181,18 @@ step resumes the lesson. Signed-in sample books use `recipeId: "sample:" + ledge
 and `sampleLedger` (up to 100,000 serialized characters). Samples are ephemeral.
 The service never signs or reads sample media keys. Stored books require recipe access.
 
-The first reply greets the learner and teaches the current step. Confirm starting
+The first reply greets the learner and gives one action. Compound instructions
+pause for confirmation between actions. The session tracks confirmed actions,
+step IDs, unresolved checks and timers separately from the recent transcript.
+Interrupt by speaking. The client stops playback locally on sustained microphone
+activity and keeps streaming the interruption. The server also stops on speech
+onset or a final transcript. Ask a question directly or say “check this” to open
+the camera. A clarification does not by itself complete a step. Confirm starting
 a timed step with “yes” or “हाँ”. The device runs the countdown and reports expiry.
 During the first wait of five minutes or longer the guide offers nutrition. A yes
 answers that offer only. Estimates use known ingredient quantities and state the
 serving basis. The guide asks for confirmation after expiry instead of assuming
-the food is done. Explicit Next allows parallel steps. Keep the tab open for live timers.
+the food is done. A spoken “next” allows parallel steps. Keep the tab open for live timers.
 
 Visual checks use `agent.request_camera` after a timed cue or confirmation of an
 untimed visual step. The learner may decline with `camera.unavailable`, or send a
