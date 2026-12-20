@@ -271,3 +271,63 @@ test("a missed ingredient remains a separate check, remembered beyond recent tur
     setBedrockClient(null);
   }
 });
+
+test("guide switches between Hinglish, Hindi and English independently of recipe language and translates missing side", async () => {
+  const englishOnly = emptyLedger("toast");
+  englishOnly.language = "en";
+  englishOnly.dish.name = { en: "Masala Toast", hi: "" };
+  englishOnly.steps = [Step.parse({ id: "s1", order: 1, action: { en: "Toast the bread until golden", hi: "" } })];
+  const savedGuardrail = config.guardrailId;
+  config.guardrailId = "";
+  const seenPrompts: string[] = [];
+  setBedrockClient({
+    async send(cmd: { input: { messages: { content: { text: string }[] }[] } }) {
+      const prompt = cmd.input.messages[0]!.content[0]!.text;
+      seenPrompts.push(prompt);
+      const reply = prompt.includes("Devanagari")
+        ? { say: "ब्रेड को सुनहरा होने तक सेंक लें।", lang: "hi" }
+        : { say: "Isse thoda crisp hone dijiye.", lang: "hinglish" };
+      return {
+        stream: (async function* () {
+          yield { contentBlockDelta: { delta: { text: JSON.stringify({ action: "speak", ...reply }) } } };
+          yield { messageStop: { stopReason: "end_turn" } };
+        })(),
+      };
+    },
+  } as unknown as Parameters<typeof setBedrockClient>[0]);
+  try {
+    const guide = new GuideBrain(englishOnly);
+    expect(guide.flow.lang).toBe("hinglish");
+    const begin = await guide.turn({ guideAction: { kind: "begin" } });
+    expect(begin.decision.lang).toBe("hinglish");
+    expect(begin.decision.say).toContain("aapse milkar accha laga");
+    expect(englishOnly.language).toBe("en");
+
+    // Switching to Hindi on an English-only step translates it via Bedrock.
+    const toHi = await guide.turn({ utterance: "Hindi mein batao" });
+    expect(guide.flow.lang).toBe("hi");
+    expect(toHi.decision.lang).toBe("hi");
+    expect(toHi.decision.say).toContain("हिन्दी में बात करेंगे");
+    expect(toHi.decision.say).toContain("ब्रेड को सुनहरा");
+    expect(englishOnly.language).toBe("en");
+
+    // Switching to English uses the existing English step without needing a Bedrock call.
+    const callsBeforeEn = seenPrompts.length;
+    const toEn = await guide.turn({ utterance: "Switch to English" });
+    expect(guide.flow.lang).toBe("en");
+    expect(toEn.decision.lang).toBe("en");
+    expect(toEn.decision.say).toContain("Toast the bread");
+    expect(seenPrompts.length).toBe(callsBeforeEn);
+
+    // Switching back to Hinglish via on-screen control works and keeps step index 0.
+    guide.setLang("hinglish");
+    const toHinglish = await guide.turn({ guideAction: { kind: "control", action: "lang" } });
+    expect(toHinglish.decision.lang).toBe("hinglish");
+    expect(toHinglish.decision.say).toContain("Hinglish");
+    expect(guide.stepIndex).toBe(0);
+    expect(englishOnly.language).toBe("en");
+  } finally {
+    config.guardrailId = savedGuardrail;
+    setBedrockClient(null);
+  }
+});

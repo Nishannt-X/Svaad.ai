@@ -314,7 +314,7 @@ export class Session {
         return this.enqueue(() => this.runTurn({ event: `The timer "${t?.label ?? "timer"}" has finished. Tell her briefly.` }));
       }
       case "guide.control":
-        if (msg.lang && this.guide) this.guide.flow.lang = msg.lang;
+        if (msg.lang && this.guide) this.guide.setLang(msg.lang);
         return this.onGuideControl(msg.action, msg.stepIndex);
       case "session.end":
         if (msg.clarify && this.capture) return this.requestFinish("client");
@@ -359,7 +359,7 @@ export class Session {
       if (!ledger.steps.length) return this.error("bad_message", "no cooking steps");
       const profile = await store.getUser(this.userId);
       const name = profile?.addressAs && profile.addressAs !== "aap" ? profile.addressAs : profile?.displayName;
-      const lang = (msg.lang === "auto" ? ledger.language : msg.lang) === "en" ? "en" : "hi";
+      const lang: Lang = msg.lang === "auto" ? "hinglish" : msg.lang;
       this.guide = new GuideBrain(ledger, this.model, this.model, lang, name && name !== "Svaad cook" ? name : msg.learnerName, msg.guideStep);
     } else {
       let r = msg.recipeId ? await store.getRecipe(msg.recipeId) : null;
@@ -1101,7 +1101,7 @@ export class Session {
   private pushSpeech(sp: Speaking, piece: string, prefix: string) {
     if (sp.abort.signal.aborted || sp.closed || !piece) return;
     sp.text = prefix;
-    if (!sp.replayed) this.send({ type: "agent.say", utteranceId: sp.utteranceId, text: prefix, lang: sp.lang === "en" ? "en" : "hi", intent: sp.intent });
+    if (!sp.replayed) this.send({ type: "agent.say", utteranceId: sp.utteranceId, text: prefix, lang: this.guide ? sp.lang : sp.lang === "en" ? "en" : "hi", intent: sp.intent });
     if (!this.ttsEnabled || this.tts.name === "none") return;
     const part: Speaking["parts"][number] = { text: piece, endsAt: null };
     if (this.capture) sp.parts.push(part);
@@ -1590,7 +1590,7 @@ export class Session {
     if (step) this.send({ type: "guide.step", stepIndex: g.stepIndex, totalSteps: g.total, step });
   }
 
-  private onGuideControl(action: "next" | "previous" | "repeat" | "goto", stepIndex?: number) {
+  private onGuideControl(action: "next" | "previous" | "repeat" | "goto" | "lang", stepIndex?: number) {
     if (!this.guide) return this.error("bad_message", "guide.control only works in guide mode");
     this.stopSpeaking(true);
     this.enqueue(() => this.runTurn({ guideAction: {kind:"control", action, index:stepIndex} }));

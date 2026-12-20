@@ -138,8 +138,8 @@ export const TimerDone = z.object({
 export const GuideControl = z.object({
   type: z.literal("guide.control"),
   /** Buttons for the cook-along screen; voice works too. */
-  action: z.enum(["next", "previous", "repeat", "goto"]),
-  lang: z.enum(["hi", "en"]).optional(),
+  action: z.enum(["next", "previous", "repeat", "goto", "lang"]),
+  lang: Lang.optional(),
   stepIndex: z.number().int().optional(),
 });
 

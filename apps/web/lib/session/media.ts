@@ -374,7 +374,7 @@ export function grabJpeg(video: HTMLVideoElement, maxEdge = 1024, quality = 0.8)
 const spoken = new Map<string, string>(); // "lang|text" -> object URL
 let interruptCurrent: (() => void) | null = null;
 
-async function svaadVoice(text: string, lang: "hi" | "en", signal: AbortSignal) {
+async function svaadVoice(text: string, lang: "hi" | "en" | "hinglish", signal: AbortSignal) {
   const key = `${lang}|${text}`;
   let url = spoken.get(key);
   if (!url) {
@@ -392,7 +392,7 @@ async function svaadVoice(text: string, lang: "hi" | "en", signal: AbortSignal) 
   return url;
 }
 
-function browserVoice(text: string, lang: "hi" | "en", finish: () => void) {
+function browserVoice(text: string, lang: "hi" | "en" | "hinglish", finish: () => void) {
   if (!("speechSynthesis" in window)) {
     finish();
     return () => {};
@@ -401,7 +401,8 @@ function browserVoice(text: string, lang: "hi" | "en", finish: () => void) {
   synth.cancel();
   const u = new SpeechSynthesisUtterance(forSpeech(text, lang));
   u.lang = lang === "hi" ? "hi-IN" : "en-IN";
-  const voice = synth.getVoices().find((v) => v.lang === u.lang) || synth.getVoices().find((v) => v.lang.startsWith(lang));
+  const prefix = lang === "en" ? "en" : "hi";
+  const voice = synth.getVoices().find((v) => v.lang === u.lang) || synth.getVoices().find((v) => v.lang.startsWith(prefix));
   if (voice) u.voice = voice;
   u.rate = 0.95;
   u.onend = finish;
@@ -414,7 +415,7 @@ function browserVoice(text: string, lang: "hi" | "en", finish: () => void) {
  * Read text aloud in Svaad's own voice through the backend. Demo mode, or a
  * failed request, falls back to the browser voice. Returns a silent cancel.
  */
-export function say(text: string, lang: "hi" | "en", onEnd?: () => void) {
+export function say(text: string, lang: "hi" | "en" | "hinglish", onEnd?: () => void) {
   if (typeof window === "undefined") {
     onEnd?.();
     return () => {};
@@ -489,7 +490,7 @@ export const canListen = () =>
  * "aage", "repeat", "dobara"). Returns a stop function.
  */
 export function listen(
-  lang: "hi" | "en",
+  lang: "hi" | "en" | "hinglish",
   onText: (text: string, final: boolean) => void,
   onStop?: (reason?: string) => void,
 ) {
@@ -500,7 +501,7 @@ export function listen(
     return () => {};
   }
   const r = new Engine();
-  r.lang = lang === "hi" ? "hi-IN" : "en-IN";
+  r.lang = lang === "en" ? "en-IN" : "hi-IN";
   r.continuous = true;
   r.interimResults = true;
   let stopped = false;

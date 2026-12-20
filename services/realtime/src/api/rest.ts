@@ -272,7 +272,7 @@ export function restApi() {
     const signedIn = config.authMode === "dev" || !!c.get("user");
     const raw = (await c.req.json().catch(() => null)) as { text?: unknown; lang?: unknown } | null;
     const text = typeof raw?.text === "string" ? raw.text.trim() : "";
-    const lang = raw?.lang === "en" ? "en" : "hi";
+    const lang = raw?.lang === "en" ? "en" : raw?.lang === "hinglish" ? "hinglish" : "hi";
     if (!text || text.length > 1000) throw bad("text must be 1 to 1000 characters");
     const key = `${lang}|${text}`;
     let wav = readAloudCache.get(key);

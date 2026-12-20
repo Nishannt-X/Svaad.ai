@@ -1,8 +1,35 @@
-import type { Bilingual, RecipeLedger, Step } from "./ledger";
+import type { Bilingual, Lang, RecipeLedger, Step } from "./ledger";
 import { nutritionOfLedger, summarize } from "./health";
 
 export type GuideReply = { say: string; seconds?: number; camera?: string; end?: boolean };
 export type GuideCommand = "yes" | "no" | "next" | "previous" | "repeat" | "photo" | "nutrition";
+
+/** Recognizes an explicit spoken request to switch Cook Along's language. */
+export function guideLangCommand(text: string): Lang | undefined {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!।,?]+$/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!t) return undefined;
+  const lead = "(?:please |can you |could you |ab |abhi )?(?:(?:switch|change|talk|speak|explain|tell(?: me)?|say(?: it)?|repeat(?: it)?|guide(?: me)?|reply|respond|continue)(?: to| in)? |in )?";
+  const tail = "(?: please| now)?";
+  const hiTail = "(?: mein| me| में)?(?: (?:batao|bataiye|bolo|boliye|samjhao|samjhaiye|baat karo|baat kijiye|padho|बताओ|बताइए|बोलो|बोलिए|समझाओ|समझाइए|बात करो|बात कीजिए|सिखाओ|सिखाइए))?(?: please| ji| जी)?";
+  if (new RegExp(`^${lead}(?:hinglish|mix of hindi and english|both hindi and english|हिंग्लिश)(?:${tail}|${hiTail})$`, "iu").test(t))
+    return "hinglish";
+  if (new RegExp(`^${lead}(?:english|angrezi|angreji|इंग्लिश|अंग्रेज़ी|अंग्रेजी)(?:${tail}|${hiTail})$`, "iu").test(t))
+    return "en";
+  if (new RegExp(`^${lead}(?:hindi|हिन्दी|हिंदी)(?:${tail}|${hiTail})$`, "iu").test(t))
+    return "hi";
+  return undefined;
+}
+
+export function guideLangSwitched(lang: Lang): string {
+  if (lang === "hi") return "ठीक है, अब हम हिन्दी में बात करेंगे।";
+  if (lang === "en") return "Sure, we'll continue in English.";
+  return "Theek hai, ab hum Hinglish mein baat karenge.";
+}
 
 export function guideCommand(text: string): GuideCommand | undefined {
   const t = text
@@ -12,12 +39,12 @@ export function guideCommand(text: string): GuideCommand | undefined {
     .replace(/,?\s+/gu, " ")
     .trim();
   if (
-    /^(yes|yes i started|yes i have started|yeah|yep|yes please|done|ready|started|i('ve| have)? (started|done it)|start( the)? timer|ji|haan?|han|haan ji|ho gaya|kar diya|जी|जी हाँ|हाँ|हां|हाँ जी|हाँ शुरू कर दिया|हां शुरू कर दिया|हाँ हो गया|हां हो गया|हो गया|कर दिया|शुरू कर दिया|बताइए)$/.test(
+    /^(yes|yes i started|yes i have started|yeah|yep|yes please|done|ready|started|i('ve| have)? (started|done it)|start( the)? timer|ji|haan?|han|haan ji|ho gaya|ho gayi|kar diya|kar liya|start kar diya|haan start kar diya|जी|जी हाँ|हाँ|हां|हाँ जी|हाँ शुरू कर दिया|हां शुरू कर दिया|हाँ हो गया|हां हो गया|हो गया|कर दिया|शुरू कर दिया|बताइए)$/.test(
       t,
     )
   )
     return "yes";
-  if (/^(no|no thanks|not yet|wait|nahi|नहीं|अभी नहीं|रुकिए)$/.test(t)) return "no";
+  if (/^(no|no thanks|not yet|wait|nahi|abhi nahi|ruko|नहीं|अभी नहीं|रुकिए)$/.test(t)) return "no";
   if (/^(next( step)?|aage|आगे|अगला कदम|आगे बढ़ें)$/.test(t)) return "next";
   if (/^(back|previous( step)?|go back|pichla|पीछे|पिछला)$/.test(t)) return "previous";
   if (/^(repeat( that)?|again|dobara|phir se|दोबारा|फिर से)$/.test(t)) return "repeat";
@@ -48,28 +75,31 @@ export class GuideFlow {
   private checked = new Set<string>();
   constructor(
     readonly ledger: RecipeLedger,
-    public lang: "hi" | "en",
+    public lang: Lang = "hinglish",
     readonly vision = true,
   ) {}
   get step() {
     return this.ledger.steps[this.index]!;
   }
-  private t(en: string, hi: string) {
-    return this.lang === "hi" ? hi : en;
+  private t(en: string, hi: string, hinglish?: string) {
+    if (this.lang === "hi") return hi;
+    if (this.lang === "hinglish") return hinglish ?? en;
+    return en;
   }
-  private pick = (b: Bilingual) => b[this.lang] || b.en || b.hi;
+  private pick = (b: Bilingual) => (this.lang === "hi" ? b.hi || b.en : b.en || b.hi);
   private get cue() {
     return this.step.sensoryCues.map(this.pick).join(", ");
   }
 
   begin(name = "", index = 0): GuideReply {
     const who = name && !/@|^svaad cook$|^aap$/i.test(name) ? " " + name.trim().slice(0, 48) : "";
-    const dish = this.pick(this.ledger.dish.name) || this.t("this recipe", "यह रेसिपी");
+    const dish = this.pick(this.ledger.dish.name) || this.t("this recipe", "यह रेसिपी", "ye recipe");
     const first = this.goto(index);
     first.say =
       this.t(
         `Hi${who}, nice to meet you! I'll guide you through ${dish}.`,
         `नमस्ते${who}, आपसे मिलकर अच्छा लगा! आज हम साथ में ${dish} बनाएँगे।`,
+        `Hi${who}, aapse milkar accha laga! Aaj hum saath mein ${dish} banayenge.`,
       ) +
       " " +
       first.say;
@@ -111,22 +141,39 @@ export class GuideFlow {
   private teach(): GuideReply {
     if (this.offering) return { say: this.offer() };
     const s = this.step;
-    const action = this.progress.currentAction || this.t("Check this step", "ये कदम देखें");
+    const action = this.progress.currentAction || this.t("Check this step", "ये कदम देखें", "Ye step dekhiye");
     const line = action[0]!.toUpperCase() + action.slice(1);
-    if (this.progress.remainingActions.length) return { say: line + this.t(". Tell me when that's done.", "। हो जाए तो बताइए।") };
-    if (this.clocks.get(s.id) === "running") return { say: this.cue || this.t("Your timer is running.", "टाइमर चल रहा है।") };
+    if (this.progress.remainingActions.length)
+      return { say: line + this.t(". Tell me when that's done.", "। हो जाए तो बताइए।", ". Ho jaaye toh bataiye.") };
+    if (this.clocks.get(s.id) === "running")
+      return { say: this.cue || this.t("Your timer is running.", "टाइमर चल रहा है।", "Aapka timer chal raha hai.") };
     if (this.clocks.get(s.id) === "elapsed") return this.check(this.cue);
     const seconds = stepDuration(s);
     if (seconds) {
       const time =
-        seconds % 60 ? this.t(seconds + " seconds", seconds + " सेकंड") : this.t(seconds / 60 + " minutes", seconds / 60 + " मिनट");
+        seconds % 60
+          ? this.t(seconds + " seconds", seconds + " सेकंड", seconds + " seconds")
+          : this.t(seconds / 60 + " minutes", seconds / 60 + " मिनट", seconds / 60 + " minutes");
       const heat =
         s.heat && s.heat !== "off" && !/heat|flame|आँच/i.test(line)
-          ? this.t(" on " + s.heat + " heat", " " + { low: "धीमी", medium: "मध्यम", high: "तेज़" }[s.heat] + " आँच पर")
+          ? this.t(
+              " on " + s.heat + " heat",
+              " " + { low: "धीमी", medium: "मध्यम", high: "तेज़" }[s.heat] + " आँच पर",
+              " " + s.heat + " flame par",
+            )
           : "";
-      return { say: line + heat + this.t(`. Started? I'll time ${time}.`, `। शुरू कर दिया? मैं ${time} का टाइमर लगाऊँगी।`) };
+      return {
+        say:
+          line +
+          heat +
+          this.t(
+            `. Started? I'll time ${time}.`,
+            `। शुरू कर दिया? मैं ${time} का टाइमर लगाऊँगी।`,
+            `. Start kar diya? Main ${time} ka timer laga deti hoon.`,
+          ),
+      };
     }
-    return { say: line + this.t(". Let me know when you're done.", "। हो जाए तो बताइए।") };
+    return { say: line + this.t(". Let me know when you're done.", "। हो जाए तो बताइए।", ". Ho jaaye toh bataiye.") };
   }
 
   markPhoto() {
@@ -143,11 +190,20 @@ export class GuideFlow {
     const prompt = this.t(
       "When you're ready, take a photo so I can check it, or skip.",
       "तैयार होने पर फ़ोटो खींचें ताकि मैं देख सकूँ, या इसे छोड़ दें।",
+      "Ready hone par ek photo click kar lijiye, main check kar lungi, ya skip kar sakte hain.",
     );
     const camera = this.vision && visual && !this.checked.has(s.id) ? prompt : undefined;
     if (camera) this.checked.add(s.id);
     return {
-      say: prefix + " " + (camera || this.t("Done with this step? Say yes when ready.", "ये कदम हो गया? तैयार हों तो हाँ कहें।")),
+      say:
+        prefix +
+        " " +
+        (camera ||
+          this.t(
+            "Done with this step? Say yes when ready.",
+            "ये कदम हो गया? तैयार हों तो हाँ कहें।",
+            "Ye step ho gaya? Ready hon toh haan boliye.",
+          )),
       camera,
     };
   }
@@ -155,7 +211,7 @@ export class GuideFlow {
   elapsed(id: string): GuideReply {
     this.clocks.set(id, "elapsed");
     const n = this.ledger.steps.findIndex((s) => s.id === id) + 1;
-    const say = this.t(`Step ${n} timer finished.`, `कदम ${n} का टाइमर पूरा हुआ।`);
+    const say = this.t(`Step ${n} timer finished.`, `कदम ${n} का टाइमर पूरा हुआ।`, `Step ${n} ka timer complete ho gaya.`);
     if (this.step.id !== id) return { say };
     this.offering = false;
     return this.check(say + " " + this.cue);
@@ -170,6 +226,7 @@ export class GuideFlow {
     return this.t(
       "While we wait, would you like to hear the nutrition estimate?",
       "इंतज़ार करते हुए, क्या आप पोषण का अनुमान सुनना चाहेंगे?",
+      "Wait karte waqt, kya main aapko iska nutrition estimate bataun?",
     );
   }
 
@@ -180,13 +237,15 @@ export class GuideFlow {
       return this.t(
         "There isn't enough ingredient information for a reliable estimate.",
         "पोषण का अनुमान लगाने के लिए सामग्री की जानकारी अधूरी है।",
+        "Nutrition estimate ke liye ingredient info abhi incomplete hai.",
       );
     const v = summary.perServing ? n.perServing : n.whole;
     const range = ({ lo, hi }: typeof v.kcal) =>
-      Math.round(lo) === Math.round(hi) ? String(Math.round(lo)) : Math.round(lo) + this.t(" to ", " से ") + Math.round(hi);
+      Math.round(lo) === Math.round(hi) ? String(Math.round(lo)) : Math.round(lo) + this.t(" to ", " से ", " se ") + Math.round(hi);
     return this.t(
       `Estimated ${summary.perServing ? "per serving" : "for the whole dish"} from known amounts: ${range(v.kcal)} calories, ${range(v.protein)} grams protein, ${range(v.carbs)} grams carbs, ${range(v.fat)} grams fat and ${range(v.fibre)} grams fibre.`,
       `ज्ञात मात्रा के हिसाब से ${summary.perServing ? "एक हिस्से" : "पूरे व्यंजन"} में लगभग ${range(v.kcal)} कैलोरी, ${range(v.protein)} ग्राम प्रोटीन, ${range(v.carbs)} ग्राम कार्बोहाइड्रेट, ${range(v.fat)} ग्राम वसा और ${range(v.fibre)} ग्राम फ़ाइबर है।`,
+      `Known amounts ke hisaab se ${summary.perServing ? "ek serving" : "poori dish"} mein lagbhag ${range(v.kcal)} calories, ${range(v.protein)} g protein, ${range(v.carbs)} g carbs, ${range(v.fat)} g fat aur ${range(v.fibre)} g fibre hai.`,
     );
   }
 
@@ -195,9 +254,21 @@ export class GuideFlow {
     if (cmd === "repeat") return this.teach();
     if (cmd === "previous") return this.goto(this.index - 1);
     if (cmd === "photo") {
-      if (!this.vision) return { say: this.t("Sign in for photo checks. ", "फ़ोटो जाँचने के लिए लॉग इन करें। ") + this.cue };
+      if (!this.vision)
+        return {
+          say:
+            this.t(
+              "Sign in for photo checks. ",
+              "फ़ोटो जाँचने के लिए लॉग इन करें। ",
+              "Photo check ke liye sign in kijiye. ",
+            ) + this.cue,
+        };
       this.markPhoto();
-      const say = this.t("Take a photo of this step so I can check it.", "इस कदम की फ़ोटो खींचें ताकि मैं देख सकूँ।");
+      const say = this.t(
+        "Take a photo of this step so I can check it.",
+        "इस कदम की फ़ोटो खींचें ताकि मैं देख सकूँ।",
+        "Is step ki ek photo click kijiye, main dekh leti hoon.",
+      );
       return { say, camera: say };
     }
     if (cmd === "nutrition" || (this.offering && cmd === "yes")) {
@@ -206,7 +277,7 @@ export class GuideFlow {
     }
     if (cmd === "no") {
       this.offering = false;
-      return { say: this.t("Okay, take your time.", "ठीक है, आराम से कीजिए।") };
+      return { say: this.t("Okay, take your time.", "ठीक है, आराम से कीजिए।", "Okay, aaraam se kijiye.") };
     }
     if (cmd === "yes" && this.progress.remainingActions.length) {
       this.part++;
@@ -219,12 +290,24 @@ export class GuideFlow {
       this.clocks.set(s.id, "running");
       this.offering = seconds >= 300 && !this.offered;
       this.offered ||= this.offering;
-      const cue = this.cue ? this.t(" Watch for ", " ध्यान रखें, ") + this.cue + this.t(".", "।") : "";
-      return { seconds, say: this.t("Timer started.", "टाइमर शुरू हो गया।") + cue + (this.offering ? " " + this.offer() : "") };
+      const cue = this.cue
+        ? this.t(" Watch for ", " ध्यान रखें, ", " Dhyan rakhein, ") + this.cue + this.t(".", "।", ".")
+        : "";
+      return {
+        seconds,
+        say:
+          this.t("Timer started.", "टाइमर शुरू हो गया।", "Timer start ho gaya.") +
+          cue +
+          (this.offering ? " " + this.offer() : ""),
+      };
     }
     if (this.clocks.get(s.id) === "running" && (cmd === "yes" || this.index === this.ledger.steps.length - 1))
       return {
-        say: this.t("The timer is still active. Wait for the chime or cancel it.", "टाइमर चालू है। घंटी का इंतज़ार करें या टाइमर हटाएँ।"),
+        say: this.t(
+          "The timer is still active. Wait for the chime or cancel it.",
+          "टाइमर चालू है। घंटी का इंतज़ार करें या टाइमर हटाएँ।",
+          "Timer abhi chal raha hai. Chime ka wait kijiye ya cancel kar dijiye.",
+        ),
       };
     if (cmd === "yes" && !seconds && !this.checked.has(s.id)) {
       const check = this.check(this.cue);
@@ -236,7 +319,16 @@ export class GuideFlow {
     }
     if (this.index + 1 < this.ledger.steps.length) return this.goto(this.index + 1);
     if ([...this.clocks.values()].includes("running"))
-      return { say: this.t("Check the remaining timers first.", "पहले बाकी टाइमर देख लें।") };
-    return { say: this.t("Well done! You've finished the recipe.", "बहुत बढ़िया! आपने रेसिपी पूरी कर ली।"), end: true };
+      return {
+        say: this.t("Check the remaining timers first.", "पहले बाकी टाइमर देख लें।", "Pehle baaki timers check kar lijiye."),
+      };
+    return {
+      say: this.t(
+        "Well done! You've finished the recipe.",
+        "बहुत बढ़िया! आपने रेसिपी पूरी कर ली।",
+        "Bahut badhiya! Aapne poori recipe complete kar li.",
+      ),
+      end: true,
+    };
   }
 }

@@ -1,4 +1,4 @@
-import { GuideFlow } from "@svaad/contracts/guide";
+import { GuideFlow, guideLangCommand, guideLangSwitched } from "@svaad/contracts/guide";
 import { GuideInterrupt } from "../lib/guide/interrupt";
 import { describe, expect, test } from "bun:test";
 import { answer, cameraAnswer, findIngredients, quantityAnswer } from "../lib/guide/answer";
@@ -78,4 +78,22 @@ test("mic gate ignores clicks and interrupts once after three voiced frames", ()
   const gate = new GuideInterrupt();
   expect([0.1,0,0.09,0.08,0.09,0.1].map(x=>gate.sample(x,true))).toEqual([false,false,false,false,true,false]);
   expect(gate.sample(0.12,false)).toBe(false);
+});
+
+test("cook-along defaults to Hinglish and parses English, Hindi and Hinglish switch requests", () => {
+  const guide = new GuideFlow(dal);
+  expect(guide.lang).toBe("hinglish");
+  const start = guide.begin("Rina");
+  expect(start.say).toContain("aapse milkar accha laga");
+  expect(start.say).toContain("Ho jaaye toh bataiye");
+
+  expect(guideLangCommand("Hindi mein batao")).toBe("hi");
+  expect(guideLangCommand("हिन्दी में समझाइए")).toBe("hi");
+  expect(guideLangCommand("Switch to English please")).toBe("en");
+  expect(guideLangCommand("English mein bolo")).toBe("en");
+  expect(guideLangCommand("Hinglish mein baat karo")).toBe("hinglish");
+  expect(guideLangCommand("hinglish")).toBe("hinglish");
+  expect(guideLangCommand("hing daal do")).toBeUndefined();
+  expect(guideLangCommand("How much water?")).toBeUndefined();
+  expect(guideLangSwitched("hinglish")).toContain("Hinglish");
 });
