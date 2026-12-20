@@ -53,9 +53,11 @@
 .fridge-match .cover { aspect-ratio: 1; border-radius: 14px; }
 .fridge-match p { margin-top: 6px; }
 .fridge-match .btn { grid-column: 1 / -1; }
+.fridge-actions { grid-column: 1 / -1; display: grid; gap: 8px; }
 @media (min-width: 640px) {
   .fridge-match { grid-template-columns: 84px minmax(0, 1fr) auto; }
   .fridge-match .btn { grid-column: auto; align-self: center; }
+  .fridge-actions { grid-column: auto; align-self: center; justify-items: stretch; }
 }
 /* The finder shares a row with recording. Results use the full kitchen width. */
 .fridge-inline { display: contents; }
@@ -89,3 +91,140 @@
 }
 .fridge-more[open] summary { margin-bottom: 4px; }
 .fridge-times { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; font-size: .9rem; color: var(--color-leaf); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Get missing on Instamart: a bottom sheet on phones, a centred panel on computers. */
+.im-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  background: rgb(24 32 26 / 0.45);
+  animation: im-fade var(--dur-2) var(--ease-out);
+}
+.im-sheet {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  width: 100%;
+  max-height: 92dvh;
+  padding: 16px var(--gutter) calc(env(safe-area-inset-bottom) + 16px);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--color-page);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-2);
+  overflow-wrap: anywhere;
+  animation: im-rise var(--dur-2) var(--ease-out);
+}
+@media (min-width: 640px) {
+  .im-backdrop { align-items: center; padding: var(--gutter); }
+  .im-sheet { width: min(100%, 560px); max-height: min(88dvh, 860px); padding: 22px 24px 24px; border-radius: var(--radius-lg); }
+}
+.im-sheet :is(h2, h3, p, ul, dl) { margin: 0; }
+.im-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.im-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.im-head h2 svg { flex: none; color: var(--color-chilli-text); }
+.im-head .muted { margin-top: 4px; }
+.im-demo {
+  margin-top: 10px !important;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-steel-wash);
+  color: var(--color-steel);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.im-status { display: flex; align-items: center; gap: 8px; min-height: 0; font-weight: 500; }
+.im-status:not(:empty) { margin-top: 12px !important; }
+.im-spin { width: 20px; height: 20px; flex: none; animation: im-spin 1s linear infinite; }
+.im-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  margin-top: 14px;
+  padding-bottom: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+/* Focus moves here on each step for screen readers; the container itself needs no ring. */
+.im-body:focus, .im-body:focus-visible { outline: none; }
+.im-body > .btn { width: 100%; }
+.im-app { display: grid; gap: 8px; }
+.im-warn {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-turmeric-wash);
+  color: var(--color-ink);
+  font-weight: 500;
+}
+.im-address { display: flex; align-items: flex-start; gap: 8px; }
+.im-address svg { flex: none; width: 20px; margin-top: 2px; color: var(--color-leaf); }
+.im-lines, .im-cart { list-style: none; padding: 0; display: grid; gap: 10px; }
+.im-line {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-md);
+}
+.im-line.off { color: var(--color-ink-3); }
+.im-line.off:not(:has(input)) { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.im-ing { font-weight: 600; }
+.fridge .im-ing { min-height: 32px; cursor: pointer; }
+.im-product, .im-cart li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.im-product img, .im-cart img, .im-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: var(--color-paper-2);
+}
+.im-cart img, .im-cart .im-thumb { width: 44px; height: 44px; }
+.im-thumb { display: grid; place-items: center; color: var(--color-ink-3); }
+.im-thumb svg { width: 22px; }
+.im-product > span:nth-child(2) { display: grid; }
+.im-price { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.im-price s { font-weight: 400; margin-right: 4px; }
+.im-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.im-options .chip[aria-checked="true"] { background: var(--color-ink); color: var(--color-page); border-color: var(--color-ink); }
+.im-qty { display: flex; align-items: center; gap: 12px; }
+.im-qty > span { min-width: 2ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+.im-sub { font-weight: 600; font-size: 1rem; font-family: var(--font-sans); }
+.im-cart-name { display: grid; }
+.im-oos { color: var(--color-chilli-text); font-size: .85rem; font-weight: 600; }
+.im-bill { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--color-rule); }
+.im-bill div { display: flex; justify-content: space-between; gap: 12px; }
+.im-bill dd { margin: 0; font-variant-numeric: tabular-nums; }
+.im-topay { padding-top: 6px; border-top: 1px dashed var(--color-rule); font-weight: 700; font-size: 1.1rem; }
+.im-foot { display: grid; gap: 10px; position: sticky; bottom: -2px; padding-top: 10px; background: var(--color-page); }
+.im-pay { display: grid; gap: 10px; }
+.im-foot .btn, .im-pay .btn { width: 100%; }
+.im-done { display: grid; gap: 12px; }
+.im-ok { display: flex; align-items: center; gap: 8px; font-size: 1.15rem; font-weight: 600; color: var(--color-leaf); }
+.im-ok svg { flex: none; }
+.im-done a { color: var(--color-chilli-text); font-weight: 600; white-space: nowrap; }
+.im-demo-line { font-weight: 600; color: var(--color-steel); }
+@keyframes im-fade { from { opacity: 0; } }
+@keyframes im-rise { from { transform: translateY(24px); opacity: 0; } }
+@keyframes im-spin { to { transform: rotate(360deg); } }
+
+/* /instamart/linked: the tab Swiggy sign-in lands in when it cannot reach the Svaad tab. */
+.im-linked {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  width: min(100% - 2 * var(--gutter), 520px);
+  margin: clamp(24px, 6vw, 64px) auto;
+  padding: clamp(20px, 4vw, 32px);
+  overflow-wrap: anywhere;
+}
+.im-linked :is(h1, p) { margin: 0; }
+.im-linked .btn { width: 100%; }
+.im-linked .im-spin { width: 28px; height: 28px; color: var(--color-chilli-text); }
